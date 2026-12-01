@@ -1,3 +1,6 @@
+import { NotificationCenter } from "@/modules/notifications/center";
+import { demoNotifications } from "@/modules/notifications/model";
+import { availableShortcuts, type HomeAccess } from "@/modules/home/model";
 import { simulationContext } from "@/modules/profile-simulation/server";
 import { previewCapabilities } from "@/modules/profile-simulation/model";
 import {
@@ -34,6 +37,43 @@ export async function Shell({
 }) {
   const { available, view } = await simulationContext();
   const cap = view ? previewCapabilities(view) : null;
+  const realManagement =
+      hasPermission(access.permissions, "people.management.view") &&
+      access.roles.some((r) => r === "hr" || r === "director"),
+    realLeader = access.roles.includes("leadership"),
+    employee = access.membership.contract_type !== "pj";
+  const notificationAccess: HomeAccess = cap
+    ? {
+        people: cap.management,
+        dashboard: cap.management,
+        management: cap.management,
+        leader: cap.leader,
+        career:
+          cap.career &&
+          ["architecture", "engineering", "operations"].includes(view!.sector),
+        pdi: cap.pdi,
+        performance: cap.performance,
+        offboarding: cap.offboarding,
+        recruitment: cap.recruitment,
+      }
+    : {
+        people: hasPermission(access.permissions, "people.management.view"),
+        dashboard: hasPermission(access.permissions, "people.dashboard.view"),
+        management: realManagement,
+        leader: realLeader,
+        career: realManagement || employee,
+        pdi: realManagement || realLeader || employee,
+        performance: realManagement || employee,
+        offboarding: realManagement || realLeader,
+        recruitment: realManagement
+          ? access.roles.includes("hr")
+            ? "hr"
+            : "director"
+          : realLeader
+            ? "leader"
+            : null,
+      };
+  const notificationDestinations = availableShortcuts(notificationAccess);
   const name = personalName(access.displayName);
   const navigation = (
     <Navigation
@@ -107,6 +147,17 @@ export async function Shell({
                   view={view}
                 />
               )}
+              <NotificationCenter
+                key={view?.key ?? `${access.organization.id}:${access.user.id}`}
+                items={demoNotifications(notificationDestinations)}
+                destinations={notificationDestinations}
+                persistenceKey={
+                  view
+                    ? `notifications-v1:simulation:${view.key}`
+                    : `notifications-v1:real:${access.organization.id}:${access.user.id}`
+                }
+                simulation={!!view}
+              />
               <Disclosure className="relative user-menu">
                 <summary
                   aria-label="Abrir menu do usuário"

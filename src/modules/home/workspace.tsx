@@ -9,7 +9,6 @@ import {
   X,
   Settings2,
   Check,
-  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { navigationIcons } from "../navigation/icons";
@@ -216,10 +215,10 @@ export function HomeWorkspace({
   const prefix = simulation ? "/simulacao" : "",
     href = (path: string) => prefix + path;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7 sm:space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+          <h1 className="text-3xl font-semibold tracking-tight">
             {firstName ? `Olá, ${firstName}.` : "Boas-vindas."}
           </h1>
         </div>
@@ -228,30 +227,6 @@ export function HomeWorkspace({
           {simulation ? profileLabel : organization}
         </p>
       </header>
-      <section
-        aria-label="Nossa essência"
-        className="relative overflow-hidden rounded-2xl bg-stone-950 px-5 py-5 text-white sm:px-6"
-      >
-        <div
-          className="pointer-events-none absolute -right-5 -top-12 h-40 w-40 rotate-12 border-[24px] border-orange-500/10"
-          aria-hidden="true"
-        />
-        <div className="relative flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="mt-2 text-xl font-medium tracking-tight">
-              Grandes projetos começam com{" "}
-              <span className="text-orange-400">pessoas.</span>
-            </h2>
-          </div>
-          <Link
-            href={href("/cultura")}
-            className="inline-flex items-center gap-2 text-xs font-medium text-stone-200 transition-colors hover:text-orange-300"
-          >
-            Nossa cultura
-            <ArrowUpRight size={15} />
-          </Link>
-        </div>
-      </section>
       <section aria-labelledby="home-shortcuts-title" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -296,9 +271,9 @@ export function HomeWorkspace({
                   <Link
                     key={id}
                     href={href(s.href)}
-                    className="group flex min-h-24 items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-orange-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group flex min-h-20 items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-orange-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="rounded-xl bg-orange-50 p-2.5 text-orange-600">
+                    <span className="rounded-lg bg-orange-50 p-2.5 text-orange-600">
                       <Icon size={20} />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -332,59 +307,40 @@ export function HomeWorkspace({
           </>
         )}
       </section>
-      <section
-        aria-labelledby="home-highlights-title"
-        className="overflow-hidden rounded-3xl border border-stone-800 bg-stone-950 p-5 sm:p-6"
-      >
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-400/20 bg-orange-500/10 text-orange-400">
-              <Trophy size={21} />
-            </span>
-            <h2
-              id="home-highlights-title"
-              className="text-xl font-semibold tracking-tight text-white"
-            >
+      <section aria-labelledby="home-highlights-title" className="space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 id="home-highlights-title" className="text-base font-semibold">
               Destaques do Mês
             </h2>
-            <span className="rounded-full border border-orange-400/25 px-2.5 py-1 text-[10px] font-medium text-orange-300">
+            <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[10px] font-medium text-orange-700">
               Demonstração
             </span>
           </div>
           <Link
             href={href("/hall-de-destaques")}
-            className="inline-flex items-center gap-1 text-xs font-medium text-orange-300 transition-colors hover:text-orange-200"
+            className="inline-flex items-center gap-1 text-xs font-medium text-orange-700 hover:text-orange-800"
           >
             Ver Hall de Destaques
             <ArrowUpRight size={14} />
           </Link>
         </header>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
           {highlights.map((h) => (
             <article
               key={h.id}
-              className="group overflow-hidden rounded-2xl border border-white/10 bg-white/[.035] transition-colors hover:border-orange-400/50"
+              className="overflow-hidden rounded-2xl border border-stone-200/80 bg-card transition-colors hover:border-orange-300"
             >
-              <div className="relative overflow-hidden">
-                <Portrait
-                  photo={h.photo}
-                  name={h.name}
-                  className="aspect-square w-full"
-                />
-                <div
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/50 via-transparent to-transparent"
-                  aria-hidden="true"
-                />
-                <span
-                  className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-orange-300/35 bg-stone-950/80 text-orange-300"
-                  aria-hidden="true"
-                >
-                  <Trophy size={13} />
-                </span>
-              </div>
-              <div className="border-t-2 border-orange-500/80 p-3">
-                <h3 className="text-sm font-semibold text-white">{h.name}</h3>
-                <p className="mt-2 text-xs leading-5 text-orange-300">
+              <Portrait
+                photo={h.photo}
+                name={h.name}
+                className="aspect-square w-full"
+              />
+              <div className="border-t border-orange-100 p-3">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {h.name}
+                </h3>
+                <p className="mt-1.5 text-xs leading-5 text-orange-700">
                   {h.category}
                 </p>
               </div>
