@@ -10,8 +10,6 @@ import {
   Settings2,
   Check,
   Trophy,
-  Megaphone,
-  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { navigationIcons } from "../navigation/icons";
@@ -26,7 +24,6 @@ import {
   defaultShortcuts,
   sanitizePreferences,
   demoHighlights,
-  demoNews,
 } from "./model";
 function HomeDialog({
   title,
@@ -214,25 +211,17 @@ export function HomeWorkspace({
     ),
     preferences = sanitizePreferences(local.value, options, defaults);
   const [personalize, setPersonalize] = useState(false),
-    [news, setNews] = useState<string>(),
     [notice, setNotice] = useState("");
   const firstName = personalName(displayName)?.split(/\s+/)[0];
   const prefix = simulation ? "/simulacao" : "",
-    href = (path: string) => prefix + path,
-    article = demoNews.find((n) => n.id === news);
+    href = (path: string) => prefix + path;
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-[.2em] text-muted-foreground">
-            Seu ponto de conexão
-          </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">
             {firstName ? `Olá, ${firstName}.` : "Boas-vindas."}
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Que bom ter você por aqui.
-          </p>
         </div>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
@@ -249,9 +238,6 @@ export function HomeWorkspace({
         />
         <div className="relative flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] uppercase tracking-[.22em] text-orange-400">
-              A essência YouCon
-            </p>
             <h2 className="mt-2 text-xl font-medium tracking-tight">
               Grandes projetos começam com{" "}
               <span className="text-orange-400">pessoas.</span>
@@ -272,9 +258,6 @@ export function HomeWorkspace({
             <h2 id="home-shortcuts-title" className="text-base font-semibold">
               Acessos rápidos
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Seu dia a dia, na sua ordem.
-            </p>
           </div>
           <Button
             variant="outline"
@@ -322,9 +305,6 @@ export function HomeWorkspace({
                       <span className="block text-sm font-semibold">
                         {s.title}
                       </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {s.description}
-                      </span>
                     </span>
                     <ArrowUpRight
                       size={15}
@@ -351,97 +331,64 @@ export function HomeWorkspace({
             )}
           </>
         )}
-        <p className="text-[11px] text-muted-foreground">
-          {simulation
-            ? "Preferências deste perfil fictício, isoladas das reais."
-            : "Preferências individuais salvas apenas neste navegador."}
-        </p>
       </section>
-      <section aria-labelledby="home-highlights-title" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+      <section
+        aria-labelledby="home-highlights-title"
+        className="overflow-hidden rounded-3xl border border-stone-800 bg-stone-950 p-5 sm:p-6"
+      >
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-orange-400/20 bg-orange-500/10 text-orange-400">
+              <Trophy size={21} />
+            </span>
             <h2
               id="home-highlights-title"
-              className="flex items-center gap-2 text-base font-semibold"
+              className="text-xl font-semibold tracking-tight text-white"
             >
-              <Trophy size={17} className="text-orange-600" />
               Destaques do Mês
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Reconhecer quem inspira faz parte da nossa jornada.
-            </p>
+            <span className="rounded-full border border-orange-400/25 px-2.5 py-1 text-[10px] font-medium text-orange-300">
+              Demonstração
+            </span>
           </div>
           <Link
             href={href("/hall-de-destaques")}
-            className="inline-flex items-center gap-1 text-xs font-medium text-primary"
+            className="inline-flex items-center gap-1 text-xs font-medium text-orange-300 transition-colors hover:text-orange-200"
           >
             Ver Hall de Destaques
             <ArrowUpRight size={14} />
           </Link>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
+        </header>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {highlights.map((h) => (
             <article
               key={h.id}
-              className="flex items-center gap-4 rounded-xl border bg-card p-4"
+              className="group overflow-hidden rounded-2xl border border-white/10 bg-white/[.035] transition-colors hover:border-orange-400/50"
             >
-              <Portrait
-                photo={h.photo}
-                name={h.name}
-                className="aspect-square h-16 w-16 shrink-0 rounded-xl"
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">{h.name}</p>
-                <p className="mt-1 text-xs leading-5 text-orange-700">
-                  {h.category}
-                </p>
-                <span className="mt-1 block text-[10px] text-muted-foreground">
-                  Exemplo fictício
+              <div className="relative overflow-hidden">
+                <Portrait
+                  photo={h.photo}
+                  name={h.name}
+                  className="aspect-square w-full"
+                />
+                <div
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-950/50 via-transparent to-transparent"
+                  aria-hidden="true"
+                />
+                <span
+                  className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border border-orange-300/35 bg-stone-950/80 text-orange-300"
+                  aria-hidden="true"
+                >
+                  <Trophy size={13} />
                 </span>
               </div>
+              <div className="border-t-2 border-orange-500/80 p-3">
+                <h3 className="text-sm font-semibold text-white">{h.name}</h3>
+                <p className="mt-2 text-xs leading-5 text-orange-300">
+                  {h.category}
+                </p>
+              </div>
             </article>
-          ))}
-        </div>
-        <p className="text-[11px] leading-5 text-muted-foreground">
-          Nomes, retratos e reconhecimentos demonstrativos. A integração com o
-          Hall da Cultura será realizada posteriormente.
-        </p>
-      </section>
-      <section aria-labelledby="home-news-title" className="space-y-3">
-        <div>
-          <h2
-            id="home-news-title"
-            className="flex items-center gap-2 text-base font-semibold"
-          >
-            <Megaphone size={17} className="text-orange-600" />
-            Por Dentro da YouCon
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Comunicados e novidades · conteúdos demonstrativos.
-          </p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          {demoNews.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => setNews(n.id)}
-              className="group flex flex-col rounded-xl border bg-card p-5 text-left transition-colors hover:border-orange-300"
-            >
-              <span className="text-[10px] font-medium uppercase tracking-wider text-orange-700">
-                {n.tag}
-              </span>
-              <h3 className="mt-3 text-sm font-semibold leading-6">
-                {n.title}
-              </h3>
-              <p className="mt-2 mb-4 text-xs leading-6 text-muted-foreground">
-                {n.excerpt}
-              </p>
-              <span className="mt-auto inline-flex items-center gap-2 text-xs font-medium text-primary">
-                Ler comunicado
-                <ArrowRight size={13} />
-              </span>
-            </button>
           ))}
         </div>
       </section>
@@ -459,28 +406,6 @@ export function HomeWorkspace({
             setNotice("Seus atalhos foram atualizados neste navegador.");
           }}
         />
-      )}
-      {article && (
-        <HomeDialog
-          title="Por Dentro da YouCon"
-          close={() => setNews(undefined)}
-        >
-          <p className="text-xs font-medium uppercase tracking-wider text-orange-700">
-            {article.tag} · comunicado fictício
-          </p>
-          <h2 className="text-2xl font-semibold leading-tight">
-            {article.title}
-          </h2>
-          <p className="text-sm leading-7 text-muted-foreground">
-            {article.body}
-          </p>
-          <Button asChild variant="outline">
-            <Link href={href(article.link)}>
-              {article.linkLabel}
-              <ArrowUpRight size={15} />
-            </Link>
-          </Button>
-        </HomeDialog>
       )}
     </div>
   );
