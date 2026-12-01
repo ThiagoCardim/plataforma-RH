@@ -39,55 +39,43 @@ export async function renderSimulation(
   const q = (key: string) =>
     typeof query[key] === "string" ? (query[key] as string) : undefined;
   if (path === "/home" || path === "/") {
-    const links = [
-      { path: "/onboarding-offboarding", name: "Meu Onboarding" },
-      { path: "/home-office", name: "Home Office" },
-      { path: "/youcon-academy", name: "YouCon Academy" },
-      { path: "/politicas-compliance", name: "Políticas e Compliance" },
-      { path: "/programa-de-indicacao-de-vagas", name: "YouConnect" },
-      ...(cap.employee
-        ? [
-            { path: "/plano-de-carreira", name: "Minha carreira" },
-            { path: "/pdi", name: "PDI" },
-            {
-              path: "/avaliacao-de-desempenho",
-              name: "Avaliação de Desempenho",
-            },
-          ]
-        : []),
-      ...(c.leader && cap.employee
-        ? [{ path: "/metas-dos-lideres", name: "Minhas metas de liderança" }]
-        : []),
-    ];
+    const { HomeWorkspace } = await import("../home/workspace");
+    const { availableShortcuts } = await import("../home/model");
+    const access = {
+      people: cap.management,
+      dashboard: cap.management,
+      management: cap.management,
+      leader: cap.leader,
+      career:
+        cap.career &&
+        ["architecture", "engineering", "operations"].includes(v.sector),
+      pdi: cap.pdi,
+      performance: cap.performance,
+      offboarding: cap.offboarding,
+      recruitment: cap.recruitment,
+    };
+    const names = {
+      rh: "Renata",
+      diretoria: "Daniel",
+      clt: "Marina",
+      estagio: "Lucas",
+      pj: "Caio",
+      lideranca: "Ana",
+    };
     return (
-      <div className="space-y-6">
-        <section className="rounded-3xl bg-stone-950 p-7 text-white">
-          <p className="text-xs uppercase tracking-widest text-orange-400">
-            YouCon People · ambiente fictício
-          </p>
-          <h1 className="mt-4 text-3xl font-semibold">Olá, {v.label}.</h1>
-          <p className="mt-4 text-sm text-stone-300">
-            {v.contract} · {v.sectorLabel}. Explore as telas e ações
-            demonstrativas deste perfil sem mudar sua conta real.
-          </p>
-        </section>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {links.map((l) => (
-            <Link
-              key={l.path}
-              href={"/simulacao" + l.path}
-              className="rounded-2xl border bg-card p-5 font-medium transition-colors hover:border-orange-300"
-            >
-              {l.name}
-              <p className="mt-2 text-xs font-normal text-muted-foreground">
-                Abrir visualização com dados fictícios →
-              </p>
-            </Link>
-          ))}
-        </div>
-      </div>
+      <HomeWorkspace
+        key={v.key}
+        displayName={names[v.persona]}
+        organization="YouCon · organização demonstrativa"
+        preferenceKey={`home-shortcuts-v1:simulation:${v.key}`}
+        options={availableShortcuts(access)}
+        access={access}
+        simulation
+        profileLabel={`${v.label} · ${v.contract} · ${v.sectorLabel}`}
+      />
     );
   }
+
   if (path === "/gente-gestao/dashboard")
     return cap.management ? (
       <section className="space-y-3 rounded-2xl border bg-card p-6">
