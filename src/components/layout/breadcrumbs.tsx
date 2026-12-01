@@ -1,10 +1,16 @@
 "use client";
 import Link from "next/link";
+import { useProfileSimulation } from "@/modules/profile-simulation/selector";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { routeLabel } from "@/modules/navigation/catalog";
 export function Breadcrumbs() {
-  const pathname = usePathname();
+  const raw = usePathname(),
+    simulation = useProfileSimulation();
+  const pathname = simulation
+    ? raw.replace(/^\/simulacao(?=\/|$)/, "") || "/home"
+    : raw;
+  const prefix = simulation ? "/simulacao" : "";
   const personPage = pathname.startsWith("/gente-gestao/pessoas/");
   return (
     <nav
@@ -13,7 +19,7 @@ export function Breadcrumbs() {
     >
       <ol className="flex flex-wrap items-center gap-1.5">
         <li>
-          <Link href="/home" className="hover:text-primary">
+          <Link href={prefix + "/home"} className="hover:text-primary">
             YouCon People
           </Link>
         </li>
@@ -23,7 +29,10 @@ export function Breadcrumbs() {
         {personPage && (
           <>
             <li>
-              <Link href="/gente-gestao" className="hover:text-primary">
+              <Link
+                href={prefix + "/gente-gestao"}
+                className="hover:text-primary"
+              >
                 Colaboradores
               </Link>
             </li>

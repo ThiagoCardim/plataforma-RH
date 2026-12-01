@@ -1,3 +1,4 @@
+import { simulationContext } from "@/modules/profile-simulation/server";
 import { requirePermission } from "@/modules/access/server";
 import { DemoProvider } from "@/modules/people/components/demo-provider";
 export default async function PeopleLayout({
@@ -5,6 +6,7 @@ export default async function PeopleLayout({
 }: {
   children: React.ReactNode;
 }) {
+  if ((await simulationContext()).view) return <>{children}</>;
   const access = await requirePermission("people.management.view");
   return (
     <DemoProvider

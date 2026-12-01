@@ -1,3 +1,4 @@
+import { simulationContext } from "@/modules/profile-simulation/server";
 import { documentsAccess } from "@/modules/documents/access";
 import { demoDocuments } from "@/modules/documents/fixtures";
 import { DocumentsProvider } from "@/modules/documents/store";
@@ -6,6 +7,7 @@ export default async function Layout({
 }: {
   children: React.ReactNode;
 }) {
+  if ((await simulationContext()).view) return <>{children}</>;
   const access = await documentsAccess();
   return (
     <DocumentsProvider

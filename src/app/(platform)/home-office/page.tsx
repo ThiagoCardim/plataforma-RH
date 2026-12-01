@@ -1,9 +1,12 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { requirePermission } from "@/modules/access/server";
 import { type Scope } from "@/modules/home-office/model";
 import { demoHomeOffice } from "@/modules/home-office/fixtures";
 import { HomeOfficeWorkspace } from "@/modules/home-office/workspace";
 export const metadata = { title: "Home Office" };
 export default async function Page() {
+  await redirectSimulation(`/home-office`);
+
   const access = await requirePermission("home.view");
   const mode: Scope["mode"] =
     access.permissions.includes("people.management.view") &&

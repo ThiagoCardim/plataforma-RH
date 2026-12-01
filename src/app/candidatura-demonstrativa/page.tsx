@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { recruitmentWorkflowScope } from "@/modules/recruitment/access";
 import { demoResumeDatabase } from "@/modules/recruitment/resume-fixtures";
 import { ResumeUpdatePage } from "@/modules/recruitment/resume-update-page";
@@ -15,6 +16,8 @@ export default async function Page({
     atualizar?: string;
   }>;
 }) {
+  await redirectSimulation(`/candidatura-demonstrativa`, await searchParams);
+
   const scope = await recruitmentWorkflowScope("configuracoes"),
     q = await searchParams;
   if (q.atualizar)

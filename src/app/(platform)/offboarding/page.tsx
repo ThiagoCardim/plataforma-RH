@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { careerScope } from "@/modules/career/access";
 import { demoWorkflow } from "@/modules/recruitment/workflow-fixtures";
 import { redirect } from "next/navigation";
@@ -7,6 +8,8 @@ import { OnboardingWorkspace } from "@/modules/onboarding/workspace";
 import { demoOffboarding } from "@/modules/offboarding/fixtures";
 export const metadata = { title: "Offboarding" };
 export default async function Page() {
+  await redirectSimulation(`/offboarding`);
+
   const access = await requirePermission("home.view");
   const rh =
     access.permissions.includes("people.management.view") &&

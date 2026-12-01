@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { demoCulture } from "@/modules/culture/fixtures";
 import { careerScope } from "@/modules/career/access";
 import { requirePermission } from "@/modules/access/server";
@@ -6,6 +7,8 @@ import { type Scope } from "@/modules/onboarding/model";
 import { OnboardingWorkspace } from "@/modules/onboarding/workspace";
 export const metadata = { title: "Onboarding" };
 export default async function Page() {
+  await redirectSimulation(`/onboarding-offboarding`);
+
   const access = await requirePermission("home.view");
   const mode: Scope["mode"] =
     access.permissions.includes("people.management.view") &&

@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -20,6 +21,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 export const metadata = { title: "Início" };
 export default async function Home() {
+  await redirectSimulation(`/home`);
+
   const access = await requirePermission("home.view");
   const name = personalName(access.displayName);
   return (

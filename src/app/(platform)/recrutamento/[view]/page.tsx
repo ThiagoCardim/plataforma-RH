@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { notFound, redirect } from "next/navigation";
 import { recruitmentWorkflowScope } from "@/modules/recruitment/access";
 import { demoResumeDatabase } from "@/modules/recruitment/resume-fixtures";
@@ -15,6 +16,11 @@ export default async function Page({
   params: Promise<{ view: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  await redirectSimulation(
+    `/recrutamento/${(await params).view}`,
+    await searchParams,
+  );
+
   const { view } = await params,
     q = await searchParams;
   const legacy: Record<string, WorkflowView> = {

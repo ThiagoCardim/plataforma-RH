@@ -89,6 +89,7 @@ export function OperationalWorkspace({
   assessmentToken,
   authenticatedScope = scope,
   selectionDemo = false,
+  globalSimulation = false,
 }: {
   initial: State;
   scope: Scope;
@@ -97,6 +98,7 @@ export function OperationalWorkspace({
   assessmentToken?: string;
   authenticatedScope?: Scope;
   selectionDemo?: boolean;
+  globalSimulation?: boolean;
 }) {
   const local = useRecruitment(initial, scope),
     { state, act } = local,
@@ -368,28 +370,35 @@ export function OperationalWorkspace({
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm">
             <div>
               <strong>
-                Perfil autenticado: {selectionRoleLabel(authenticatedScope)}
+                {globalSimulation
+                  ? "Perfil de visualização simulado"
+                  : "Perfil autenticado"}
+                : {selectionRoleLabel(authenticatedScope)}
               </strong>
               <p className="text-xs">
-                {selectionDemo
-                  ? "Demonstração RH isolada: apenas exemplos fictícios, sem mudança de perfil, organização ou permissões reais. Os outros módulos mantêm o acesso original."
-                  : scope.rh
-                    ? "Gestão local do RH disponível nesta página."
-                    : "O perfil real permite acompanhamento limitado. Os controles de RH ficam disponíveis apenas na demonstração isolada."}
+                {globalSimulation
+                  ? "Controles demonstrativos do perfil escolhido no seletor global. A conta e o acesso reais permanecem preservados."
+                  : selectionDemo
+                    ? "Demonstração RH isolada: apenas exemplos fictícios, sem mudança de perfil, organização ou permissões reais. Os outros módulos mantêm o acesso original."
+                    : scope.rh
+                      ? "Gestão local do RH disponível nesta página."
+                      : "O perfil real permite acompanhamento limitado. Os controles de RH ficam disponíveis apenas na demonstração isolada."}
               </p>
             </div>
-            <Link
-              className="rounded-lg border bg-white px-3 py-2 text-primary"
-              href={
-                selectionDemo
-                  ? "/recrutamento/processo-seletivo"
-                  : "/recrutamento/processo-seletivo?demonstracao=rh"
-              }
-            >
-              {selectionDemo
-                ? "Voltar ao perfil real"
-                : "Testar RH com dados fictícios"}
-            </Link>
+            {!globalSimulation && (
+              <Link
+                className="rounded-lg border bg-white px-3 py-2 text-primary"
+                href={
+                  selectionDemo
+                    ? "/recrutamento/processo-seletivo"
+                    : "/recrutamento/processo-seletivo?demonstracao=rh"
+                }
+              >
+                {selectionDemo
+                  ? "Voltar ao perfil real"
+                  : "Testar RH com dados fictícios"}
+              </Link>
+            )}
           </section>
           <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
             {scope.rh && (

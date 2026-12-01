@@ -52,3 +52,7 @@ Regra permanente para a fase atual de prototipagem, válida nas próximas implem
 Priorizar economia de processamento, implementação objetiva e entregas rápidas. Esta regra delimita as validações proporcionais do fluxo de homologação e prevalece sobre orientações anteriores que determinem testes abrangentes por entrega durante a prototipagem. Não dispensa as verificações essenciais de publicação: deployment READY, SHA/branch/projeto/equipe corretos, proteção de acesso preservada e produção inalterada.
 
 Para esta alteração exclusivamente de instruções, não executar testes, criar deployment ou atualizar o alias de homologação. Manter a versão publicada existente; não fazer push que dispare deployment para esta alteração.
+
+## Simulação global de perfis — homologação (01/12/2026)
+
+O usuário autorizou expressamente um seletor global de visualização para RH/Diretoria reais, exclusivamente na Preview, com dados fictícios e namespace isolado. Essa autorização substitui a proibição anterior de seletor somente para essa experiência demonstrativa; não autoriza bypass de autenticação, permissões reais ou acesso a dados de outros profissionais. Seguir [docs/PROFILE_SIMULATION.md](docs/PROFILE_SIMULATION.md). Novas páginas protegidas devem preservar o redirecionamento inicial de simulação e usar renderers/fixtures isolados; contextos simulados nunca autorizam APIs ou dados reais.

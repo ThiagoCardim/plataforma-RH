@@ -1,3 +1,4 @@
+import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { careerScope } from "@/modules/career/access";
 import { admin } from "@/modules/career/model";
 import { demoCareer } from "@/modules/career/fixtures";
@@ -14,6 +15,8 @@ export default async function Page({
 }: {
   searchParams: Promise<{ content?: string }>;
 }) {
+  await redirectSimulation(`/youcon-academy`, await searchParams);
+
   const scope = await careerScope(),
     params = await searchParams;
   const targets: AcademyDestination[] = [];

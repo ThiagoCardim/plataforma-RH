@@ -16,7 +16,9 @@ export function Navigation({
   pdi = false,
   performance = false,
   recruitment = null,
+  simulation = false,
 }: {
+  simulation?: boolean;
   management: boolean;
   dashboard: boolean;
   operational?: boolean;
@@ -25,7 +27,10 @@ export function Navigation({
   performance?: boolean;
   recruitment?: "hr" | "director" | "leader" | null;
 }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = simulation
+    ? rawPathname.replace(/^\/simulacao(?=\/|$)/, "") || "/home"
+    : rawPathname;
   const groups: { title: string; links: Item[]; separated?: boolean }[] = [
     {
       title: "Área geral",
@@ -203,7 +208,7 @@ export function Navigation({
               return (
                 <Link
                   key={href}
-                  href={href}
+                  href={simulation ? "/simulacao" + href : href}
                   title={label}
                   aria-label={label}
                   aria-current={active ? "page" : undefined}
