@@ -120,7 +120,10 @@ export function Navigation({
             title: "Políticas",
             links: moduleEntries
               .filter(
-                ([id]) => id === "politicas-compliance" || id === "cultura",
+                ([id]) =>
+                  id === "politicas-compliance" ||
+                  id === "cultura" ||
+                  id === "programa-de-indicacao-de-vagas",
               )
               .map(([id, entry]) => ({
                 href: `/${id}`,

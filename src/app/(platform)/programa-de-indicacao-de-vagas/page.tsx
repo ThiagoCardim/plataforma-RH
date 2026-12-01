@@ -1,8 +1,16 @@
-import { upcomingModules } from "@/modules/navigation/catalog";
-import { renderUpcomingPage } from "@/modules/navigation/upcoming-page";
+import { careerScope } from "@/modules/career/access";
+import { demoYouConnect } from "@/modules/youconnect/model";
+import { YouConnectWorkspace } from "@/modules/youconnect/workspace";
 export const metadata = {
-  title: upcomingModules["programa-de-indicacao-de-vagas"].label,
+  title: "YouConnect · Programa de Indicação de Vagas",
 };
 export default async function Page() {
-  return renderUpcomingPage("programa-de-indicacao-de-vagas");
+  const scope = await careerScope();
+  return (
+    <YouConnectWorkspace
+      key={scope.key}
+      scope={scope}
+      initial={demoYouConnect(scope)}
+    />
+  );
 }
