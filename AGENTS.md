@@ -56,3 +56,16 @@ Para esta alteração exclusivamente de instruções, não executar testes, cria
 ## Simulação global de perfis — homologação (01/12/2026)
 
 O usuário autorizou expressamente um seletor global de visualização para RH/Diretoria reais, exclusivamente na Preview, com dados fictícios e namespace isolado. Essa autorização substitui a proibição anterior de seletor somente para essa experiência demonstrativa; não autoriza bypass de autenticação, permissões reais ou acesso a dados de outros profissionais. Seguir [docs/PROFILE_SIMULATION.md](docs/PROFILE_SIMULATION.md). Novas páginas protegidas devem preservar o redirecionamento inicial de simulação e usar renderers/fixtures isolados; contextos simulados nunca autorizam APIs ou dados reais.
+
+## Linguagem da interface — diretriz permanente (01/12/2026)
+
+Toda interface da YouCon People deve usar português brasileiro com linguagem simples, objetiva, intuitiva e profissional, pensada para profissionais sem conhecimento técnico de desenvolvimento de software. Aplicar esta diretriz em todos os próximos desenvolvimentos e ajustes.
+
+- Usar palavras familiares à rotina de RH, como **Colaboradores**, **Contratos**, **Dados pessoais**, **Histórico**, **Acessos**, **Ativo**, **Inativo** e **Novo cadastro**, conforme o contexto.
+- Evitar jargões técnicos, frases institucionais desnecessárias, títulos abstratos, descrições redundantes e excesso de textos auxiliares. Não expor detalhes de implementação na experiência do usuário.
+- Dar nomes concretos às páginas e ações. Preferir botões que indiquem diretamente o que acontece, como **Salvar**, **Editar**, **Excluir**, **Cancelar** e **Marcar como lida**.
+- Manter o mesmo nome para o mesmo conceito entre títulos, botões, menus, formulários, mensagens e notificações. Não alternar sinônimos sem necessidade.
+- Usar instruções curtas apenas quando ajudarem a concluir uma tarefa ou tomar uma decisão. Mensagens de erro devem explicar o problema e indicar como corrigi-lo.
+- Preservar informações essenciais sobre acesso, dados fictícios, privacidade, ações irreversíveis e limitações relevantes, sempre em termos compreensíveis e sem avisos repetidos.
+
+Esta orientação define o padrão dos próximos trabalhos; não autoriza uma revisão em massa das telas existentes nem mudanças de funcionalidades, autenticação, permissões ou regras de segurança. Esta atualização somente de instruções não exige testes, build ou novo deployment; preservar a homologação atual.

@@ -110,7 +110,13 @@ export async function renderSimulation(
       content = <PeopleList />;
     }
     return (
-      <DemoProvider key={v.key} organizationId={c.org} canEdit>
+      <DemoProvider
+        key={v.key}
+        organizationId={c.org}
+        persistenceKey={`simulation:${v.key}`}
+        author={c.name}
+        canEdit
+      >
         {content}
       </DemoProvider>
     );

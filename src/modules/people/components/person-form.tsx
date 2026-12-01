@@ -1,493 +1,382 @@
 "use client";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/fields";
+import { Upload } from "@/modules/academy/components";
 import { usePeopleDemo } from "./demo-provider";
-import { BackToPeople, MissingPerson } from "./person-ui";
+import { Field, Choice, Options, Panel, Photo } from "./registry-ui";
 import {
-  contractNames,
-  currentEngagement,
-  departments,
-  draftFromPerson,
-  normalize,
-  peoplePath,
-  units,
-  validateDraft,
-  type DraftErrors,
-  type PersonDraft,
-} from "../model";
-function Field({
-  id,
-  label,
-  required,
-  error,
-  help,
-  children,
+  emptyRecord,
+  latest,
+  types,
+  type PersonRecord,
+  type Contract,
+} from "../registry";
+import { peoplePath, type ContractType } from "../model";
+export const termFields: Record<ContractType, [string, string, string?][]> = {
+  clt: [
+    ["amount", "Salário bruto", "number"],
+    ["hours", "Jornada semanal", "number"],
+    ["mode", "Modalidade contratual"],
+    ["commission", "Comissão"],
+    ["probation", "Experiência"],
+    ["probationEnd", "Fim da experiência", "date"],
+  ],
+  intern: [
+    ["amount", "Bolsa-auxílio", "number"],
+    ["hours", "Jornada semanal", "number"],
+    ["school", "Instituição de ensino"],
+    ["course", "Curso"],
+    ["semester", "Semestre"],
+    ["supervisor", "Supervisor"],
+  ],
+  pj: [
+    ["cnpj", "CNPJ"],
+    ["company", "Razão social"],
+    ["amount", "Valor contratual", "number"],
+    ["service", "Objeto do serviço"],
+    ["payment", "Forma de pagamento"],
+  ],
+};
+export function ContractFields({
+  contract,
+  onChange,
+  personId,
 }: {
-  id: string;
-  label: string;
-  required?: boolean;
-  error?: string;
-  help?: string;
-  children: ReactNode;
+  contract: Contract;
+  onChange: (e: Contract) => void;
+  personId: string;
 }) {
+  const { settings, people } = usePeopleDemo();
+  const put = (k: keyof Contract, v: string) =>
+    onChange({ ...contract, [k]: v });
   return (
-    <div>
-      <label htmlFor={id} className="mb-2 block text-xs font-semibold">
-        {label}
-        {required && (
-          <span className="ml-1 text-primary" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
-      {children}
-      {error ? (
-        <p id={`${id}-help`} className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
-      ) : help ? (
-        <p
-          id={`${id}-help`}
-          className="mt-2 text-xs leading-5 text-muted-foreground"
-        >
-          {help}
-        </p>
-      ) : (
-        <span id={`${id}-help`} className="sr-only">
-          {required ? "Campo obrigatório." : "Campo opcional."}
-        </span>
-      )}
+    <div className="grid gap-5 sm:grid-cols-2">
+      <Choice
+        label="Vínculo"
+        value={contract.type}
+        onChange={(v) => {
+          if (v) onChange({ ...contract, type: v as ContractType, terms: {} });
+        }}
+        options={Object.entries(types).map(([value, label]) => ({
+          value,
+          label,
+        }))}
+      />
+      <Field
+        label="Data de ingresso"
+        value={contract.start}
+        type="date"
+        onChange={(v) => put("start", v)}
+        required
+      />
+      <Field
+        label="Fim da vigência"
+        value={contract.end}
+        type="date"
+        onChange={(v) => put("end", v)}
+      />
+      <Options
+        label="Setor"
+        items={settings.sectors}
+        value={contract.department}
+        onChange={(v) => put("department", v)}
+      />
+      <Options
+        label="Cargo"
+        items={settings.positions}
+        value={contract.position}
+        onChange={(v) => put("position", v)}
+      />
+      <Options
+        label="Unidade"
+        items={settings.units}
+        value={contract.unit}
+        onChange={(v) => put("unit", v)}
+      />
+      <Choice
+        label="Responsável"
+        value={contract.leaderId}
+        options={people
+          .filter((p) => p.id !== personId)
+          .map((p) => ({ value: p.id, label: p.name }))}
+        onChange={(v) =>
+          onChange({
+            ...contract,
+            leaderId: v,
+            leader: people.find((p) => p.id === v)?.name ?? "",
+          })
+        }
+      />
+      <Field
+        label="Observações do contrato"
+        type="textarea"
+        value={contract.detail}
+        onChange={(v) => put("detail", v)}
+      />
+      {termFields[contract.type].map(([key, label, type]) => (
+        <Field
+          key={key}
+          label={label}
+          type={type}
+          value={contract.terms[key]}
+          onChange={(v) =>
+            onChange({ ...contract, terms: { ...contract.terms, [key]: v } })
+          }
+        />
+      ))}
     </div>
   );
 }
-function FormSection({
-  number,
-  title,
-  description,
-  children,
-}: {
-  number: string;
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <fieldset className="form-section rounded-xl border bg-card p-5 md:p-7">
-      <legend className="sr-only">{title}</legend>
-      <div className="mb-6 flex items-start gap-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-[11px] font-semibold text-muted-foreground">
-          {number}
-        </span>
-        <div>
-          <h2 className="section-title">{title}</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            {description}
-          </p>
-        </div>
-      </div>
-      <div className="grid gap-5 sm:grid-cols-2">{children}</div>
-    </fieldset>
-  );
-}
 export function PersonForm({ personId }: { personId?: string }) {
-  const { people, organizationId, canEdit, save } = usePeopleDemo();
-  const person = people.find(
-    (p) => p.id === personId && p.organizationId === organizationId,
-  );
-  const [draft, setDraft] = useState(() => draftFromPerson(person));
-  const [errors, setErrors] = useState<DraftErrors>({});
-  const [duplicateReviewed, setDuplicateReviewed] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const errorRef = useRef<HTMLDivElement>(null);
+  const store = usePeopleDemo();
   const router = useRouter();
-  if (personId && !person) return <MissingPerson />;
-  if (!canEdit)
-    return (
-      <p>Cadastro demonstrativo disponível somente para RH e Diretoria.</p>
-    );
-  if (person && !currentEngagement(person))
-    return (
-      <div>
-        <BackToPeople />
-        <h1 className="page-title">Histórico preservado</h1>
-        <p className="mt-3 text-sm text-muted-foreground">
-          A edição deste vínculo encerrado ou programado não está disponível
-          nesta demonstração.
-        </p>
-      </div>
-    );
-  const duplicate = people.some(
-    (p) =>
-      p.id !== personId &&
-      p.organizationId === organizationId &&
-      normalize(p.name) === normalize(draft.name),
+  const existing = store.people.find((p) => p.id === personId);
+  const [p, set] = useState<PersonRecord>(() =>
+    structuredClone(existing ?? emptyRecord(store.organizationId)),
   );
-  function change<K extends keyof PersonDraft>(key: K, value: PersonDraft[K]) {
-    setDraft((previous) => ({
-      ...previous,
-      [key]: value,
-      ...(key === "type" ? { detail: "" } : {}),
-    }));
-    setSubmitted(false);
-    if (key === "name") setDuplicateReviewed(false);
-    setErrors((previous) => ({ ...previous, [key]: undefined }));
-  }
-  function props(key: keyof PersonDraft) {
-    return {
-      id: key,
-      name: key,
-      value: draft[key],
-      "aria-invalid": !!errors[key],
-      "aria-describedby": `${key}-help`,
-      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-        change(key, e.target.value as PersonDraft[typeof key]),
-    };
-  }
-  function showErrors(next: DraftErrors) {
-    setErrors(next);
-    requestAnimationFrame(() => errorRef.current?.focus());
-  }
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (submitted) return;
-    const next = validateDraft(draft);
-    if (duplicate && !duplicateReviewed)
-      next.form =
-        "Revise a possível duplicidade e confirme a revisão antes de continuar.";
-    if (Object.keys(next).length) return showErrors(next);
-    const result = save(draft, personId);
-    if ("errors" in result) return showErrors(result.errors);
-    setSubmitted(true);
-    router.push(`${peoplePath}/${result.person.id}`);
-  }
-  function cancel(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (
-      JSON.stringify(draft) !== JSON.stringify(draftFromPerson(person)) &&
-      !window.confirm("Descartar o preenchimento desta simulação?")
-    )
-      e.preventDefault();
-  }
-  const isPj = draft.type === "pj";
-  const detailLabel = isPj
-    ? "Empresa e escopo da prestação"
-    : draft.type === "intern"
-      ? "Instituição de ensino e curso"
-      : "Modalidade do contrato";
+  const [step, setStep] = useState(0);
+  const [error, setError] = useState("");
+  if (personId && !existing) return <p>Cadastro não encontrado.</p>;
+  const e = latest(p)!;
+  const setContract = (c: Contract) =>
+    set({
+      ...p,
+      engagements: p.engagements.map((x) => (x.id === c.id ? c : x)),
+    });
+  const record = (
+    section: "personal" | "contact",
+    fields: [string, string, string?][],
+  ) =>
+    fields.map(([k, label, type]) => (
+      <Field
+        key={k}
+        label={label}
+        type={type}
+        value={p[section][k]}
+        onChange={(v) => set({ ...p, [section]: { ...p[section], [k]: v } })}
+      />
+    ));
   return (
-    <div>
-      <BackToPeople />
-      <header className="mb-7">
-        <p className="section-kicker mb-3">
-          Base central / {person ? "Edição" : "Novo cadastro"}
-        </p>
+    <div className="space-y-6">
+      <header className="flex items-center justify-between">
         <h1 className="page-title">
-          {person ? "Editar pessoa" : "Uma nova trajetória."}
+          {existing ? "Editar cadastro" : "Novo cadastro"}
         </h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          {person
-            ? "Atualize os dados do exemplo. O histórico anterior permanece disponível."
-            : "Comece pelo essencial. As demais informações podem ser complementadas depois."}{" "}
-          Campos com * são obrigatórios.
-        </p>
+        <Button variant="outline" asChild>
+          <Link href={existing ? `${peoplePath}/${p.id}` : peoplePath}>
+            Cancelar
+          </Link>
+        </Button>
       </header>
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_240px]">
-        <form
-          method="post"
-          noValidate
-          onSubmit={submit}
-          autoComplete="off"
-          className="min-w-0 space-y-5"
-        >
-          {Object.values(errors).some(Boolean) && (
-            <div
-              ref={errorRef}
-              tabIndex={-1}
-              role="alert"
-              className="rounded-xl border border-destructive/30 bg-red-50 p-5 text-sm text-destructive"
-            >
-              <p className="font-semibold">Revise os campos para continuar</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                {Object.entries(errors)
-                  .filter(([, value]) => value)
-                  .map(([key, value]) => (
-                    <li key={key}>
-                      {key === "form" ? (
-                        value
-                      ) : (
-                        <a href={`#${key}`} className="underline">
-                          {value}
-                        </a>
-                      )}
-                    </li>
-                  ))}
-              </ul>
+      <nav aria-label="Etapas do cadastro" className="flex flex-wrap gap-2">
+        {[
+          "Dados pessoais",
+          "Contato",
+          "Informações profissionais",
+          "Conferir",
+        ].map((label, i) => (
+          <Button
+            key={label}
+            variant={step === i ? "default" : "outline"}
+            onClick={() => setStep(i)}
+          >
+            {i + 1}. {label}
+          </Button>
+        ))}
+      </nav>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (step < 3) {
+            setStep(step + 1);
+            return;
+          }
+          const problem = store.save(
+            p,
+            existing ? "Cadastro atualizado" : "Novo cadastro",
+          );
+          setError(problem);
+          if (!problem) router.push(`${peoplePath}/${p.id}`);
+        }}
+      >
+        <Panel>
+          {step === 0 ? (
+            <>
+              <div className="mb-6 flex items-center gap-5">
+                <Photo person={p} />
+                <Upload
+                  label="Foto"
+                  accept="image/png,image/jpeg,image/webp"
+                  onFile={(f) => set({ ...p, photo: f.url })}
+                />
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  label="Nome completo"
+                  value={p.name}
+                  onChange={(v) => set({ ...p, name: v })}
+                  required
+                />
+                <Field
+                  label="Nome de preferência"
+                  value={p.displayName}
+                  onChange={(v) => set({ ...p, displayName: v })}
+                />
+                {record("personal", [
+                  ["birth", "Nascimento", "date"],
+                  ["nationality", "Nacionalidade"],
+                  ["marital", "Estado civil"],
+                  ["dependents", "Dependentes (se houver)", "number"],
+                  ["identity", "RG / CIN"],
+                  ["cpf", "CPF"],
+                ])}
+              </div>
+            </>
+          ) : step === 1 ? (
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="E-mail profissional"
+                type="email"
+                value={p.email}
+                onChange={(v) => set({ ...p, email: v })}
+              />
+              <Field
+                label="Telefone"
+                value={p.phone}
+                onChange={(v) => set({ ...p, phone: v })}
+              />
+              {record("contact", [
+                ["personalEmail", "E-mail pessoal", "email"],
+                ["otherPhone", "Outro telefone"],
+                ["postal", "CEP"],
+                ["street", "Logradouro"],
+                ["number", "Número"],
+                ["complement", "Complemento"],
+                ["district", "Bairro"],
+                ["city", "Cidade"],
+                ["state", "Estado"],
+                ["country", "País"],
+                ["emergencyName", "Contato de emergência"],
+                ["emergencyRelationship", "Parentesco"],
+                ["emergencyPhone", "Telefone de emergência"],
+              ])}
+            </div>
+          ) : step === 2 ? (
+            <>
+              <ContractFields
+                contract={e}
+                personId={p.id}
+                onChange={(c) => {
+                  if (
+                    existing &&
+                    (c.type !== e.type ||
+                      c.start !== e.start ||
+                      c.end !== e.end)
+                  ) {
+                    setError(
+                      "Para alterar o vínculo ou a vigência, use a aba Contratos.",
+                    );
+                    return;
+                  }
+                  setContract(c);
+                }}
+              />
+              {existing && (
+                <p className="mt-5 text-xs">
+                  Novos vínculos e encerramentos são registrados na aba
+                  Contratos.
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              <Photo person={p} />
+              <h2 className="text-xl font-semibold">
+                {p.name || "Nome não informado"}
+              </h2>
+              <p>
+                {types[e.type]} · {e.position || "Cargo não informado"} ·{" "}
+                {e.department || "Setor não informado"}
+              </p>
+              <p className="text-sm">
+                As informações opcionais podem ser completadas depois.
+              </p>
             </div>
           )}
-          <FormSection
-            number="01"
-            title="Identificação"
-            description="Uma pessoa, independentemente de ter uma conta de acesso."
-          >
-            <Field
-              id="name"
-              label="Nome completo"
-              required
-              error={errors.name}
-              help="Use um nome fictício para esta demonstração."
-            >
-              <Input
-                {...props("name")}
-                required
-                maxLength={160}
-                placeholder="Ex.: Ana Exemplo"
-              />
-            </Field>
-            <Field
-              id="displayName"
-              label="Nome de exibição"
-              error={errors.displayName}
-              help="Como a pessoa prefere ser apresentada. Opcional."
-            >
-              <Input
-                {...props("displayName")}
-                maxLength={160}
-                placeholder="Ex.: Ana"
-              />
-            </Field>
-            {duplicate && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-xs sm:col-span-2">
-                <p className="font-semibold">Possível duplicidade</p>
-                <p className="mt-1 leading-5">
-                  Já existe uma pessoa com esse nome nesta base. Nomes iguais
-                  não significam a mesma identidade. Revise o cadastro antes de
-                  continuar.
-                </p>
-                <label className="mt-3 flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    checked={duplicateReviewed}
-                    onChange={(e) => setDuplicateReviewed(e.target.checked)}
-                    className="mt-0.5"
-                  />
-                  Revisei a ocorrência e desejo simular um cadastro separado.
-                </label>
-              </div>
-            )}
-          </FormSection>
-          <FormSection
-            number="02"
-            title="Contato profissional"
-            description="Opcional no cadastro inicial. Nenhum destes campos cria ou altera um login."
-          >
-            <Field
-              id="email"
-              label="E-mail profissional"
-              error={errors.email}
-              help="Use um endereço fictício, como pessoa@exemplo.invalid."
-            >
-              <Input
-                {...props("email")}
-                type="email"
-                maxLength={160}
-                placeholder="pessoa@exemplo.invalid"
-              />
-            </Field>
-            <Field
-              id="phone"
-              label="Telefone profissional"
-              error={errors.phone}
-              help="Deixe em branco se não for necessário."
-            >
-              <Input
-                {...props("phone")}
-                type="tel"
-                maxLength={24}
-                placeholder="Opcional"
-              />
-            </Field>
-          </FormSection>
-          <FormSection
-            number="03"
-            title="Vínculo com a organização"
-            description="Somente um vínculo ativo por organização. Os anteriores permanecem no histórico."
-          >
-            <Field
-              id="type"
-              label="Tipo de vínculo"
-              required
-              error={errors.type}
-              help={
-                person
-                  ? "O tipo do vínculo existente é preservado."
-                  : "CLT, estágio e prestação de serviço têm regras próprias."
-              }
-            >
-              <Select {...props("type")} required disabled={!!person}>
-                {Object.entries(contractNames).map(([key, label]) => (
-                  <option value={key} key={key}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              id="start"
-              label="Data de início"
-              required
-              error={errors.start}
-              help={
-                person
-                  ? "A data original é preservada na edição."
-                  : "Datas futuras representam vínculos programados."
-              }
-            >
-              <Input
-                {...props("start")}
-                type="date"
-                required
-                disabled={!!person}
-              />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field
-                id="detail"
-                label={detailLabel}
-                error={errors.detail}
-                help={
-                  isPj
-                    ? "Escopo de serviço contratado. Não representa cargo empregatício, salário ou benefícios CLT."
-                    : draft.type === "intern"
-                      ? "O termo e a supervisão serão complementados na integração futura."
-                      : "Dados contratuais completos serão complementados depois."
-                }
-              >
-                <Input
-                  {...props("detail")}
-                  maxLength={300}
-                  placeholder={
-                    isPj
-                      ? "Ex.: Estúdio Exemplo · Consultoria de projetos"
-                      : draft.type === "intern"
-                        ? "Ex.: Instituto Modelo · Engenharia"
-                        : "Ex.: Prazo indeterminado"
-                  }
-                />
-              </Field>
+          {step < 3 && (
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              {store.settings.fields
+                .filter(
+                  (f) =>
+                    f.active &&
+                    f.contracts.includes(e.type) &&
+                    f.section ===
+                      [
+                        "Dados pessoais",
+                        "Contato",
+                        "Informações profissionais",
+                      ][step],
+                )
+                .map((f) =>
+                  f.type === "select" || f.type === "boolean" ? (
+                    <Choice
+                      key={f.id}
+                      label={f.name + (f.required ? " *" : "")}
+                      value={p.custom[f.id] ?? ""}
+                      onChange={(v) =>
+                        set({ ...p, custom: { ...p.custom, [f.id]: v } })
+                      }
+                      options={(f.type === "boolean"
+                        ? ["Sim", "Não"]
+                        : (f.options ?? "")
+                            .split(",")
+                            .map((v) => v.trim())
+                            .filter(Boolean)
+                      ).map((v) => ({ value: v, label: v }))}
+                    />
+                  ) : (
+                    <Field
+                      key={f.id}
+                      label={f.name}
+                      type={
+                        f.type === "long"
+                          ? "textarea"
+                          : f.type === "number" || f.type === "date"
+                            ? f.type
+                            : "text"
+                      }
+                      required={f.required}
+                      value={p.custom[f.id]}
+                      onChange={(v) =>
+                        set({ ...p, custom: { ...p.custom, [f.id]: v } })
+                      }
+                    />
+                  ),
+                )}
             </div>
-          </FormSection>
-          <FormSection
-            number="04"
-            title="Informações profissionais"
-            description="O contexto de atuação da pessoa na organização."
-          >
-            <Field
-              id="position"
-              label={isPj ? "Função / serviço contratado" : "Cargo ou função"}
-              required
-              error={errors.position}
-            >
-              <Input
-                {...props("position")}
-                required
-                maxLength={160}
-                placeholder={
-                  isPj
-                    ? "Ex.: Consultoria de engenharia"
-                    : "Ex.: Analista de projetos"
-                }
-              />
-            </Field>
-            <Field
-              id="department"
-              label="Setor"
-              required
-              error={errors.department}
-            >
-              <Select {...props("department")} required>
-                <option value="">Selecione um setor</option>
-                {departments.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field id="unit" label="Unidade" required error={errors.unit}>
-              <Select {...props("unit")} required>
-                <option value="">Selecione uma unidade</option>
-                {units.map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              id="leader"
-              label={
-                isPj
-                  ? "Responsável pela relação contratual"
-                  : "Liderança responsável"
-              }
-              error={errors.leader}
-              help="Opcional nesta simulação; catálogo validado previsto para a integração."
-            >
-              <Input
-                {...props("leader")}
-                maxLength={160}
-                placeholder="Nome fictício do responsável"
-              />
-            </Field>
-          </FormSection>
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
-            <p className="max-w-sm text-xs leading-5 text-muted-foreground">
-              {person ? "A edição é temporária" : "O cadastro é temporário"} e
-              não gera conta de acesso.
-            </p>
-            <div className="flex gap-2">
-              <Button variant="outline" asChild>
-                <Link
-                  onClick={cancel}
-                  href={person ? `${peoplePath}/${person.id}` : peoplePath}
-                >
-                  Cancelar
-                </Link>
-              </Button>
-              <Button type="submit" disabled={submitted}>
-                {person ? "Simular edição" : "Simular cadastro"}
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-        </form>
-        <aside className="rounded-xl border bg-card p-5 xl:sticky xl:top-6">
-          <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-accent text-primary">
-            <ShieldCheck size={20} aria-hidden="true" />
-          </span>
-          <h2 className="section-title">Só o necessário.</h2>
-          <p className="mt-3 text-xs leading-6 text-muted-foreground">
-            Identificação e relação profissional primeiro. Documentos, endereço
-            residencial e informações financeiras ficam fora desta etapa.
+          )}
+        </Panel>
+        {error && (
+          <p role="alert" className="my-4 text-sm text-red-700">
+            {error}
           </p>
-          <ul className="mt-5 space-y-3 text-xs">
-            {[
-              "Pessoa e conta de acesso separadas",
-              "Um vínculo vigente por organização",
-              "Histórico profissional preservado",
-            ].map((text) => (
-              <li key={text} className="flex items-start gap-2">
-                <Check
-                  size={14}
-                  className="mt-0.5 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                {text}
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </div>
+        )}
+        <div className="mt-5 flex justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!step}
+            onClick={() => setStep(step - 1)}
+          >
+            Voltar
+          </Button>
+          <Button type="submit">
+            {step === 3 ? "Salvar cadastro" : "Continuar"}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

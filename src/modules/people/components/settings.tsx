@@ -1,0 +1,285 @@
+"use client";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { usePeopleDemo } from "./demo-provider";
+import { Field, Choice, Panel } from "./registry-ui";
+import { types, type Settings, type Setting } from "../registry";
+import type { ContractType } from "../model";
+const labels: Record<keyof Settings, string> = {
+  sectors: "Setores",
+  positions: "Cargos",
+  units: "Unidades",
+  fields: "Campos personalizados",
+  documents: "Documentos solicitados",
+};
+export function PeopleSettings() {
+  const { settings, configure, settingsHistory } = usePeopleDemo();
+  const [tab, setTab] = useState<keyof Settings>("sectors");
+  const [draft, setDraft] = useState<Setting | null>(null);
+  const [error, setError] = useState("");
+  const save = () => {
+    if (!draft?.name.trim()) {
+      setError("Informe o nome.");
+      return;
+    }
+    if (!draft.contracts.length) {
+      setError("Selecione pelo menos um vínculo.");
+      return;
+    }
+    if (
+      settings[tab].some(
+        (x) =>
+          x.id !== draft.id &&
+          x.name.toLocaleLowerCase() === draft.name.trim().toLocaleLowerCase(),
+      )
+    ) {
+      setError("Já existe um item com esse nome.");
+      return;
+    }
+    configure({
+      ...settings,
+      [tab]: settings[tab].some((x) => x.id === draft.id)
+        ? settings[tab].map((x) =>
+            x.id === draft.id ? { ...draft, name: draft.name.trim() } : x,
+          )
+        : [...settings[tab], { ...draft, name: draft.name.trim() }],
+    });
+    setDraft(null);
+    setError("");
+  };
+  const move = (i: number, d: number) => {
+    const items = [...settings[tab]];
+    [items[i], items[i + d]] = [items[i + d], items[i]];
+    configure({ ...settings, [tab]: items });
+  };
+  return (
+    <div className="space-y-5">
+      <nav className="flex flex-wrap gap-2" aria-label="Configurações">
+        {Object.entries(labels).map(([key, label]) => (
+          <Button
+            key={key}
+            variant={tab === key ? "default" : "outline"}
+            onClick={() => {
+              setTab(key as keyof Settings);
+              setDraft(null);
+              setError("");
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </nav>
+      <Panel>
+        <div className="mb-5 flex justify-between gap-3">
+          <h2 className="text-lg font-semibold">{labels[tab]}</h2>
+          <Button
+            onClick={() => {
+              setError("");
+              setDraft({
+                id: crypto.randomUUID(),
+                name: "",
+                active: true,
+                type: "text",
+                section: "Dados pessoais",
+                required: false,
+                contracts: ["clt", "intern", "pj"],
+              });
+            }}
+          >
+            Adicionar
+          </Button>
+        </div>
+        <ul className="divide-y">
+          {settings[tab].map((item, i) => (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center gap-2 py-3"
+            >
+              <span className="min-w-44 flex-1 text-sm font-medium">
+                {item.name}
+                {!item.active && " · Inativo"}
+                {(tab === "fields" || tab === "documents") && (
+                  <span className="ml-3 font-normal text-muted-foreground">
+                    {item.contracts.map((t) => types[t]).join(", ")}
+                  </span>
+                )}
+              </span>
+              <Button
+                variant="ghost"
+                aria-label={`Mover ${item.name} para cima`}
+                disabled={!i}
+                onClick={() => move(i, -1)}
+              >
+                ↑
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={`Mover ${item.name} para baixo`}
+                disabled={i === settings[tab].length - 1}
+                onClick={() => move(i, 1)}
+              >
+                ↓
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDraft(structuredClone(item));
+                  setError("");
+                }}
+              >
+                Editar
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `${item.active ? "Desativar" : "Ativar"} ${item.name}? Os registros anteriores serão preservados.`,
+                    )
+                  )
+                    configure({
+                      ...settings,
+                      [tab]: settings[tab].map((x) =>
+                        x.id === item.id ? { ...x, active: !x.active } : x,
+                      ),
+                    });
+                }}
+              >
+                {item.active ? "Desativar" : "Ativar"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {settingsHistory.length > 0 && (
+        <Panel>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">
+              Histórico das configurações
+            </summary>
+            <div className="mt-4 space-y-4">
+              {[...settingsHistory].reverse().map((v, i) => (
+                <details key={`${v.at}-${i}`} className="rounded-xl border p-4">
+                  <summary className="cursor-pointer text-sm">
+                    {new Date(v.at).toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    })}{" "}
+                    · {v.author}
+                  </summary>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    {v.settings[tab].map((item) => (
+                      <li key={item.id}>
+                        {item.name} · {item.active ? "Ativo" : "Inativo"}
+                        {tab === "fields" &&
+                          ` · ${item.section} · ${item.required ? "Obrigatório" : "Opcional"}`}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+          </details>
+        </Panel>
+      )}
+      {draft && (
+        <Panel>
+          <h3 className="mb-5 font-semibold">
+            {settings[tab].some((x) => x.id === draft.id)
+              ? "Editar"
+              : "Adicionar"}{" "}
+            · {labels[tab]}
+          </h3>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field
+              label="Nome"
+              value={draft.name}
+              onChange={(name) => setDraft({ ...draft, name })}
+            />
+            {tab === "fields" && (
+              <>
+                <Choice
+                  label="Tipo de resposta"
+                  value={draft.type ?? "text"}
+                  onChange={(type) => setDraft({ ...draft, type })}
+                  options={[
+                    ["text", "Resposta curta"],
+                    ["long", "Resposta longa"],
+                    ["number", "Número"],
+                    ["date", "Data"],
+                    ["select", "Lista de opções"],
+                    ["boolean", "Sim ou não"],
+                  ].map(([value, label]) => ({ value, label }))}
+                />
+                <Choice
+                  label="Seção"
+                  value={draft.section ?? "Dados pessoais"}
+                  onChange={(section) => setDraft({ ...draft, section })}
+                  options={[
+                    "Dados pessoais",
+                    "Contato",
+                    "Informações profissionais",
+                  ].map((v) => ({ value: v, label: v }))}
+                />
+                {draft.type === "select" && (
+                  <Field
+                    label="Opções separadas por vírgula"
+                    value={draft.options}
+                    onChange={(options) => setDraft({ ...draft, options })}
+                  />
+                )}
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={!!draft.required}
+                    onChange={(e) =>
+                      setDraft({ ...draft, required: e.target.checked })
+                    }
+                  />
+                  Obrigatório
+                </label>
+              </>
+            )}
+            {(tab === "fields" || tab === "documents") && (
+              <fieldset>
+                <legend className="mb-2 text-sm">Vínculos</legend>
+                <div className="flex gap-4">
+                  {Object.entries(types).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={draft.contracts.includes(key as ContractType)}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            contracts: e.target.checked
+                              ? [...draft.contracts, key as ContractType]
+                              : draft.contracts.filter((t) => t !== key),
+                          })
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="mt-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex gap-2">
+            <Button onClick={save}>Salvar</Button>
+            <Button variant="outline" onClick={() => setDraft(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}
