@@ -56,6 +56,13 @@ export const upcomingModules = {
     description:
       "Clareza de objetivos para conectar a atuação das lideranças aos resultados da organização.",
   },
+  "pesquisas-internas": {
+    label: "Pesquisas Internas",
+    group: "Desempenho",
+    icon: "performance",
+    description:
+      "Clima, eNPS e questionários personalizáveis com dados demonstrativos locais.",
+  },
   "youcon-academy": {
     label: "YouCon Academy",
     group: "Desempenho",
