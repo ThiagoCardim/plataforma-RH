@@ -1,7 +1,7 @@
 /** Each module route enforces its existing-role access boundary; no remote grants. */
 export const upcomingModules = {
   "onboarding-offboarding": {
-    label: "Onboarding",
+    label: "Onboarding e Offboarding",
     group: "Pessoas",
     icon: "journey",
     description:

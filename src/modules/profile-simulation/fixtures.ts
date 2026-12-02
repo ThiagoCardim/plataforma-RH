@@ -71,6 +71,8 @@ export function journeyScope(
 ): JourneyScope {
   return {
     journey: offboarding ? "offboarding" : "onboarding",
+    simulatedProfessionalOffboarding: true,
+    sector: v.sectorLabel,
     user: v.scope.user,
     name: v.scope.name,
     mode:
@@ -103,6 +105,47 @@ export function simulationJourney(v: SimulationView, offboarding = false) {
       duration: own ? defaultDuration(contract) : p.duration,
     };
   });
+  if (offboarding && scope.mode === "professional") {
+    s.processes = [
+      {
+        ...s.processes[0],
+        user: scope.user,
+        name: scope.name,
+        contract: v.contract,
+        sector: v.sectorLabel,
+        termination: undefined,
+        institutional: [],
+        technical: [
+          {
+            id: "off-own-authorized",
+            name: "Transferência de atividades",
+            owner: "Profissional",
+            public: true,
+            days: 7,
+            tasks: [
+              {
+                id: "off-own-task",
+                title: "Registrar a transferência demonstrativa",
+                required: true,
+                done: false,
+              },
+            ],
+            blocks: [
+              {
+                id: "off-own-text",
+                kind: "Texto",
+                text: "Registre apenas informações fictícias autorizadas.",
+              },
+            ],
+            answers: {},
+            checked: [],
+          },
+        ],
+        sources: [],
+      },
+    ];
+    s.events = [];
+  }
   return journeyProjection(s, scope);
 }
 export function simulationHomeOffice(v: SimulationView) {

@@ -1,3 +1,4 @@
+import { realDocumentsContext } from "@/modules/people/document-scope";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { demoCulture } from "@/modules/culture/fixtures";
 import { careerScope } from "@/modules/career/access";
@@ -30,6 +31,7 @@ export default async function Page() {
       initialCulture={demoCulture(academyScope)}
       key={scope.key}
       scope={scope}
+      peopleContext={realDocumentsContext(access)}
       initial={demoOnboarding(scope)}
     />
   );

@@ -6,9 +6,15 @@ import { OnboardingCulture } from "@/modules/culture/manual";
 import type { CultureState } from "@/modules/culture/model";
 import { AcademyReferences } from "@/modules/academy/links";
 import type { Scope as AcademyScope } from "@/modules/career/model";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Upload } from "@/modules/academy/components";
+import { FileCard } from "@/modules/documents/file-card";
+import { initialRegistry, type Registry } from "@/modules/people/registry";
+import type { DocumentsContext } from "@/modules/people/document-scope";
+import { loadLocalDemo } from "@/modules/local-demo/use-local-demo";
+import { journeyPeople, type JourneyPerson } from "./people-directory";
 import {
-  ArrowRight,
   Plus,
   Search,
   Users,
@@ -19,7 +25,6 @@ import {
   MoreHorizontal,
   CalendarDays,
   RotateCcw,
-  Sparkles,
   Archive,
   X,
 } from "lucide-react";
@@ -67,8 +72,10 @@ export function OnboardingWorkspace({
   academyScope,
   initialCulture,
   initialRecruitment,
+  peopleContext,
 }: {
   initial: State;
+  peopleContext?: DocumentsContext;
   scope: Scope;
   academyScope?: AcademyScope;
   initialCulture?: CultureState;
@@ -76,10 +83,8 @@ export function OnboardingWorkspace({
 }) {
   const offboarding = scope.journey === "offboarding";
   const title = offboarding ? "Offboarding" : "Onboarding";
-  const listTab = offboarding ? "Offboardings" : "Onboardings";
-  const modelTab = offboarding
-    ? "Modelos de Offboarding"
-    : "Modelos de Onboarding";
+  const listTab = "Acompanhamento";
+  const modelTab = "Templates";
   const tracks = (
     offboarding
       ? ([
@@ -88,7 +93,7 @@ export function OnboardingWorkspace({
         ] as const)
       : onboardingTracks
   ).filter(
-    ([kind]) => !offboarding || scope.mode === "rh" || kind === "technical",
+    ([kind]) => !offboarding || scope.mode !== "leader" || kind === "technical",
   );
   const firstTrack =
     offboarding && scope.mode !== "rh" ? "technical" : "institutional";
@@ -98,7 +103,35 @@ export function OnboardingWorkspace({
     ready,
     error,
   } = useLocalDemo(scope.key, initial, (s) => project(s, scope));
-  const [tab, setTab] = useState("Visão Geral");
+  const [tab, setTab] = useState("Acompanhamento");
+  const [view, setView] = useState("kanban");
+  const [situation, setSituation] = useState("");
+  const [notice, setNotice] = useState("");
+  const [directory, setDirectory] = useState<JourneyPerson[]>([]);
+  const [directoryReady, setDirectoryReady] = useState(false);
+  useEffect(() => {
+    if (scope.mode !== "rh" || !peopleContext) return;
+    let alive = true;
+    loadLocalDemo<Registry>(peopleContext.storageKey)
+      .then((saved) => {
+        if (alive) {
+          setDirectory(
+            journeyPeople(
+              saved ?? initialRegistry(peopleContext.org),
+              peopleContext.org,
+            ),
+          );
+          setDirectoryReady(true);
+        }
+      })
+      .catch(() => {
+        if (alive)
+          setNotice("Não foi possível abrir a base local de Colaboradores.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [peopleContext, scope.mode]);
   const [query, setQuery] = useState("");
   const [sector, setSector] = useState("");
   const [contract, setContract] = useState("");
@@ -113,10 +146,18 @@ export function OnboardingWorkspace({
   } | null>(null);
   const [creating, setCreating] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const [notice, setNotice] = useState("");
   const [drag, setDrag] = useState<string | null>(null);
   const rh = scope.mode === "rh";
   const professional = scope.mode === "professional";
+  const teamSectors = scope.sector
+    ? [scope.sector]
+    : [
+        ...new Set(
+          state.processes
+            .filter((p) => p.leader === scope.user)
+            .map((p) => p.sector),
+        ),
+      ];
   const process = state.processes.find((p) => p.id === selected);
   const template = state.templates.find((t) => t.id === templateId);
   const visible = state.processes.filter(
@@ -126,7 +167,13 @@ export function OnboardingWorkspace({
           .toLocaleLowerCase("pt-BR")
           .includes(query.toLocaleLowerCase("pt-BR"))) &&
       (!sector || p.sector === sector) &&
-      (!contract || p.contract === contract),
+      (!contract || p.contract === contract) &&
+      (!situation ||
+        (situation === "done"
+          ? p.archived || p.column === "done"
+          : situation === "archived"
+            ? p.archived
+            : !p.archived && p.column !== "done")),
   );
   const active = visible.filter((p) => !p.archived && p.column !== "done");
   const allStages = (p: Process) => [...p.institutional, ...p.technical];
@@ -196,7 +243,7 @@ export function OnboardingWorkspace({
     const old = p[kind].find((s) => s.id === stage.id);
     if (
       offboarding &&
-      !rh &&
+      scope.mode === "leader" &&
       (old?.owner !== "Liderança" ||
         stage.owner !== "Liderança" ||
         kind !== "technical")
@@ -217,11 +264,24 @@ export function OnboardingWorkspace({
     );
   }
   function saveTemplate(t: Template, text: string) {
+    const previous = state.templates.find((x) => x.id === t.id);
+    if (previous && previous.name !== t.name)
+      t = {
+        ...t,
+        previousNames: [...(previous.previousNames ?? []), previous.name],
+      };
+    if (scope.mode === "leader")
+      t = {
+        ...t,
+        sector: t.sector === "Todos" ? (teamSectors[0] ?? t.sector) : t.sector,
+        status: t.status === "Rascunho" ? "Rascunho" : "Em revisão",
+      };
     if (
       !rh &&
       (scope.mode !== "leader" ||
         t.track !== "technical" ||
-        t.leader !== scope.user)
+        t.leader !== scope.user ||
+        (teamSectors.length > 0 && !teamSectors.includes(t.sector)))
     )
       return;
     update(
@@ -243,7 +303,7 @@ export function OnboardingWorkspace({
       termination: offboarding ? "Voluntário" : undefined,
       track: rh ? "institutional" : "technical",
       contract: "CLT",
-      sector: "Todos",
+      sector: rh ? "Todos" : (teamSectors[0] ?? "Todos"),
       job: "Todos",
       leader: scope.user,
       status: "Rascunho",
@@ -261,30 +321,10 @@ export function OnboardingWorkspace({
   if (!ready) return <p role="status">Carregando sua demonstração local…</p>;
   return (
     <div className="relative w-full min-w-0 max-w-full space-y-6 overflow-x-clip">
-      {offboarding && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
-          <strong>Simulação de Offboarding.</strong> Nenhum desligamento,
-          rescisão ou revogação de acesso é executado. RH e liderança possuem
-          trilhas separadas; apenas etapas operacionais atribuídas são
-          disponibilizadas à liderança.
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-accent p-4 text-xs leading-5 text-accent-foreground">
-        <div>
-          <strong>Ambiente demonstrativo · dados fictícios</strong>
-          <p>
-            Salvo apenas neste navegador e nesta conta/organização. Sem
-            sincronização, convites ou gravação remota.
-          </p>
-        </div>
-        <Badge>
-          {rh
-            ? "Gestão RH / Diretoria"
-            : professional
-              ? "Minhas atividades"
-              : "Minha liderança"}
-        </Badge>
-      </div>
+      <p className="rounded-xl border border-orange-100 bg-orange-50 px-4 py-2 text-xs">
+        Dados fictícios · Salvos neste navegador. Sem alterações de contratos ou
+        acessos reais.
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -313,17 +353,18 @@ export function OnboardingWorkspace({
       </div>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="section-kicker mb-3">
-            {offboarding
-              ? "Pessoas / Encerramentos e continuidade"
-              : "Pessoas / Jornadas de integração"}
-          </p>
-          <h1 className="page-title">{title}</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {offboarding
-              ? "Encerramentos organizados. Continuidade com cuidado."
-              : "Uma chegada acolhedora. Uma jornada com direção."}
-          </p>
+          <h1 className="page-title">Onboarding e Offboarding</h1>
+          <div className="mt-4 flex gap-2">
+            <Button asChild variant={!offboarding ? "default" : "outline"}>
+              <Link href="/onboarding-offboarding">Onboarding</Link>
+            </Button>
+            {(scope.mode !== "professional" ||
+              scope.simulatedProfessionalOffboarding) && (
+              <Button asChild variant={offboarding ? "default" : "outline"}>
+                <Link href="/offboarding">Offboarding</Link>
+              </Button>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {rh && (
@@ -344,7 +385,7 @@ export function OnboardingWorkspace({
         aria-label={`Abas do ${title.toLowerCase()}`}
         className="flex gap-1 overflow-x-auto border-b pb-2"
       >
-        {["Visão Geral", listTab, modelTab, "Histórico"].map((t) => (
+        {[listTab, modelTab].map((t) => (
           <Button
             key={t}
             variant={tab === t ? "secondary" : "ghost"}
@@ -355,9 +396,11 @@ export function OnboardingWorkspace({
           </Button>
         ))}
       </nav>
-      <p className="text-xs text-emerald-800" role="status">
-        {notice}
-      </p>
+      {notice && (
+        <p className="text-xs text-emerald-800" role="status">
+          {notice}
+        </p>
+      )}
       {offboarding && academyScope?.rh && initialRecruitment && (
         <RecruitmentOffboarding
           initial={initialRecruitment}
@@ -373,8 +416,8 @@ export function OnboardingWorkspace({
           change={set}
         />
       )}
-      {(tab === "Visão Geral" || tab === listTab) && (
-        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
+      {tab === listTab && (
+        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="relative text-xs">
             Buscar profissional
             <Search
@@ -397,7 +440,16 @@ export function OnboardingWorkspace({
               onChange={(e) => setSector(e.target.value)}
             >
               <option value="">Todos os setores</option>
-              {sectors.map((v) => (
+              {[
+                ...new Set([
+                  ...sectors,
+                  ...directory.map((p) => p.sector),
+                  ...state.processes.map((p) => p.sector),
+                  ...state.templates
+                    .map((t) => t.sector)
+                    .filter((v) => v !== "Todos"),
+                ]),
+              ].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </Select>
@@ -415,9 +467,22 @@ export function OnboardingWorkspace({
               ))}
             </Select>
           </label>
+          <label className="text-xs">
+            Situação
+            <Select
+              aria-label="Filtrar situação"
+              value={situation}
+              onChange={(e) => setSituation(e.target.value)}
+            >
+              <option value="">Todas</option>
+              <option value="active">Em andamento</option>
+              <option value="done">Concluídos</option>
+              <option value="archived">Arquivados</option>
+            </Select>
+          </label>
         </div>
       )}
-      {tab === "Visão Geral" && (
+      {tab === listTab && (
         <>
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
@@ -472,245 +537,210 @@ export function OnboardingWorkspace({
               );
             })}
           </section>
-          <section className="relative overflow-hidden rounded-2xl border border-orange-100 bg-gradient-to-r from-orange-50 via-white to-violet-50 p-6 md:p-8">
-            <div className="max-w-2xl">
-              <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-                <Sparkles size={16} />
-                Duas trilhas, uma jornada
-              </p>
-              <h2 className="text-2xl font-semibold tracking-tight">
-                {offboarding
-                  ? "Continuidade dos projetos."
-                  : "Conexão com a cultura."}
-                <br />
-                {offboarding
-                  ? "Cuidado em cada encerramento."
-                  : "Confiança para começar."}
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                {offboarding
-                  ? "RH acompanha as pendências administrativas e contratuais. A liderança cuida da transferência de conhecimento, dos projetos e dos equipamentos. Tudo aqui é apenas uma simulação local."
-                  : "A trilha institucional aproxima as pessoas da YouCon. A trilha técnica conecta cada profissional às ferramentas, às entregas e à sua equipe."}
-              </p>
-              <Button
-                className="mt-5"
-                variant="outline"
-                onClick={() => setTab(listTab)}
-              >
-                Explorar jornadas
-                <ArrowRight />
-              </Button>
-            </div>
-          </section>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-xl border bg-card p-5">
-              <h2 className="section-title mb-4">
-                Atenção aos próximos passos
-              </h2>
-              {active.length ? (
-                active
-                  .slice()
-                  .sort(
-                    (a, b) =>
-                      Number(allStages(b).some((s) => overdue(b, s))) -
-                      Number(allStages(a).some((s) => overdue(a, s))),
-                  )
-                  .slice(0, 4)
-                  .map((p) => (
-                    <button
-                      className="flex w-full items-center gap-3 border-t py-4 text-left hover:bg-muted/40"
-                      key={p.id}
-                      onClick={() => {
-                        setSelected(p.id);
-                        setTrack(firstTrack);
-                      }}
-                    >
-                      <Avatar name={p.name} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold">{p.name}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {p.sector} · {pending(p)} atividades obrigatórias
-                          pendentes
-                        </p>
-                      </div>
-                      <ArrowRight size={16} />
-                    </button>
-                  ))
-              ) : (
-                <Empty text="Nenhuma jornada para os filtros selecionados." />
-              )}
-            </section>
-            <section className="rounded-xl border bg-card p-5">
-              <h2 className="section-title mb-4">Movimentos recentes</h2>
-              <Events events={state.events.slice(0, 5)} />
-            </section>
-          </div>
         </>
       )}
       {tab === listTab && (
         <>
           <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-            <p>
-              {visible.filter((p) => !p.archived).length} jornadas no quadro
-            </p>
-            <p>
-              {rh
-                ? "Arraste os cards ou use o seletor de coluna em cada card."
-                : "Abra um card para acompanhar suas atividades autorizadas."}
-            </p>
+            <p>{visible.length} processos</p>
+            {view === "kanban" && rh && (
+              <p>Arraste os cards ou use o seletor de coluna.</p>
+            )}
           </div>
-          <div
-            className="flex w-full max-w-full items-start gap-4 overflow-x-auto pb-5"
-            aria-label="Quadro Kanban"
-          >
-            {state.columns.map((column) => {
-              const cards = visible.filter(
-                (p) => !p.archived && p.column === column.id,
-              );
-              return (
-                <section
-                  key={column.id}
-                  data-column={column.id}
-                  aria-label={column.name}
-                  className={`min-h-96 w-[290px] shrink-0 rounded-xl border bg-stone-100/80 p-3 ${drag ? "border-dashed" : ""}`}
-                  onDragOver={(e) => {
-                    if (rh) e.preventDefault();
+          <div className="flex gap-2">
+            <Button
+              variant={view === "kanban" ? "default" : "outline"}
+              onClick={() => setView("kanban")}
+            >
+              Kanban
+            </Button>
+            <Button
+              variant={view === "list" ? "default" : "outline"}
+              onClick={() => setView("list")}
+            >
+              Lista
+            </Button>
+          </div>
+          {view === "list" && (
+            <div className="space-y-3">
+              {visible.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    setSelected(p.id);
+                    setTrack(firstTrack);
                   }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    move(e.dataTransfer.getData("text/plain"), column.id);
-                    setDrag(null);
-                  }}
+                  className="flex w-full flex-wrap items-center gap-4 rounded-2xl border bg-white p-5 text-left"
                 >
-                  <header className="mb-4 flex items-center justify-between px-1 py-2">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold">
-                      <span
-                        className="size-2 rounded-full"
-                        style={{ background: column.color }}
-                      />
-                      {column.name}
-                      <span className="rounded-md bg-white px-2 py-0.5 text-xs text-muted-foreground">
-                        {cards.length}
-                      </span>
-                    </h2>
-                    <MoreHorizontal
-                      size={16}
-                      className="text-muted-foreground"
-                    />
-                  </header>
-                  <div className="space-y-3">
-                    {cards.map((p) => (
-                      <article
-                        key={p.id}
-                        draggable={rh}
-                        onDragStart={(e) => {
-                          e.dataTransfer.setData("text/plain", p.id);
-                          setDrag(p.id);
-                        }}
-                        onDragEnd={() => setDrag(null)}
-                        className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
-                      >
-                        <div className="mb-4 flex items-start justify-between gap-2">
-                          <Badge>{p.contract}</Badge>
-                          {rh && (
-                            <GripVertical
-                              aria-label="Arrastar card"
-                              size={16}
-                              className="cursor-grab text-muted-foreground"
-                            />
-                          )}
-                        </div>
-                        <button
-                          onClick={() => {
-                            setSelected(p.id);
-                            setTrack(firstTrack);
-                          }}
-                          className="mb-4 flex w-full items-center gap-3 text-left"
-                        >
-                          <Avatar name={p.name} />
-                          <div>
-                            <h3 className="text-sm font-semibold hover:text-primary">
-                              {p.name}
-                            </h3>
-                            <p className="mt-1 text-[11px] text-muted-foreground">
-                              {p.job} · {p.sector}
-                            </p>
-                          </div>
-                        </button>
-                        <div className="space-y-3">
-                          {tracks.map(([kind, label]) => (
-                            <div key={kind}>
-                              <p className="mb-1.5 flex justify-between text-[11px] text-muted-foreground">
-                                <span>{label}</span>
-                                <span>{progress(p[kind])}%</span>
-                              </p>
-                              <Meter
-                                value={progress(p[kind])}
-                                color={
-                                  kind === "technical"
-                                    ? "bg-violet-400"
-                                    : "bg-orange-400"
-                                }
-                              />
-                            </div>
-                          ))}
-                        </div>
-                        <div className="mt-4 flex justify-between gap-2 border-t pt-3 text-[10px] text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <CalendarDays size={12} />
-                            {dates(p.start)} · {p.duration} dias
-                          </span>
-                          <span
-                            className={
-                              allStages(p).some((s) => overdue(p, s))
-                                ? "text-rose-700"
-                                : ""
-                            }
-                          >
-                            {pending(p)} pendências
-                          </span>
-                        </div>
-                        {rh && (
-                          <Select
-                            aria-label={`Mover ${p.name}`}
-                            className="mt-3 text-xs"
-                            value={p.column}
-                            onChange={(e) => move(p.id, e.target.value)}
-                          >
-                            {state.columns.map((c) => (
-                              <option value={c.id} key={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </Select>
-                        )}
-                      </article>
-                    ))}
-                    {!cards.length && (
-                      <p className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
-                        {rh
-                          ? "Solte uma jornada aqui"
-                          : "Nenhuma jornada nesta fase"}
-                      </p>
-                    )}
+                  <Avatar name={p.name} />
+                  <div className="flex-1">
+                    <h2 className="font-semibold">{p.name}</h2>
+                    <p className="text-sm">
+                      {p.sector} · {p.contract}
+                    </p>
                   </div>
-                </section>
-              );
-            })}
-          </div>
+                  <Badge>
+                    {p.archived
+                      ? "Arquivado"
+                      : p.column === "done"
+                        ? "Concluído"
+                        : state.columns.find((c) => c.id === p.column)?.name}
+                  </Badge>
+                  <span className="text-sm">{progress(allStages(p))}%</span>
+                </button>
+              ))}
+              {!visible.length && <Empty text="Nenhum processo encontrado." />}
+            </div>
+          )}
+          {view === "kanban" && (
+            <div
+              className="flex w-full max-w-full items-start gap-4 overflow-x-auto pb-5"
+              aria-label="Quadro Kanban"
+            >
+              {state.columns.map((column) => {
+                const cards = visible.filter((p) =>
+                  p.archived ? column.id === "done" : p.column === column.id,
+                );
+                return (
+                  <section
+                    key={column.id}
+                    data-column={column.id}
+                    aria-label={column.name}
+                    className={`min-h-96 w-[290px] shrink-0 rounded-xl border bg-stone-100/80 p-3 ${drag ? "border-dashed" : ""}`}
+                    onDragOver={(e) => {
+                      if (rh) e.preventDefault();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      move(e.dataTransfer.getData("text/plain"), column.id);
+                      setDrag(null);
+                    }}
+                  >
+                    <header className="mb-4 flex items-center justify-between px-1 py-2">
+                      <h2 className="flex items-center gap-2 text-sm font-semibold">
+                        <span
+                          className="size-2 rounded-full"
+                          style={{ background: column.color }}
+                        />
+                        {column.name}
+                        <span className="rounded-md bg-white px-2 py-0.5 text-xs text-muted-foreground">
+                          {cards.length}
+                        </span>
+                      </h2>
+                      <MoreHorizontal
+                        size={16}
+                        className="text-muted-foreground"
+                      />
+                    </header>
+                    <div className="space-y-3">
+                      {cards.map((p) => (
+                        <article
+                          key={p.id}
+                          draggable={rh && !p.archived}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", p.id);
+                            setDrag(p.id);
+                          }}
+                          onDragEnd={() => setDrag(null)}
+                          className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
+                        >
+                          <div className="mb-4 flex items-start justify-between gap-2">
+                            <Badge>{p.contract}</Badge>
+                            {rh && (
+                              <GripVertical
+                                aria-label="Arrastar card"
+                                size={16}
+                                className="cursor-grab text-muted-foreground"
+                              />
+                            )}
+                          </div>
+                          <button
+                            onClick={() => {
+                              setSelected(p.id);
+                              setTrack(firstTrack);
+                            }}
+                            className="mb-4 flex w-full items-center gap-3 text-left"
+                          >
+                            <Avatar name={p.name} />
+                            <div>
+                              <h3 className="text-sm font-semibold hover:text-primary">
+                                {p.name}
+                              </h3>
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                {p.job} · {p.sector}
+                              </p>
+                            </div>
+                          </button>
+                          <div className="space-y-3">
+                            {tracks.map(([kind, label]) => (
+                              <div key={kind}>
+                                <p className="mb-1.5 flex justify-between text-[11px] text-muted-foreground">
+                                  <span>{label}</span>
+                                  <span>{progress(p[kind])}%</span>
+                                </p>
+                                <Meter
+                                  value={progress(p[kind])}
+                                  color={
+                                    kind === "technical"
+                                      ? "bg-violet-400"
+                                      : "bg-orange-400"
+                                  }
+                                />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="mt-4 flex justify-between gap-2 border-t pt-3 text-[10px] text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <CalendarDays size={12} />
+                              {dates(p.start)} · {p.duration} dias
+                            </span>
+                            <span
+                              className={
+                                allStages(p).some((s) => overdue(p, s))
+                                  ? "text-rose-700"
+                                  : ""
+                              }
+                            >
+                              {pending(p)} pendências
+                            </span>
+                          </div>
+                          {rh && (
+                            <Select
+                              aria-label={`Mover ${p.name}`}
+                              disabled={p.archived}
+                              className="mt-3 text-xs"
+                              value={p.column}
+                              onChange={(e) => move(p.id, e.target.value)}
+                            >
+                              {state.columns.map((c) => (
+                                <option value={c.id} key={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
+                        </article>
+                      ))}
+                      {!cards.length && (
+                        <p className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                          {rh
+                            ? "Solte uma jornada aqui"
+                            : "Nenhuma jornada nesta fase"}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
       {tab === modelTab && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="section-title">Biblioteca de modelos</h2>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {offboarding
-                  ? "Modelos RH e operacionais por setor, vínculo e tipo de desligamento."
-                  : "Institucionais por vínculo. Técnicos por setor, cargo e vínculo."}
-                Apenas versões aprovadas são combinadas.
-              </p>
+              <h2 className="section-title">Templates</h2>
             </div>
             {!professional && (
               <Button onClick={createTemplate}>
@@ -720,13 +750,16 @@ export function OnboardingWorkspace({
             )}
           </div>
           {professional ? (
-            <Empty text="Modelos são administrados pelo RH e pelas lideranças. Suas atividades estão em Onboardings." />
+            <Empty text="Seus templates são definidos pelo RH e pela liderança. Consulte suas atividades em Acompanhamento." />
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {state.templates.map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => setTemplateId(t.id)}
+                  onClick={() => {
+                    setNotice("");
+                    setTemplateId(t.id);
+                  }}
                   className="rounded-xl border bg-card p-5 text-left transition-colors hover:border-primary"
                 >
                   <div className="mb-5 flex justify-between">
@@ -763,55 +796,6 @@ export function OnboardingWorkspace({
             </div>
           )}
         </>
-      )}
-      {tab === "Histórico" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="section-title mb-4">Jornadas concluídas</h2>
-            {state.processes
-              .filter((p) => p.archived || p.column === "done")
-              .map((p) => (
-                <div
-                  className="flex items-center gap-3 border-t py-4"
-                  key={p.id}
-                >
-                  <Avatar name={p.name} />
-                  <button
-                    className="flex-1 text-left"
-                    onClick={() => setSelected(p.id)}
-                  >
-                    <p className="text-sm font-semibold">{p.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {p.contract} · {p.sector} · {p.duration} dias
-                    </p>
-                  </button>
-                  {rh && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        updateProcess(
-                          p,
-                          { archived: false, column: state.columns[0].id },
-                          `Jornada de ${p.name} reaberta.`,
-                        )
-                      }
-                    >
-                      <RotateCcw />
-                      Reabrir
-                    </Button>
-                  )}
-                </div>
-              ))}
-            {!state.processes.some(
-              (p) => p.archived || p.column === "done",
-            ) && <Empty text="As jornadas concluídas aparecerão aqui." />}
-          </section>
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="section-title mb-4">Histórico de atividades</h2>
-            <Events events={state.events} />
-          </section>
-        </div>
       )}
       {process && (
         <Modal
@@ -1005,6 +989,32 @@ export function OnboardingWorkspace({
                             )}
                           </span>
                         </label>
+                      ))}
+                      {allowed && (
+                        <Upload
+                          label="Adicionar evidência"
+                          onFile={(file) =>
+                            patchStage(
+                              process,
+                              track,
+                              {
+                                ...s,
+                                evidence: [
+                                  ...(s.evidence ?? []),
+                                  {
+                                    ...file,
+                                    author: scope.name,
+                                    at: new Date().toISOString(),
+                                  },
+                                ],
+                              },
+                              true,
+                            )
+                          }
+                        />
+                      )}
+                      {s.evidence?.map((file) => (
+                        <FileCard key={file.id} file={file} />
                       ))}
                       <StageContents
                         stage={s}
@@ -1205,9 +1215,24 @@ export function OnboardingWorkspace({
                       )
                     }
                   >
-                    {["Todos", ...sectors].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
+                    {[
+                      ...new Set([
+                        "Todos",
+                        ...(rh
+                          ? [
+                              ...sectors,
+                              ...directory.map((p) => p.sector),
+                              ...state.processes.map((p) => p.sector),
+                              ...state.templates.map((t) => t.sector),
+                            ]
+                          : teamSectors),
+                        template.sector,
+                      ]),
+                    ]
+                      .filter(Boolean)
+                      .map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
                   </Select>
                 </label>
                 <label className="text-xs">
@@ -1229,9 +1254,19 @@ export function OnboardingWorkspace({
                       )
                     }
                   >
-                    {["Todos", ...jobs].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
+                    {[
+                      ...new Set([
+                        "Todos",
+                        ...jobs,
+                        ...directory.map((p) => p.job),
+                        ...state.processes.map((p) => p.job),
+                        template.job,
+                      ]),
+                    ]
+                      .filter(Boolean)
+                      .map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
                   </Select>
                 </label>
               </div>
@@ -1355,6 +1390,11 @@ export function OnboardingWorkspace({
                 <Plus />
                 Adicionar etapa ao modelo
               </Button>
+              {notice && (
+                <p role="status" className="my-3 text-sm text-orange-800">
+                  {notice}
+                </p>
+              )}
               <footer className="flex flex-wrap gap-2 border-t pt-4">
                 <Button
                   variant="outline"
@@ -1383,6 +1423,51 @@ export function OnboardingWorkspace({
                   }
                 >
                   Enviar para revisão
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const aliases = [
+                      template.name,
+                      ...(template.previousNames ?? []),
+                    ];
+                    const used = state.processes.some(
+                      (p) =>
+                        p.sourceTemplateIds?.includes(template.id) ||
+                        (!p.sourceTemplateIds &&
+                          p.sources.some(
+                            (src) =>
+                              aliases.some((n) => src.startsWith(n + " · v")) ||
+                              !state.templates.some((t) =>
+                                [t.name, ...(t.previousNames ?? [])].some((n) =>
+                                  src.startsWith(n + " · v"),
+                                ),
+                              ),
+                          )),
+                    );
+                    if (used) {
+                      setNotice(
+                        "Este template está associado a processos. A exclusão não é permitida.",
+                      );
+                      return;
+                    }
+                    if (
+                      window.confirm("Excluir este template não utilizado?")
+                    ) {
+                      update(
+                        (s) => ({
+                          ...s,
+                          templates: s.templates.filter(
+                            (t) => t.id !== template.id,
+                          ),
+                        }),
+                        "Template excluído.",
+                      );
+                      setTemplateId(null);
+                    }
+                  }}
+                >
+                  Excluir template
                 </Button>
                 {rh && (
                   <Button
@@ -1413,6 +1498,8 @@ export function OnboardingWorkspace({
           close={() => setCreating(false)}
         >
           <NewProcess
+            people={directory}
+            ready={directoryReady}
             state={state}
             scope={scope}
             save={(p) => {
@@ -1578,57 +1665,85 @@ function NewProcess({
   state,
   scope,
   save,
+  people,
+  ready,
 }: {
   state: State;
   scope: Scope;
   save: (p: Process) => void;
+  people: JourneyPerson[];
+  ready: boolean;
 }) {
   const offboarding = scope.journey === "offboarding";
+  const [personId, setPerson] = useState("");
+  const person = people.find((p) => p.id === personId);
   const [termination, setTermination] = useState<Termination>("Voluntário");
-  const [name, setName] = useState("");
-  const [contract, setContract] = useState<Contract>("CLT");
-  const [sector, setSector] = useState(sectors[0]);
-  const [job, setJob] = useState(jobs[0]);
-  const [duration, setDuration] = useState(offboarding ? 30 : 90);
+  const [institutionalId, setInstitutional] = useState("");
+  const [technicalId, setTechnical] = useState("");
   const [start, setStart] = useState(new Date().toISOString().slice(0, 10));
+  const [duration, setDuration] = useState(offboarding ? 30 : 90);
   const [error, setError] = useState("");
-  let sources: string[] = [];
-  try {
-    sources = compose(
-      state.templates,
-      contract,
-      sector,
-      job,
-      offboarding ? termination : undefined,
-    ).sources;
-  } catch {}
+  const applicable = state.templates.filter(
+    (t) =>
+      person &&
+      t.status === "Aprovado" &&
+      t.contract === person.contract &&
+      (t.sector === "Todos" || t.sector === person.sector) &&
+      (t.job === "Todos" || t.job === person.job) &&
+      (!offboarding || t.termination === termination),
+  );
+  const candidates = (track: Template["track"]) =>
+    applicable.filter((t) => t.track === track);
+  const institution =
+    candidates("institutional").find((t) => t.id === institutionalId) ??
+    candidates("institutional")[0];
+  const technical =
+    candidates("technical").find((t) => t.id === technicalId) ??
+    candidates("technical")[0];
   return (
     <form
       className="space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!person || !institution || !technical) {
+          setError(
+            "Selecione o profissional e dois templates aprovados aplicáveis.",
+          );
+          return;
+        }
+        if (
+          state.processes.some(
+            (p) =>
+              p.personId === person.id && !p.archived && p.column !== "done",
+          )
+        ) {
+          setError(
+            "Este profissional já possui um processo em andamento neste fluxo.",
+          );
+          return;
+        }
         try {
-          if (!name.trim() || duration < 1 || duration > 730 || !start)
-            throw Error(
-              "Informe nome, início e duração válida entre 1 e 730 dias.",
-            );
+          if (!start || duration < 1 || duration > 730)
+            throw Error("Confira o início e a duração.");
           const tracks = compose(
-            state.templates,
-            contract,
-            sector,
-            job,
+            [institution, technical],
+            person.contract,
+            person.sector,
+            person.job,
             offboarding ? termination : undefined,
           );
           save({
             ...tracks,
             id: crypto.randomUUID(),
-            name: name.trim(),
-            user: `fictional-${crypto.randomUUID()}`,
-            leader: scope.user,
-            leaderName: "Liderança demonstrativa",
-            sector,
-            job,
-            contract,
+            personId: person.id,
+            sourceTemplateIds: [institution.id, technical.id],
+            name: person.name,
+            user: person.id,
+            leader: person.leader || scope.user,
+            leaderName: person.leaderName || "Supervisor a definir",
+            sector: person.sector,
+            job: person.job,
+            contract: person.contract,
             termination: offboarding ? termination : undefined,
             start,
             duration,
@@ -1640,13 +1755,41 @@ function NewProcess({
         }
       }}
     >
-      <p className="rounded-xl bg-accent p-4 text-xs leading-5">
-        Cadastre apenas um profissional fictício. Esta jornada não cria conta,
-        convite ou vínculo real. A liderança é demonstrativa e não representa
-        uma atribuição de acesso remoto.
-      </p>
+      <label className="block text-sm">
+        Profissional
+        <Select
+          aria-label="Profissional da base de Colaboradores"
+          value={personId}
+          disabled={!ready}
+          onChange={(e) => {
+            setPerson(e.target.value);
+            setInstitutional("");
+            setTechnical("");
+            const selected = people.find((p) => p.id === e.target.value);
+            if (selected)
+              setDuration(
+                offboarding ? 30 : defaultDuration(selected.contract),
+              );
+          }}
+        >
+          <option value="">
+            {ready ? "Selecionar" : "Carregando Colaboradores…"}
+          </option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {p.contract} · {p.sector}
+            </option>
+          ))}
+        </Select>
+      </label>
+      {person && (
+        <p className="text-sm">
+          {person.contract} · {person.sector}
+          {person.job ? " · " + person.job : ""}
+        </p>
+      )}
       {offboarding && (
-        <label className="block text-xs">
+        <label className="block text-sm">
           Tipo de desligamento
           <Select
             aria-label="Tipo de desligamento"
@@ -1659,57 +1802,36 @@ function NewProcess({
         </label>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-xs sm:col-span-2">
-          Nome do profissional
-          <Input
-            aria-label="Nome do profissional"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ex.: Ana Demo"
-          />
-        </label>
-        <label className="text-xs">
-          Vínculo
-          <Select
-            aria-label="Vínculo da jornada"
-            value={contract}
-            onChange={(e) => {
-              const c = e.target.value as Contract;
-              setContract(c);
-              setDuration(offboarding ? 30 : defaultDuration(c));
-            }}
-          >
-            {["CLT", "Estágio", "PJ"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs">
-          Setor
-          <Select
-            aria-label="Setor da jornada"
-            value={sector}
-            onChange={(e) => setSector(e.target.value)}
-          >
-            {sectors.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs">
-          Cargo
-          <Select
-            aria-label="Cargo da jornada"
-            value={job}
-            onChange={(e) => setJob(e.target.value)}
-          >
-            {jobs.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </Select>
-        </label>
-        <label className="text-xs">
+        {(["institutional", "technical"] as const).map((track) => (
+          <label key={track} className="text-sm">
+            {track === "institutional"
+              ? "Template institucional"
+              : "Template técnico"}
+            <Select
+              aria-label={
+                track === "institutional"
+                  ? "Template institucional"
+                  : "Template técnico"
+              }
+              value={
+                (track === "institutional" ? institution : technical)?.id ?? ""
+              }
+              onChange={(e) =>
+                (track === "institutional" ? setInstitutional : setTechnical)(
+                  e.target.value,
+                )
+              }
+            >
+              <option value="">Selecionar</option>
+              {candidates(track).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · v{t.version}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ))}
+        <label className="text-sm">
           Data de início
           <Input
             aria-label="Data de início"
@@ -1719,43 +1841,34 @@ function NewProcess({
             onChange={(e) => setStart(e.target.value)}
           />
         </label>
-        <label className="text-xs">
+        <label className="text-sm">
           Duração em dias
           <Input
             aria-label="Duração em dias"
             type="number"
             min={1}
             max={730}
-            required
             value={duration}
             onChange={(e) => setDuration(Number(e.target.value))}
           />
         </label>
       </div>
-      <section className="rounded-xl border bg-card p-4">
-        <h3 className="mb-3 text-sm font-semibold">
-          Combinação automática de modelos
-        </h3>
-        {sources.length ? (
-          sources.map((source) => (
-            <p key={source} className="mt-2 flex gap-2 text-sm">
-              <CheckCircle2 size={16} className="text-emerald-600" />
-              {source}
-            </p>
-          ))
-        ) : (
-          <p className="text-sm text-destructive">
-            Nenhuma combinação aprovada. Solicite aprovação dos modelos ao RH.
-          </p>
-        )}
-      </section>
+      {person && (!institution || !technical) && (
+        <p className="text-sm text-orange-800">
+          Crie ou aprove templates para este vínculo, setor e cargo antes de
+          iniciar.
+        </p>
+      )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
       )}
-      <Button type="submit" disabled={!sources.length}>
-        Criar jornada demonstrativa
+      <Button
+        type="submit"
+        disabled={!ready || !person || !institution || !technical}
+      >
+        Iniciar processo
       </Button>
     </form>
   );

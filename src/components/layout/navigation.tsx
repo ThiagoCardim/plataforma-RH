@@ -11,7 +11,6 @@ type Item = { href: string; label: string; icon: keyof typeof navigationIcons };
 export function Navigation({
   management,
   dashboard,
-  operational = false,
   career = false,
   pdi = false,
   performance = false,
@@ -50,7 +49,10 @@ export function Navigation({
                 ]
               : []),
             ...moduleEntries
-              .filter(([, module]) => module.group === title)
+              .filter(
+                ([id, module]) =>
+                  module.group === title && id !== "offboarding",
+              )
               .map(([id, module]) => ({
                 href: `/${id}`,
                 label: module.label,
@@ -66,18 +68,9 @@ export function Navigation({
             links: [
               {
                 href: "/onboarding-offboarding",
-                label: "Onboarding",
+                label: "Onboarding e Offboarding",
                 icon: "journey" as const,
               },
-              ...(operational
-                ? [
-                    {
-                      href: "/offboarding",
-                      label: "Offboarding",
-                      icon: "journey" as const,
-                    },
-                  ]
-                : []),
               ...(career
                 ? [
                     {
@@ -204,7 +197,10 @@ export function Navigation({
           <div className="space-y-1">
             {group.links.map(({ href, label, icon }) => {
               const Icon = navigationIcons[icon];
-              const active = isNavigationActive(pathname, href);
+              const active =
+                isNavigationActive(pathname, href) ||
+                (href === "/onboarding-offboarding" &&
+                  pathname === "/offboarding");
               return (
                 <Link
                   key={href}

@@ -3,6 +3,8 @@ export type Mode = "rh" | "leader" | "professional";
 export type Termination = "Voluntário" | "Involuntário";
 export type Scope = {
   journey?: "onboarding" | "offboarding";
+  simulatedProfessionalOffboarding?: boolean;
+  sector?: string;
   mode: Mode;
   user: string;
   name: string;
@@ -42,6 +44,10 @@ export type Stage = {
   public: boolean;
   tasks: Task[];
   blocks: ContentBlock[];
+  evidence?: (import("../documents/model").Attachment & {
+    author: string;
+    at: string;
+  })[];
   answers: Record<string, string>;
   checked: string[];
 };
@@ -55,11 +61,14 @@ export type Template = {
   job: string;
   status: "Rascunho" | "Em revisão" | "Aprovado";
   leader: string;
+  previousNames?: string[];
   stages: Stage[];
   version: number;
 };
 export type Process = {
   termination?: Termination;
+  personId?: string;
+  sourceTemplateIds?: string[];
   id: string;
   name: string;
   user: string;
@@ -131,7 +140,8 @@ export function canComplete(
       (scope.journey !== "offboarding" ||
         scope.mode === "rh" ||
         stage.owner === "Liderança")) ||
-    (scope.journey !== "offboarding" &&
+    ((scope.journey !== "offboarding" ||
+      !!scope.simulatedProfessionalOffboarding) &&
       scope.mode === "professional" &&
       p.user === scope.user &&
       stage.public &&
@@ -140,7 +150,10 @@ export function canComplete(
 }
 export function project(state: State, scope: Scope): State {
   if (scope.journey === "offboarding") {
-    if (scope.mode === "professional")
+    if (
+      scope.mode === "professional" &&
+      !scope.simulatedProfessionalOffboarding
+    )
       return { ...state, processes: [], templates: [], events: [] };
     if (scope.mode === "leader") {
       const processes = state.processes

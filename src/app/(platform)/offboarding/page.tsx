@@ -1,3 +1,4 @@
+import { realDocumentsContext } from "@/modules/people/document-scope";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { careerScope } from "@/modules/career/access";
 import { demoWorkflow } from "@/modules/recruitment/workflow-fixtures";
@@ -28,6 +29,7 @@ export default async function Page() {
     <OnboardingWorkspace
       key={scope.key}
       scope={scope}
+      peopleContext={realDocumentsContext(access)}
       initial={demoOffboarding(scope)}
       academyScope={recruitmentScope}
       initialRecruitment={

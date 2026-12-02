@@ -227,13 +227,14 @@ export async function renderSimulation(
   }
   if (path === "/onboarding-offboarding" || path === "/offboarding") {
     const off = path === "/offboarding";
-    if (off && !cap.offboarding) return <Unavailable />;
+
     const { OnboardingWorkspace } = await import("../onboarding/workspace"),
       { demoCulture } = await import("../culture/fixtures");
     return (
       <OnboardingWorkspace
         key={v.key + path}
         scope={journeyScope(v, off)}
+        peopleContext={simulatedDocumentsContext(v)}
         initial={simulationJourney(v, off)}
         academyScope={c}
         initialCulture={off ? undefined : demoCulture(c)}
