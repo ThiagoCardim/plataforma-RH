@@ -1403,6 +1403,7 @@ export function OnboardingWorkspace({
                       ...structuredClone(template),
                       id: crypto.randomUUID(),
                       name: `${template.name} · cópia`,
+                      previousNames: [],
                       leader: scope.user,
                       status: "Rascunho" as const,
                       version: 1,
