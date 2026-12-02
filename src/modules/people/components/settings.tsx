@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { settingUsage } from "../setting-usage";
 import { Button } from "@/components/ui/button";
 import { DocumentSettings } from "./document-settings";
 import { usePeopleDemo } from "./demo-provider";
@@ -15,11 +16,45 @@ const labels: Record<keyof Settings, string> = {
   documents: "Documentos solicitados",
 };
 export function PeopleSettings() {
-  const { settings, configure, settingsHistory } = usePeopleDemo();
+  const { settings, configure, settingsHistory, people } = usePeopleDemo();
   const [tab, setTab] = useState<keyof Settings>("sectors");
   const [draft, setDraft] = useState<Setting | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
+  const [pending, setPending] = useState<{
+    key: keyof Settings;
+    item: Setting;
+    action: "delete" | "toggle";
+  } | null>(null);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const confirming = !!pending;
+  useEffect(() => {
+    if (!confirming) return;
+    const el = confirmation.current;
+    const opener = document.activeElement as HTMLElement | null;
+    el?.showModal();
+    return () => {
+      el?.close();
+      if (opener?.isConnected) opener.focus();
+      else document.getElementById("people-setting-add")?.focus();
+    };
+  }, [confirming]);
+  const visibleItems = settings[tab].filter(
+    (item) => showInactive || item.active,
+  );
+  const blocked =
+    pending?.action === "delete"
+      ? settingUsage(
+          pending.key,
+          settings[pending.key].find((i) => i.id === pending.item.id) ??
+            pending.item,
+          settings,
+          people,
+          settingsHistory,
+        )
+      : "";
+
   const dialog = useRef<HTMLDialogElement>(null);
   const editorOpen = !!draft;
   useEffect(() => {
@@ -117,11 +152,55 @@ export function PeopleSettings() {
       setError("");
     }
   };
-  const move = (i: number, d: number) => {
+  const move = (id: string, direction: number) => {
+    const index = visibleItems.findIndex((i) => i.id === id);
+    const neighbor = visibleItems[index + direction];
+    if (!neighbor) return;
     const items = [...settings[tab]];
-    [items[i], items[i + d]] = [items[i + d], items[i]];
+    const from = items.findIndex((i) => i.id === id);
+    const to = items.findIndex((i) => i.id === neighbor.id);
+    [items[from], items[to]] = [items[to], items[from]];
     apply({ ...settings, [tab]: items });
   };
+  const confirm = () => {
+    if (!pending) return;
+    const current = settings[pending.key].find((i) => i.id === pending.item.id);
+    if (!current) {
+      setPending(null);
+      return;
+    }
+    if (pending.action === "delete" && !blocked) {
+      if (
+        apply({
+          ...settings,
+          [pending.key]: settings[pending.key].filter(
+            (i) => i.id !== current.id,
+          ),
+        })
+      )
+        setPending(null);
+      return;
+    }
+    if (blocked && !current.active) {
+      setPending(null);
+      return;
+    }
+    if (
+      apply({
+        ...settings,
+        [pending.key]: settings[pending.key].map((i) =>
+          i.id === current.id
+            ? {
+                ...i,
+                active: pending.action === "delete" ? false : !current.active,
+              }
+            : i,
+        ),
+      })
+    )
+      setPending(null);
+  };
+
   return (
     <div className="space-y-5">
       <nav className="flex flex-wrap gap-2" aria-label="Configurações">
@@ -153,9 +232,18 @@ export function PeopleSettings() {
         </p>
       )}
       <Panel>
-        <div className="mb-5 flex justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{labels[tab]}</h2>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={showInactive}
+              onChange={(e) => setShowInactive(e.target.checked)}
+            />
+            Mostrar inativos
+          </label>
           <Button
+            id="people-setting-add"
             type="button"
             onClick={() => {
               setError("");
@@ -177,7 +265,7 @@ export function PeopleSettings() {
           </Button>
         </div>
         <ul className="divide-y">
-          {settings[tab].map((item, i) => (
+          {visibleItems.map((item, i) => (
             <li
               key={item.id}
               className="flex flex-wrap items-center gap-2 py-3"
@@ -198,7 +286,7 @@ export function PeopleSettings() {
                 variant="ghost"
                 aria-label={`Mover ${item.name} para cima`}
                 disabled={!i}
-                onClick={() => move(i, -1)}
+                onClick={() => move(item.id, -1)}
               >
                 ↑
               </Button>
@@ -206,8 +294,8 @@ export function PeopleSettings() {
                 type="button"
                 variant="ghost"
                 aria-label={`Mover ${item.name} para baixo`}
-                disabled={i === settings[tab].length - 1}
-                onClick={() => move(i, 1)}
+                disabled={i === visibleItems.length - 1}
+                onClick={() => move(item.id, 1)}
               >
                 ↓
               </Button>
@@ -225,24 +313,30 @@ export function PeopleSettings() {
                 type="button"
                 variant="ghost"
                 onClick={() => {
-                  if (
-                    window.confirm(
-                      `${item.active ? "Desativar" : "Reativar"} ${item.name}? Os registros anteriores serão preservados.`,
-                    )
-                  )
-                    apply({
-                      ...settings,
-                      [tab]: settings[tab].map((x) =>
-                        x.id === item.id ? { ...x, active: !x.active } : x,
-                      ),
-                    });
+                  setError("");
+                  setPending({ key: tab, item, action: "toggle" });
                 }}
               >
                 {item.active ? "Desativar" : "Reativar"}
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setError("");
+                  setPending({ key: tab, item, action: "delete" });
+                }}
+              >
+                Excluir
+              </Button>
             </li>
           ))}
         </ul>
+        {!visibleItems.length && (
+          <p className="py-5 text-sm text-muted-foreground">
+            Nenhum item {showInactive ? "cadastrado" : "ativo"}.
+          </p>
+        )}
       </Panel>
       {settingsHistory.length > 0 && (
         <Panel>
@@ -273,6 +367,65 @@ export function PeopleSettings() {
             </div>
           </details>
         </Panel>
+      )}
+      {pending && (
+        <dialog
+          ref={confirmation}
+          aria-labelledby="setting-confirm-title"
+          aria-describedby="setting-confirm-description"
+          onCancel={() => setPending(null)}
+          className="fixed inset-0 m-auto w-[min(480px,94vw)] max-h-[90dvh] overflow-auto rounded-2xl border bg-white p-6 shadow-xl backdrop:bg-black/40"
+        >
+          <h2 id="setting-confirm-title" className="text-lg font-semibold">
+            {pending.action === "delete"
+              ? blocked
+                ? "Item vinculado"
+                : "Excluir item"
+              : pending.item.active
+                ? "Desativar item"
+                : "Reativar item"}
+          </h2>
+          <p className="mt-3 break-words text-sm font-medium">
+            {pending.item.name}
+          </p>
+          <p
+            id="setting-confirm-description"
+            className="mt-3 text-sm leading-6"
+          >
+            {blocked
+              ? `${blocked} Para preservar os registros, este item só pode ser desativado.`
+              : pending.action === "delete"
+                ? "Este item não possui vínculos. Deseja excluí-lo das configurações?"
+                : pending.item.active
+                  ? "O item deixará de aparecer nas novas seleções. Os registros existentes serão preservados."
+                  : "O item voltará a aparecer nas seleções disponíveis."}
+          </p>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+          <div className="mt-6 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPending(null)}
+            >
+              {blocked && !pending.item.active ? "Fechar" : "Cancelar"}
+            </Button>
+            {!(blocked && !pending.item.active) && (
+              <Button type="button" onClick={confirm}>
+                {pending.action === "delete"
+                  ? blocked
+                    ? "Desativar"
+                    : "Excluir"
+                  : pending.item.active
+                    ? "Desativar"
+                    : "Reativar"}
+              </Button>
+            )}
+          </div>
+        </dialog>
       )}
       {draft && (
         <dialog

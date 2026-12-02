@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { settingUsage } from "../setting-usage";
 import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
 import {
   initialRegistry,
@@ -247,6 +248,22 @@ export function DemoProvider({
         configure: (s) => {
           if (!canEdit) return "Edição exclusiva de RH e Diretoria.";
           if (!ready) return "Aguarde o carregamento das configurações.";
+          for (const key of Object.keys(
+            value.settings,
+          ) as (keyof Registry["settings"])[]) {
+            for (const item of value.settings[key].filter(
+              (item) => !s[key].some((next) => next.id === item.id),
+            )) {
+              const reason = settingUsage(
+                key,
+                item,
+                value.settings,
+                value.people,
+                value.settingsHistory,
+              );
+              if (reason) return `${reason} Apenas a desativação é permitida.`;
+            }
+          }
           setValue((v) => ({
             ...v,
             people: v.people.map((original) => {
