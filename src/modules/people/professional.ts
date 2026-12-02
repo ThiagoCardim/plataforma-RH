@@ -26,14 +26,7 @@ export function initialInternEnd(date: string) {
   if (!date) return "";
   const d = new Date(date + "T12:00:00Z");
   if (!Number.isFinite(d.getTime())) return "";
-  const year = d.getUTCFullYear() + 1;
-  const month = d.getUTCMonth();
-  const day = d.getUTCDate();
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCFullYear(year);
-  d.setUTCMonth(month);
-  d.setUTCDate(Math.min(day, last));
+  d.setUTCFullYear(d.getUTCFullYear() + 1);
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
