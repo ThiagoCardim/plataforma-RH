@@ -108,6 +108,40 @@ export function PersonForm({ personId }: { personId?: string }) {
     });
     setChosen(true);
   }
+  const renderCustomFields = (section: string) =>
+    store.settings.fields
+      .filter(
+        (f) =>
+          f.active && f.contracts.includes(e.type) && f.section === section,
+      )
+      .map((f) =>
+        f.type === "select" || f.type === "boolean" ? (
+          <Choice
+            key={f.id}
+            label={f.name}
+            value={p.custom[f.id] ?? ""}
+            onChange={(v) => set({ ...p, custom: { ...p.custom, [f.id]: v } })}
+            options={(f.type === "boolean"
+              ? ["Sim", "Não"]
+              : (f.options ?? "").split(",").map((v) => v.trim())
+            ).map((v) => ({ value: v, label: v }))}
+          />
+        ) : (
+          <Field
+            key={f.id}
+            label={f.name}
+            type={
+              f.type === "long"
+                ? "textarea"
+                : f.type === "date" || f.type === "number"
+                  ? f.type
+                  : "text"
+            }
+            value={p.custom[f.id]}
+            onChange={(v) => set({ ...p, custom: { ...p.custom, [f.id]: v } })}
+          />
+        ),
+      );
   const steps = [
     "Dados pessoais",
     "Contato",
@@ -216,26 +250,22 @@ export function PersonForm({ personId }: { personId?: string }) {
                       onChange={(v) => set({ ...p, name: v })}
                     />
                     <Field
-                      label="Nome de preferência"
+                      label="Nome Social"
                       value={p.displayName}
                       onChange={(v) => set({ ...p, displayName: v })}
                     />
                     {fields("personal", [
                       ["birth", "Nascimento", "date"],
                       ["nationality", "Nacionalidade"],
-                      ["marital", "Estado civil"],
-                      ...(e.type === "clt"
-                        ? [
-                            [
-                              "dependents",
-                              "Dependentes (se houver)",
-                              "number",
-                            ] as [string, string, string],
-                          ]
-                        : []),
                       ["identity", "RG"],
                       ["cpf", "CPF"],
+                      ["marital", "Estado civil"],
                     ])}
+                    {renderCustomFields("Dados pessoais")}
+                    {e.type === "clt" &&
+                      fields("personal", [
+                        ["dependents", "Dependentes (se houver)", "number"],
+                      ])}
                   </div>
                 </>
               ) : step === 1 ? (
@@ -327,52 +357,11 @@ export function PersonForm({ personId }: { personId?: string }) {
                   {cepStatus}
                 </p>
               )}
-              {step < 3 && (
+              {step > 0 && step < 3 && (
                 <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                  {store.settings.fields
-                    .filter(
-                      (f) =>
-                        f.active &&
-                        f.contracts.includes(e.type) &&
-                        f.section ===
-                          [
-                            "Dados pessoais",
-                            "Contato",
-                            "Informações profissionais",
-                          ][step],
-                    )
-                    .map((f) =>
-                      f.type === "select" || f.type === "boolean" ? (
-                        <Choice
-                          key={f.id}
-                          label={f.name}
-                          value={p.custom[f.id] ?? ""}
-                          onChange={(v) =>
-                            set({ ...p, custom: { ...p.custom, [f.id]: v } })
-                          }
-                          options={(f.type === "boolean"
-                            ? ["Sim", "Não"]
-                            : (f.options ?? "").split(",").map((v) => v.trim())
-                          ).map((v) => ({ value: v, label: v }))}
-                        />
-                      ) : (
-                        <Field
-                          key={f.id}
-                          label={f.name}
-                          type={
-                            f.type === "long"
-                              ? "textarea"
-                              : f.type === "date" || f.type === "number"
-                                ? f.type
-                                : "text"
-                          }
-                          value={p.custom[f.id]}
-                          onChange={(v) =>
-                            set({ ...p, custom: { ...p.custom, [f.id]: v } })
-                          }
-                        />
-                      ),
-                    )}
+                  {renderCustomFields(
+                    step === 1 ? "Contato" : "Informações profissionais",
+                  )}
                 </div>
               )}
               {step === 2 && (
