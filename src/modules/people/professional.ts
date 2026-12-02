@@ -1,3 +1,4 @@
+import type { ContractType } from "./model";
 import type { Contract } from "./registry";
 export const bankLabels: Record<string, string> = {
   bank: "Banco",
@@ -5,6 +6,22 @@ export const bankLabels: Record<string, string> = {
   account: "Conta",
   type: "Tipo de conta",
 };
+export const bankLabelsFor = (type: ContractType): Record<string, string> =>
+  type === "clt"
+    ? bankLabels
+    : {
+        bank: "Banco",
+        pixType: "Tipo de chave Pix",
+        pix: "Chave Pix",
+        holder: "Nome do recebedor",
+      };
+export const pixOptionsFor = (type: ContractType) => [
+  "CPF",
+  ...(type === "pj" ? ["CNPJ"] : []),
+  "E-mail",
+  "Telefone",
+  "Chave aleatória",
+];
 export const experienceOptions = [
   "Dois períodos de 45 dias",
   "Um período de 90 dias",
@@ -76,8 +93,7 @@ export function professionalItems(e: Contract): [string, string | undefined][] {
       ["Jornada semanal", e.terms.hours ? e.terms.hours + "h" : undefined],
       ["Data de término do estágio", e.end],
     );
-  if (e.type === "pj")
-    base.push(["CNPJ", e.terms.cnpj], ["Razão social", e.terms.company]);
+  if (e.type === "pj") base.push(["CNPJ", e.terms.cnpj]);
   base.push(["Observações", e.detail]);
   return base;
 }

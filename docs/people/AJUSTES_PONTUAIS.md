@@ -1,0 +1,10 @@
+# Ajustes pontuais por vínculo
+
+- Catálogo inicial comum aos três vínculos com RG, CPF, CNH, comprovante de endereço, certidões, diploma, declaração de matrícula, certificados, contratos, aditivos, termo de compromisso de estágio, CTPS, PIS/PASEP, comprovante de CNPJ, registro profissional, ASO, termos, declarações, desligamento e outros. Editável nas configurações existentes.
+- Atualização local versionada amplia o catálogo também para registros já salvos, conservando arquivos, solicitações, tipos personalizados, nomes personalizados e desativações. Definições padrão passam a ser comuns; configurações anteriores ficam no histórico. Não é migração de banco remoto.
+- Pastas são agrupamentos dos arquivos existentes, sem copiar arquivos. Grid, contagem, busca com lupa por categoria/nome/arquivo e janela compacta de inclusão compartilhados no cadastro e ficha. Nenhum anexo obrigatório no cadastro manual; não são geradas solicitações a partir do catálogo. A ficha mantém solicitações explícitas em área separada das pastas, com envio/conferência/notificações existentes.
+- ASO permanece na lista, desabilitado por acesso restrito; não há autorização privada nova. Tipos/arquivos privados e visibilidade ao profissional continuam respeitando o contexto existente. Notas fiscais continuam separadas e exclusivas para PJ.
+- Dependentes somente CLT. Razão social PJ retirada da interface; CNPJ mantido. Valores antigos continuam internos.
+- CLT conserva Banco/Agência/Conta/Tipo de conta. Estágio/PJ usam Banco/Tipo de chave Pix/Chave Pix/Nome do recebedor. Chave CNPJ somente PJ. Mesmos componentes/regras no cadastro, edição e ficha.
+
+Validação: tipos, lint e build; conferência pontual no navegador local com Auth/Data API sintéticos dos três vínculos, catálogo comum, campos condicionais, opções Pix, inclusão modal, pasta automática com PDF fictício, salvamento e apresentação dos dados na ficha; sem erros de página. Evidências em `work/document-type-grid`. Sem novos testes permanentes ou suíte extensa. Não altera Supabase, autenticação, permissões reais, outros módulos ou produção; sem merge.

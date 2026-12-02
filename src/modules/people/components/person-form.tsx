@@ -224,7 +224,15 @@ export function PersonForm({ personId }: { personId?: string }) {
                       ["birth", "Nascimento", "date"],
                       ["nationality", "Nacionalidade"],
                       ["marital", "Estado civil"],
-                      ["dependents", "Dependentes (se houver)", "number"],
+                      ...(e.type === "clt"
+                        ? [
+                            [
+                              "dependents",
+                              "Dependentes (se houver)",
+                              "number",
+                            ] as [string, string, string],
+                          ]
+                        : []),
                       ["identity", "RG"],
                       ["cpf", "CPF"],
                     ])}
@@ -273,14 +281,13 @@ export function PersonForm({ personId }: { personId?: string }) {
                 />
               ) : step === 3 ? (
                 <BankFields
+                  contractType={e.type}
                   value={p.bank}
                   onChange={(bank) => set({ ...p, bank })}
                 />
               ) : step === 4 ? (
                 <>
-                  <p className="mb-4 text-sm">
-                    Você pode salvar com documentos pendentes.
-                  </p>
+                  <p className="mb-4 text-sm">Anexos opcionais.</p>
                   <PersonDocuments
                     compact
                     person={p}

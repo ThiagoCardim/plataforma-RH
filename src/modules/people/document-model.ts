@@ -1,3 +1,4 @@
+import { extendDocumentCatalog } from "./document-catalog";
 import type { Attachment } from "../documents/model";
 import type { ContractType } from "./model";
 import type { Registry, Setting, PersonRecord } from "./registry";
@@ -48,12 +49,7 @@ export const documentCategories: DocumentCategory[] = [
   name,
   active: true,
   restricted: id === "health",
-  contracts:
-    id === "invoices"
-      ? ["pj"]
-      : id === "health" || id === "academic"
-        ? ["clt", "intern"]
-        : ["clt", "intern", "pj"],
+  contracts: id === "invoices" ? ["pj"] : ["clt", "intern", "pj"],
 }));
 export const documentToday = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -132,6 +128,29 @@ export function pendingDocument(
   };
 }
 export function upgradeDocuments(v: Registry): Registry {
+  if ((v.documentCatalogVersion ?? 0) < 2) {
+    v = {
+      ...v,
+      documentCatalogVersion: 2,
+      settingsHistory: [
+        ...(v.settingsHistory ?? []),
+        {
+          at: new Date().toISOString(),
+          author: "Atualização demonstrativa dos tipos",
+          settings: structuredClone(v.settings),
+        },
+      ],
+      settings: {
+        ...v.settings,
+        documents: extendDocumentCatalog(v.settings.documents),
+        categories: (v.settings.categories ?? documentCategories).map((c) =>
+          documentCategories.some((d) => d.id === c.id) && c.id !== "invoices"
+            ? { ...c, contracts: ["clt", "intern", "pj"] }
+            : c,
+        ),
+      },
+    };
+  }
   const defaults = documentCategories.map((c) => ({
     ...c,
     contracts: [...c.contracts],

@@ -1,7 +1,7 @@
 "use client";
-import { Folder, ArrowLeft, FileText, Trash2 } from "lucide-react";
+import { Folder, ArrowLeft, FileText, Trash2, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Upload, FileControls } from "./document-file-controls";
 import type { Attachment } from "@/modules/documents/model";
@@ -64,88 +64,98 @@ export function PersonDocuments({
   onAction,
   compact = false,
 }: {
-  compact?: boolean;
   person: PersonRecord;
   settings: Settings;
   scope: DocumentScope;
   onAction: (a: DocumentAction) => string;
+  compact?: boolean;
 }) {
   const [folder, setFolder] = useState("");
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [requesting, setRequesting] = useState(false);
-  const manager = scope.mode === "management";
   const [message, setMessage] = useState("");
   const [showArchived, setArchived] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [category, setCategory] = useState("");
   const [typeId, setType] = useState("");
-  const [request, setRequest] = useState("");
-  const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
+  const [newName, setName] = useState("");
+  const [file, setFile] = useState<Attachment | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const manager = scope.mode === "management";
   const type = contractOf(person);
-  const categories = settings.categories.filter(
-    (c) =>
-      c.contracts.includes(type) &&
-      (c.active || person.documents.some((d) => d.categoryId === c.id)),
-  );
-  const allowedTypes = settings.documents.filter(
+  useEffect(() => {
+    if (!adding) return;
+    const el = dialog.current;
+    const opener = document.activeElement as HTMLElement | null;
+    el?.showModal();
+    return () => {
+      el?.close();
+      opener?.focus();
+    };
+  }, [adding]);
+  const catalog = settings.documents.filter(
     (t) =>
       t.active &&
       t.contracts.includes(type) &&
-      !restricted(t.categoryId ?? "other", settings) &&
+      t.categoryId !== "invoices" &&
       (manager || t.professionalVisible),
+  );
+  const visible = person.documents.filter(
+    (d) =>
+      d.categoryId !== "invoices" &&
+      visibleDocument(d, person, settings, scope) &&
+      (showArchived || !d.archivedAt),
+  );
+  const files = visible.filter((d) => d.versions.length > 0);
+  const requests = compact
+    ? []
+    : visible.filter((d) => !d.archivedAt && !d.versions.length);
+  const folders = settings.categories.filter(
+    (c) => c.id !== "invoices" && files.some((d) => d.categoryId === c.id),
+  );
+  const normalized = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase();
+  const query = normalized(search.trim());
+  const matching = (d: PersonnelDocument) =>
+    !query ||
+    normalized(
+      d.name +
+        " " +
+        (d.versions.at(-1)?.file.name ?? "") +
+        " " +
+        (settings.categories.find((c) => c.id === d.categoryId)?.name ?? ""),
+    ).includes(query);
+  const fileCountFor = (id: string) =>
+    files.filter((d) => d.categoryId === id).length;
+  const activeCategory = settings.categories.find((c) => c.id === folder);
+  const shownFiles = files.filter(
+    (d) => (!folder || d.categoryId === folder) && matching(d),
   );
   const run = (a: DocumentAction) => {
     const error = onAction(a);
-    setMessage(error || "Alterações salvas.");
+    setMessage(error || (compact ? "" : "Alterações salvas."));
     return !error;
   };
   return (
     <div className="space-y-4">
-      {message && (
-        <p role="status" className="rounded-xl border bg-orange-50 p-3 text-sm">
+      {message && !adding && (
+        <p role="status" className="rounded-xl bg-orange-50 p-3 text-sm">
           {message}
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-4 text-sm">
+          <span>Arquivos: {files.filter((d) => !d.archivedAt).length}</span>
+          {!compact && <span>Solicitações: {requests.length}</span>}
           <span>
+            Vencidos:{" "}
             {
-              person.documents.filter(
-                (d) =>
-                  !d.archivedAt &&
-                  d.categoryId !== "invoices" &&
-                  visibleDocument(d, person, settings, scope) &&
-                  d.versions.length,
+              files.filter(
+                (d) => !d.archivedAt && documentSituation(d) === "Vencido",
               ).length
-            }{" "}
-            documentos
-          </span>
-          <span>
-            {
-              allowedTypes.filter(
-                (t) =>
-                  t.categoryId !== "invoices" &&
-                  !person.documents.some(
-                    (d) =>
-                      !d.archivedAt &&
-                      d.requirementId === t.id &&
-                      d.versions.length,
-                  ),
-              ).length
-            }{" "}
-            pendências
-          </span>
-          <span>
-            {
-              person.documents.filter(
-                (d) =>
-                  !d.archivedAt &&
-                  visibleDocument(d, person, settings, scope) &&
-                  documentSituation(d) === "Vencido",
-              ).length
-            }{" "}
-            vencidos
+            }
           </span>
         </div>
         <div className="flex gap-2">
@@ -161,29 +171,36 @@ export function PersonDocuments({
           <Button
             type="button"
             onClick={() => {
-              setAdding(!adding);
-              const t = allowedTypes.find(
-                (t) => t.categoryId === (folder || "personal"),
+              setType(
+                catalog.find(
+                  (t) => !restricted(t.categoryId ?? "other", settings),
+                )?.id ?? "",
               );
-              setType(t?.id ?? "");
-              setCategory(t?.categoryId ?? folder ?? "personal");
-              setSelectedFile(null);
-              setNewName("");
+              setFile(null);
+              setName("");
+              setMessage("");
+              setAdding(true);
             }}
           >
             Adicionar documento
           </Button>
         </div>
       </div>
-      {!compact && (
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="relative block w-full max-w-md">
+          <Search
+            aria-hidden="true"
+            className="absolute left-3 top-3.5 size-4 text-muted-foreground"
+          />
           <Input
-            aria-label="Buscar documentos"
-            placeholder="Buscar documentos"
+            aria-label="Buscar categoria ou documento"
+            placeholder="Buscar categoria ou documento"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-sm"
+            className="pl-10"
           />
+        </label>
+        {!compact && (
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -192,262 +209,198 @@ export function PersonDocuments({
             />
             Mostrar arquivados
           </label>
-        </div>
-      )}
-      {manager && requesting && (
+        )}
+      </div>
+      {requesting && manager && !compact && (
         <Panel>
-          <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
+          <div className="flex flex-wrap items-end gap-3">
             <Choice
               label="Solicitar documento"
-              value={request}
-              onChange={setRequest}
-              options={allowedTypes
-                .filter((t) => t.categoryId !== "invoices")
+              value={typeId}
+              onChange={setType}
+              options={catalog
+                .filter((t) => !restricted(t.categoryId ?? "other", settings))
                 .map((t) => ({ value: t.id, label: t.name }))}
             />
             <Button
               type="button"
-              disabled={!request}
+              disabled={!typeId}
               onClick={() => {
-                if (run({ kind: "request", typeId: request })) setRequest("");
+                if (run({ kind: "request", typeId })) setRequesting(false);
               }}
             >
-              Solicitar documento
+              Solicitar
             </Button>
           </div>
         </Panel>
       )}
-      {adding && (
-        <Panel>
-          <details open>
-            <summary className="cursor-pointer text-sm font-semibold">
-              Anexar documento
-            </summary>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <Choice
-                label="Tipo de documento"
-                value={typeId}
-                onChange={(v) => {
-                  setType(v);
-                  const t = allowedTypes.find((t) => t.id === v);
-                  if (t) {
-                    setCategory(t.categoryId ?? "other");
-                    setNewName(t.name);
-                  }
-                }}
-                options={[
-                  ...allowedTypes
-                    .filter((t) => t.categoryId !== "invoices")
-                    .map((t) => ({ value: t.id, label: t.name })),
-                  ...(manager
-                    ? [{ value: "other", label: "Outro documento" }]
-                    : []),
-                ]}
-              />
-              {manager && typeId === "other" && (
-                <>
-                  <Field
-                    label="Nome (opcional)"
-                    value={newName}
-                    onChange={setNewName}
-                  />
-                  <Choice
-                    label="Categoria"
-                    value={category}
-                    onChange={setCategory}
-                    options={categories
-                      .filter(
-                        (c) =>
-                          c.active &&
-                          c.id !== "invoices" &&
-                          !restricted(c.id, settings),
-                      )
-                      .map((c) => ({ value: c.id, label: c.name }))}
-                  />
-                </>
-              )}
-              <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
-                <Upload label="Selecionar arquivo" onFile={setSelectedFile} />
-                {selectedFile && (
-                  <span className="text-sm">{selectedFile.name}</span>
-                )}
-                <Button
-                  type="button"
-                  disabled={!selectedFile || !typeId}
-                  onClick={() => {
-                    if (!selectedFile) return;
-                    const t = allowedTypes.find((t) => t.id === typeId);
-                    const existing =
-                      t &&
-                      person.documents.find(
-                        (d) => !d.archivedAt && d.requirementId === t.id,
-                      );
-                    const success = existing
-                      ? run({
-                          kind: "upload",
-                          id: existing.id,
-                          file: selectedFile,
-                        })
-                      : run({
-                          kind: "create",
-                          typeId: t?.id,
-                          name: t?.name || newName.trim() || selectedFile.name,
-                          categoryId: t?.categoryId || category,
-                          file: selectedFile,
-                        });
-                    if (success) {
-                      setSelectedFile(null);
-                      setAdding(false);
-                      setFolder(t?.categoryId || category);
-                    }
-                  }}
-                >
-                  Adicionar arquivo
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setAdding(false);
-                    setSelectedFile(null);
-                  }}
-                >
-                  Cancelar
-                </Button>
-              </div>
-            </div>
-          </details>
-        </Panel>
-      )}
-      {!compact && !folder && !search && (
+      {!folder && !query && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {categories
-            .filter((c) => c.id !== "invoices")
-            .map((c) => (
-              <button
-                type="button"
-                key={c.id}
-                onClick={() => setFolder(c.id)}
-                className="rounded-2xl border bg-white p-5 text-left transition hover:border-orange-300 hover:shadow-sm"
-              >
-                <Folder className="mb-5 text-orange-500" size={34} />
-                <h3 className="font-semibold">{c.name}</h3>
-                <p className="mt-2 text-xs">
-                  {restricted(c.id, settings)
-                    ? "Acesso restrito"
-                    : `${person.documents.filter((d) => d.categoryId === c.id && !d.archivedAt && visibleDocument(d, person, settings, scope)).filter((d) => d.versions.length).length} arquivos`}
-                </p>
-              </button>
-            ))}
+          {folders.map((c) => (
+            <button
+              type="button"
+              key={c.id}
+              onClick={() => setFolder(c.id)}
+              className="rounded-2xl border bg-white p-5 text-left transition hover:border-orange-400 hover:shadow-sm"
+            >
+              <Folder className="mb-4 text-orange-500" size={34} />
+              <h3 className="font-semibold">{c.name}</h3>
+              <p className="mt-2 text-xs">
+                {fileCountFor(c.id)}{" "}
+                {fileCountFor(c.id) === 1 ? "arquivo" : "arquivos"}
+              </p>
+            </button>
+          ))}
         </div>
       )}
-      {folder && !compact && (
-        <Button type="button" variant="ghost" onClick={() => setFolder("")}>
-          <ArrowLeft size={16} />
-          Todas as pastas
-        </Button>
+      {(folder || query) && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setFolder("");
+              setSearch("");
+            }}
+          >
+            <ArrowLeft size={16} />
+            Todas as pastas
+          </Button>
+          {activeCategory && (
+            <h3 className="font-semibold">{activeCategory.name}</h3>
+          )}
+          <div className="space-y-3">
+            {shownFiles.map((d) => (
+              <DocumentRow
+                key={d.id}
+                document={d}
+                settings={settings}
+                scope={scope}
+                onAction={run}
+                compact={compact}
+              />
+            ))}
+            {!shownFiles.length && (
+              <p className="py-5 text-sm">Nenhum arquivo encontrado.</p>
+            )}
+          </div>
+        </>
       )}
-      {categories
-        .filter(
-          (c) => c.id !== "invoices" && (compact || search || c.id === folder),
-        )
-        .map((c) => {
-          const locked = restricted(c.id, settings);
-          const docs = locked
-            ? []
-            : person.documents.filter(
-                (d) =>
-                  d.categoryId === c.id &&
-                  (!search ||
-                    d.name
-                      .toLocaleLowerCase()
-                      .includes(search.toLocaleLowerCase())) &&
-                  (showArchived || !d.archivedAt) &&
-                  visibleDocument(d, person, settings, scope),
-              );
-          const missing = locked
-            ? []
-            : allowedTypes.filter(
-                (t) =>
-                  t.categoryId === c.id &&
-                  (!search ||
-                    t.name
-                      .toLocaleLowerCase()
-                      .includes(search.toLocaleLowerCase())) &&
-                  !person.documents.some(
+      {!files.length && !query && !folder && (
+        <div className="rounded-2xl border border-dashed p-8 text-center">
+          <Folder className="mx-auto mb-3 text-orange-400" size={30} />
+          <p className="text-sm">Nenhum documento anexado.</p>
+        </div>
+      )}
+      {!compact && requests.filter(matching).length > 0 && (
+        <Panel>
+          <h3 className="mb-4 font-semibold">Solicitações de documentos</h3>
+          <div className="space-y-3">
+            {requests.filter(matching).map((d) => (
+              <DocumentRow
+                key={d.id}
+                document={d}
+                settings={settings}
+                scope={scope}
+                onAction={run}
+                compact={false}
+              />
+            ))}
+          </div>
+        </Panel>
+      )}
+      {adding && (
+        <dialog
+          ref={dialog}
+          onCancel={() => setAdding(false)}
+          aria-label="Adicionar documento"
+          className="fixed inset-0 m-auto w-[min(520px,94vw)] max-h-[90dvh] overflow-y-auto rounded-2xl border bg-white p-6 shadow-xl backdrop:bg-black/40"
+        >
+          <div className="mb-5 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Adicionar documento</h2>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Fechar inclusão"
+              onClick={() => setAdding(false)}
+            >
+              <X size={18} />
+            </Button>
+          </div>
+          <div className="space-y-4">
+            <label className="grid gap-2 text-sm">
+              Tipo de documento
+              <select
+                aria-label="Tipo de documento"
+                className="h-11 w-full rounded-lg border bg-white px-3 text-sm"
+                value={typeId}
+                onChange={(e) => setType(e.target.value)}
+              >
+                <option value="">Selecionar</option>
+                {catalog.map((t) => (
+                  <option
+                    key={t.id}
+                    value={t.id}
+                    disabled={restricted(t.categoryId ?? "other", settings)}
+                  >
+                    {t.name}
+                    {restricted(t.categoryId ?? "other", settings)
+                      ? " · Acesso restrito"
+                      : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Field label="Nome (opcional)" value={newName} onChange={setName} />
+            <Upload label="Selecionar arquivo" onFile={setFile} />
+            {file && <p className="break-all text-sm">{file.name}</p>}
+            {message && (
+              <p role="status" className="text-sm text-red-700">
+                {message}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAdding(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                disabled={!file || !typeId}
+                onClick={() => {
+                  if (!file) return;
+                  const t = catalog.find((t) => t.id === typeId);
+                  if (!t) return;
+                  const existing = person.documents.find(
                     (d) => d.requirementId === t.id && !d.archivedAt,
-                  ),
-              );
-          if ((compact || !manager) && !docs.length && !missing.length)
-            return null;
-          return (
-            <section key={c.id} className="rounded-2xl border bg-white">
-              <details open>
-                <summary className="cursor-pointer list-inside px-5 py-4 text-sm font-semibold">
-                  {c.name}
-                  {locked
-                    ? " · Acesso restrito"
-                    : ` · ${docs.length + missing.length}`}
-                  {!c.active ? " · Inativa" : ""}
-                </summary>
-                <div className="space-y-4 border-t p-5">
-                  {locked ? (
-                    <p className="text-sm">
-                      Acesso bloqueado. A autorização específica para saúde
-                      ocupacional ainda não foi configurada.
-                    </p>
-                  ) : (
-                    <>
-                      {missing.map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed p-4"
-                        >
-                          <div>
-                            <p className="text-sm font-medium">{t.name}</p>
-                            <span className="text-xs text-orange-700">
-                              Pendente
-                              {t.admissionRequired
-                                ? " · Solicitado na admissão"
-                                : ""}
-                            </span>
-                          </div>
-                          <Upload
-                            label="Enviar arquivo"
-                            onFile={(file) =>
-                              run({
-                                kind: "create",
-                                typeId: t.id,
-                                name: t.name,
-                                categoryId: c.id,
-                                file,
-                              })
-                            }
-                          />
-                        </div>
-                      ))}
-                      {docs.map((d) => (
-                        <DocumentRow
-                          key={d.id}
-                          document={d}
-                          settings={settings}
-                          scope={scope}
-                          onAction={run}
-                          compact={compact}
-                        />
-                      ))}
-                      {!missing.length && !docs.length && (
-                        <p className="text-sm">
-                          Nenhum documento nesta categoria.
-                        </p>
-                      )}
-                    </>
-                  )}
-                </div>
-              </details>
-            </section>
-          );
-        })}
+                  );
+                  const ok = existing
+                    ? run({ kind: "upload", id: existing.id, file })
+                    : run({
+                        kind: "create",
+                        typeId: t.id,
+                        name: newName.trim() || t.name,
+                        categoryId: t.categoryId ?? "other",
+                        file,
+                      });
+                  if (ok) {
+                    setAdding(false);
+                    setFile(null);
+                    setFolder("");
+                    setSearch("");
+                  }
+                }}
+              >
+                Adicionar arquivo
+              </Button>
+            </div>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

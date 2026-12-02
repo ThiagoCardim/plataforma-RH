@@ -1,3 +1,4 @@
+import { documentCatalog } from "./document-catalog";
 import { createDemoPeople } from "./demo-data";
 import {
   type Person,
@@ -72,6 +73,7 @@ export type PersonRecord = Omit<Person, "engagements"> & {
   };
 };
 export type Registry = {
+  documentCatalogVersion?: number;
   people: PersonRecord[];
   settings: Settings;
   settingsHistory: { at: string; author: string; settings: Settings }[];
@@ -96,6 +98,7 @@ export function initialRegistry(org: string): Registry {
     contracts: ["clt", "intern", "pj"],
   });
   return {
+    documentCatalogVersion: 2,
     settingsHistory: [],
     settings: {
       categories: documentCategories.map((c) => ({ ...c })),
@@ -114,62 +117,10 @@ export function initialRegistry(org: string): Registry {
           required: false,
         },
       ],
-      documents: [
-        {
-          ...option("Termo demonstrativo", 3),
-          id: "term-demo",
-          categoryId: "terms",
-          contracts: ["clt", "intern"],
-          professionalVisible: true,
-          admissionRequired: false,
-          reminderDays: 30,
-        },
-        {
-          ...option("Contrato de prestação de serviços", 4),
-          id: "contract-demo",
-          categoryId: "contracts",
-          contracts: ["pj"],
-          professionalVisible: true,
-          admissionRequired: false,
-          reminderDays: 30,
-        },
-        {
-          ...option("Atestado de saúde ocupacional", 5),
-          id: "health-demo",
-          categoryId: "health",
-          contracts: ["clt", "intern"],
-          professionalVisible: false,
-          admissionRequired: false,
-          reminderDays: 30,
-        },
-        {
-          ...option("Documento de identificação", 0),
-          id: "identity",
-          categoryId: "personal",
-          professionalVisible: true,
-          admissionRequired: true,
-          reminderDays: 30,
-        },
-        {
-          ...option("Comprovante de matrícula", 1),
-          id: "school",
-          categoryId: "academic",
-          professionalVisible: true,
-          admissionRequired: true,
-          reminderDays: 30,
-          validityDays: 180,
-          contracts: ["intern"],
-        },
-        {
-          ...option("Cartão CNPJ", 2),
-          id: "company",
-          contracts: ["pj"],
-          categoryId: "professional",
-          professionalVisible: true,
-          admissionRequired: true,
-          reminderDays: 30,
-        },
-      ],
+      documents: documentCatalog.map((t) => ({
+        ...t,
+        contracts: [...t.contracts],
+      })),
     },
     people: source.map((p, i) => ({
       ...p,

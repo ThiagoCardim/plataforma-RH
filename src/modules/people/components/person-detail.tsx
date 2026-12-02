@@ -7,7 +7,7 @@ import { usePeopleDemo } from "./demo-provider";
 import { Photo, Panel } from "./registry-ui";
 import { PersonDocuments, Invoices } from "./person-documents";
 import { BankFields } from "./professional-fields";
-import { bankLabels, professionalItems } from "../professional";
+import { bankLabelsFor, professionalItems } from "../professional";
 import { latest, status, types, today } from "../registry";
 import { peoplePath, formatDate } from "../model";
 function Data({ items }: { items: [string, string | undefined][] }) {
@@ -146,7 +146,7 @@ export function PersonDetail({ personId }: { personId: string }) {
                   birth: "Nascimento",
                   nationality: "Nacionalidade",
                   marital: "Estado civil",
-                  dependents: "Dependentes",
+                  ...(e.type === "clt" ? { dependents: "Dependentes" } : {}),
                   identity: "RG",
                   cpf: "CPF",
                 }).map(([k, label]): [string, string | undefined] => [
@@ -218,7 +218,11 @@ export function PersonDetail({ personId }: { personId: string }) {
           </div>
           {bank ? (
             <>
-              <BankFields value={bank} onChange={setBank} />
+              <BankFields
+                contractType={e.type}
+                value={bank}
+                onChange={setBank}
+              />
               <div className="mt-5 flex gap-3">
                 <Button
                   onClick={() => {
@@ -239,7 +243,7 @@ export function PersonDetail({ personId }: { personId: string }) {
             </>
           ) : (
             <Data
-              items={Object.entries(bankLabels).map(([k, label]) => [
+              items={Object.entries(bankLabelsFor(e.type)).map(([k, label]) => [
                 label,
                 p.bank[k],
               ])}

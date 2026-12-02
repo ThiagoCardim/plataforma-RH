@@ -6,7 +6,8 @@ import {
   changeStart,
   changeExperience,
   experienceOptions,
-  bankLabels,
+  bankLabelsFor,
+  pixOptionsFor,
 } from "../professional";
 export function ProfessionalFields({
   value: e,
@@ -150,34 +151,35 @@ export function ProfessionalFields({
             value={e.terms.cnpj}
             onChange={(v) => term("cnpj", v)}
           />
-          <Field
-            label="Razão social"
-            value={e.terms.company}
-            onChange={(v) => term("company", v)}
-          />
         </>
       )}
     </div>
   );
 }
 export function BankFields({
+  contractType,
   value,
   onChange,
 }: {
+  contractType: import("../model").ContractType;
   value: Record<string, string>;
   onChange: (v: Record<string, string>) => void;
 }) {
   return (
     <div className="grid items-start gap-5 sm:grid-cols-2">
-      {Object.entries(bankLabels).map(([key, label]) =>
+      {Object.entries(bankLabelsFor(contractType)).map(([key, label]) =>
         key === "pixType" || key === "type" ? (
           <Choice
             key={key}
             label={label}
-            value={value[key] ?? ""}
+            value={
+              key === "pixType" && value[key] === "Aleatória"
+                ? "Chave aleatória"
+                : (value[key] ?? "")
+            }
             onChange={(v) => onChange({ ...value, [key]: v })}
             options={(key === "pixType"
-              ? ["CPF", "CNPJ", "E-mail", "Telefone", "Aleatória"]
+              ? pixOptionsFor(contractType)
               : ["Corrente", "Poupança", "Pagamento"]
             ).map((v) => ({ value: v, label: v }))}
           />
