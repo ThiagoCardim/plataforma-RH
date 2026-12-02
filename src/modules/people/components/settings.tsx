@@ -338,36 +338,6 @@ export function PeopleSettings() {
           </p>
         )}
       </Panel>
-      {settingsHistory.length > 0 && (
-        <Panel>
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">
-              Histórico das configurações
-            </summary>
-            <div className="mt-4 space-y-4">
-              {[...settingsHistory].reverse().map((v, i) => (
-                <details key={`${v.at}-${i}`} className="rounded-xl border p-4">
-                  <summary className="cursor-pointer text-sm">
-                    {new Date(v.at).toLocaleString("pt-BR", {
-                      timeZone: "America/Sao_Paulo",
-                    })}{" "}
-                    · {v.author}
-                  </summary>
-                  <ul className="mt-3 space-y-2 text-sm">
-                    {(v.settings[tab] ?? []).map((item) => (
-                      <li key={item.id}>
-                        {item.name} · {item.active ? "Ativo" : "Inativo"}
-                        {tab === "fields" &&
-                          ` · ${item.section} · ${item.required ? "Obrigatório" : "Opcional"}`}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </div>
-          </details>
-        </Panel>
-      )}
       {pending && (
         <dialog
           ref={confirmation}
