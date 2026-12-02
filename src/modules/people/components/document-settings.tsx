@@ -34,13 +34,26 @@ export function DocumentSettings({
           setDraft({
             ...draft,
             categoryId,
+            contracts: settings.categories
+              .find((c) => c.id === categoryId)
+              ?.contracts.filter((t) => draft.contracts.includes(t)).length
+              ? draft.contracts.filter((t) =>
+                  settings.categories
+                    .find((c) => c.id === categoryId)
+                    ?.contracts.includes(t),
+                )
+              : (settings.categories.find((c) => c.id === categoryId)
+                  ?.contracts ?? draft.contracts),
             professionalVisible:
               categoryId === "health" ? false : draft.professionalVisible,
           })
         }
         options={settings.categories
-          .filter((c) => c.active)
-          .map((c) => ({ value: c.id, label: c.name }))}
+          .filter((c) => c.active || c.id === draft.categoryId)
+          .map((c) => ({
+            value: c.id,
+            label: c.name + (c.active ? "" : " (inativa)"),
+          }))}
       />
       <Field
         label="Validade em dias (opcional)"

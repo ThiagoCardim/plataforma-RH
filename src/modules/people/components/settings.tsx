@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { DocumentSettings } from "./document-settings";
 import { usePeopleDemo } from "./demo-provider";
@@ -19,6 +19,25 @@ export function PeopleSettings() {
   const [tab, setTab] = useState<keyof Settings>("sectors");
   const [draft, setDraft] = useState<Setting | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const editorOpen = !!draft;
+  useEffect(() => {
+    if (!editorOpen) return;
+    const el = dialog.current;
+    const opener = document.activeElement as HTMLElement | null;
+    el?.showModal();
+    return () => {
+      el?.close();
+      opener?.focus();
+    };
+  }, [editorOpen]);
+  const apply = (next: Settings) => {
+    const error = configure(next);
+    setError(error);
+    if (!error) setNotice("Configurações salvas neste navegador.");
+    return !error;
+  };
   const save = () => {
     if (!draft?.name.trim()) {
       setError("Informe o nome.");
@@ -41,7 +60,14 @@ export function PeopleSettings() {
     if (
       tab === "documents" &&
       (!draft.categoryId ||
-        !settings.categories.some((c) => c.id === draft.categoryId && c.active))
+        !settings.categories.some(
+          (c) =>
+            c.id === draft.categoryId &&
+            (c.active ||
+              settings.documents.some(
+                (t) => t.id === draft.id && t.categoryId === c.id,
+              )),
+        ))
     ) {
       setError("Selecione uma categoria ativa.");
       return;
@@ -70,7 +96,15 @@ export function PeopleSettings() {
         return;
       }
     }
-    configure({
+    if (
+      tab === "fields" &&
+      draft.type === "select" &&
+      !draft.options?.split(",").some((v) => v.trim())
+    ) {
+      setError("Adicione pelo menos uma opção de resposta.");
+      return;
+    }
+    const saved = apply({
       ...settings,
       [tab]: settings[tab].some((x) => x.id === draft.id)
         ? settings[tab].map((x) =>
@@ -78,13 +112,15 @@ export function PeopleSettings() {
           )
         : [...settings[tab], { ...draft, name: draft.name.trim() }],
     });
-    setDraft(null);
-    setError("");
+    if (saved) {
+      setDraft(null);
+      setError("");
+    }
   };
   const move = (i: number, d: number) => {
     const items = [...settings[tab]];
     [items[i], items[i + d]] = [items[i + d], items[i]];
-    configure({ ...settings, [tab]: items });
+    apply({ ...settings, [tab]: items });
   };
   return (
     <div className="space-y-5">
@@ -93,6 +129,7 @@ export function PeopleSettings() {
           .filter(([key]) => key !== "units")
           .map(([key, label]) => (
             <Button
+              type="button"
               key={key}
               variant={tab === key ? "default" : "outline"}
               onClick={() => {
@@ -105,10 +142,21 @@ export function PeopleSettings() {
             </Button>
           ))}
       </nav>
+      {notice && (
+        <p role="status" className="text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+      {error && !draft && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
       <Panel>
         <div className="mb-5 flex justify-between gap-3">
           <h2 className="text-lg font-semibold">{labels[tab]}</h2>
           <Button
+            type="button"
             onClick={() => {
               setError("");
               setDraft({
@@ -146,6 +194,7 @@ export function PeopleSettings() {
                 )}
               </span>
               <Button
+                type="button"
                 variant="ghost"
                 aria-label={`Mover ${item.name} para cima`}
                 disabled={!i}
@@ -154,6 +203,7 @@ export function PeopleSettings() {
                 ↑
               </Button>
               <Button
+                type="button"
                 variant="ghost"
                 aria-label={`Mover ${item.name} para baixo`}
                 disabled={i === settings[tab].length - 1}
@@ -162,6 +212,7 @@ export function PeopleSettings() {
                 ↓
               </Button>
               <Button
+                type="button"
                 variant="outline"
                 onClick={() => {
                   setDraft(structuredClone(item));
@@ -171,14 +222,15 @@ export function PeopleSettings() {
                 Editar
               </Button>
               <Button
+                type="button"
                 variant="ghost"
                 onClick={() => {
                   if (
                     window.confirm(
-                      `${item.active ? "Desativar" : "Ativar"} ${item.name}? Os registros anteriores serão preservados.`,
+                      `${item.active ? "Desativar" : "Reativar"} ${item.name}? Os registros anteriores serão preservados.`,
                     )
                   )
-                    configure({
+                    apply({
                       ...settings,
                       [tab]: settings[tab].map((x) =>
                         x.id === item.id ? { ...x, active: !x.active } : x,
@@ -186,7 +238,7 @@ export function PeopleSettings() {
                     });
                 }}
               >
-                {item.active ? "Desativar" : "Ativar"}
+                {item.active ? "Desativar" : "Reativar"}
               </Button>
             </li>
           ))}
@@ -208,7 +260,7 @@ export function PeopleSettings() {
                     · {v.author}
                   </summary>
                   <ul className="mt-3 space-y-2 text-sm">
-                    {v.settings[tab].map((item) => (
+                    {(v.settings[tab] ?? []).map((item) => (
                       <li key={item.id}>
                         {item.name} · {item.active ? "Ativo" : "Inativo"}
                         {tab === "fields" &&
@@ -223,113 +275,128 @@ export function PeopleSettings() {
         </Panel>
       )}
       {draft && (
-        <Panel>
-          <h3 className="mb-5 font-semibold">
-            {settings[tab].some((x) => x.id === draft.id)
-              ? "Editar"
-              : "Adicionar"}{" "}
-            · {labels[tab]}
-          </h3>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field
-              label="Nome"
-              value={draft.name}
-              onChange={(name) => setDraft({ ...draft, name })}
-            />
-            {(tab === "documents" || tab === "categories") && (
-              <DocumentSettings
-                kind={tab}
-                draft={draft}
-                setDraft={setDraft}
-                settings={settings}
+        <dialog
+          ref={dialog}
+          aria-label={labels[tab]}
+          onCancel={() => setDraft(null)}
+          className="fixed inset-0 m-auto max-h-[90dvh] w-[min(760px,94vw)] max-w-none overflow-y-auto rounded-2xl border bg-white p-0 shadow-xl backdrop:bg-black/40"
+        >
+          <Panel>
+            <h3 className="mb-5 font-semibold">
+              {settings[tab].some((x) => x.id === draft.id)
+                ? "Editar"
+                : "Adicionar"}{" "}
+              · {labels[tab]}
+            </h3>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="Nome"
+                value={draft.name}
+                onChange={(name) => setDraft({ ...draft, name })}
               />
-            )}
-            {tab === "fields" && (
-              <>
-                <Choice
-                  label="Tipo de resposta"
-                  value={draft.type ?? "text"}
-                  onChange={(type) => setDraft({ ...draft, type })}
-                  options={[
-                    ["text", "Resposta curta"],
-                    ["long", "Resposta longa"],
-                    ["number", "Número"],
-                    ["date", "Data"],
-                    ["select", "Lista de opções"],
-                    ["boolean", "Sim ou não"],
-                  ].map(([value, label]) => ({ value, label }))}
+              {(tab === "documents" || tab === "categories") && (
+                <DocumentSettings
+                  kind={tab}
+                  draft={draft}
+                  setDraft={setDraft}
+                  settings={settings}
                 />
-                <Choice
-                  label="Seção"
-                  value={draft.section ?? "Dados pessoais"}
-                  onChange={(section) => setDraft({ ...draft, section })}
-                  options={[
-                    "Dados pessoais",
-                    "Contato",
-                    "Informações profissionais",
-                  ].map((v) => ({ value: v, label: v }))}
-                />
-                {draft.type === "select" && (
-                  <Field
-                    label="Opções separadas por vírgula"
-                    value={draft.options}
-                    onChange={(options) => setDraft({ ...draft, options })}
+              )}
+              {tab === "fields" && (
+                <>
+                  <Choice
+                    label="Tipo de resposta"
+                    value={draft.type ?? "text"}
+                    onChange={(type) => setDraft({ ...draft, type })}
+                    options={[
+                      ["text", "Resposta curta"],
+                      ["long", "Resposta longa"],
+                      ["number", "Número"],
+                      ["date", "Data"],
+                      ["select", "Lista de opções"],
+                      ["boolean", "Sim ou não"],
+                    ].map(([value, label]) => ({ value, label }))}
                   />
-                )}
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={!!draft.required}
-                    onChange={(e) =>
-                      setDraft({ ...draft, required: e.target.checked })
-                    }
+                  <Choice
+                    label="Seção"
+                    value={draft.section ?? "Dados pessoais"}
+                    onChange={(section) => setDraft({ ...draft, section })}
+                    options={[
+                      "Dados pessoais",
+                      "Contato",
+                      "Informações profissionais",
+                    ].map((v) => ({ value: v, label: v }))}
                   />
-                  Obrigatório
-                </label>
-              </>
+                  {draft.type === "select" && (
+                    <Field
+                      label="Opções separadas por vírgula"
+                      value={draft.options}
+                      onChange={(options) => setDraft({ ...draft, options })}
+                    />
+                  )}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={!!draft.required}
+                      onChange={(e) =>
+                        setDraft({ ...draft, required: e.target.checked })
+                      }
+                    />
+                    Obrigatório
+                  </label>
+                </>
+              )}
+              {(tab === "fields" ||
+                tab === "documents" ||
+                tab === "categories") && (
+                <fieldset>
+                  <legend className="mb-2 text-sm">Vínculos</legend>
+                  <div className="flex gap-4">
+                    {Object.entries(types).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={draft.contracts.includes(
+                            key as ContractType,
+                          )}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              contracts: e.target.checked
+                                ? [...draft.contracts, key as ContractType]
+                                : draft.contracts.filter((t) => t !== key),
+                            })
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="mt-4 text-sm text-red-700">
+                {error}
+              </p>
             )}
-            {(tab === "fields" ||
-              tab === "documents" ||
-              tab === "categories") && (
-              <fieldset>
-                <legend className="mb-2 text-sm">Vínculos</legend>
-                <div className="flex gap-4">
-                  {Object.entries(types).map(([key, label]) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={draft.contracts.includes(key as ContractType)}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            contracts: e.target.checked
-                              ? [...draft.contracts, key as ContractType]
-                              : draft.contracts.filter((t) => t !== key),
-                          })
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-          </div>
-          {error && (
-            <p role="alert" className="mt-4 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <div className="mt-5 flex gap-2">
-            <Button onClick={save}>Salvar</Button>
-            <Button variant="outline" onClick={() => setDraft(null)}>
-              Cancelar
-            </Button>
-          </div>
-        </Panel>
+            <div className="mt-5 flex gap-2">
+              <Button type="button" onClick={save}>
+                Salvar
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDraft(null)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </Panel>
+        </dialog>
       )}
     </div>
   );

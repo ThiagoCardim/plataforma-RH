@@ -77,7 +77,11 @@ export const visibleDocument = (
 ) =>
   applicable(d, p) &&
   !restricted(d.categoryId, s) &&
-  (scope.mode === "management" || (p.id === scope.ownPersonId && d.visible));
+  (scope.mode === "management" ||
+    (p.id === scope.ownPersonId &&
+      d.visible &&
+      s.documents.find((t) => t.id === d.requirementId)?.professionalVisible !==
+        false));
 export const documentSituation = (
   d: PersonnelDocument,
   at = documentToday(),

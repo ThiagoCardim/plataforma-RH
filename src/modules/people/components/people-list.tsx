@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { usePeopleDemo } from "./demo-provider";
 import { Photo, Choice, Panel } from "./registry-ui";
 import { PeopleSettings } from "./settings";
-import { current, latest, status, types, type PersonRecord } from "../registry";
+import { current, latest, status, types } from "../registry";
 import { normalize, peoplePath } from "../model";
 export function PeopleList() {
   const { people, settings } = usePeopleDemo();
@@ -39,7 +39,7 @@ export function PeopleList() {
         </Button>
       </header>
       <nav className="flex flex-wrap gap-2" aria-label="Colaboradores">
-        {["Colaboradores", "Organograma", "Configurações"].map((t) => (
+        {["Colaboradores", "Configurações"].map((t) => (
           <Button
             key={t}
             variant={tab === t ? "default" : "outline"}
@@ -51,8 +51,6 @@ export function PeopleList() {
       </nav>
       {tab === "Configurações" ? (
         <PeopleSettings />
-      ) : tab === "Organograma" ? (
-        <OrgChart />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -181,73 +179,6 @@ export function PeopleList() {
           {!rows.length && <Panel>Nenhum colaborador encontrado.</Panel>}
         </>
       )}
-    </div>
-  );
-}
-function OrgChart() {
-  const { people } = usePeopleDemo();
-  const active = people.filter((p) => current(p));
-  const [sector, setSector] = useState("");
-  const matches = (p: PersonRecord): boolean =>
-    !sector ||
-    latest(p)?.department === sector ||
-    active.some((x) => latest(x)?.leaderId === p.id && matches(x));
-  function branch(p: PersonRecord, visited: Set<string>, depth = 0) {
-    if (visited.has(p.id) || depth > 30) return null;
-    const next = new Set(visited).add(p.id);
-    const children = active.filter(
-      (x) => latest(x)?.leaderId === p.id && matches(x),
-    );
-    return (
-      <li key={p.id} className="py-2">
-        <Link
-          href={`${peoplePath}/${p.id}`}
-          className="inline-flex max-w-full items-center gap-4 rounded-2xl border bg-white p-4 hover:border-orange-300"
-        >
-          <Photo person={p} />
-          <div>
-            <p className="font-semibold">{p.displayName || p.name}</p>
-            <p className="text-sm">
-              {latest(p)?.type === "clt"
-                ? latest(p)?.position
-                : types[latest(p)!.type]}
-            </p>
-            <span className="text-xs text-orange-700">
-              {latest(p)?.department} · {children.length} na equipe
-            </span>
-          </div>
-        </Link>
-        {children.length > 0 && (
-          <ul className="ml-5 mt-2 border-l-2 border-orange-100 pl-4 sm:ml-10 sm:pl-8">
-            {children.map((c) => branch(c, next, depth + 1))}
-          </ul>
-        )}
-      </li>
-    );
-  }
-  return (
-    <div className="space-y-5">
-      <div className="max-w-xs">
-        <Choice
-          label="Setor"
-          value={sector}
-          onChange={setSector}
-          options={[...new Set(active.map((p) => latest(p)!.department))].map(
-            (v) => ({ value: v, label: v }),
-          )}
-        />
-      </div>
-      <Panel>
-        <ul>
-          {active
-            .filter(
-              (p) =>
-                !active.some((x) => x.id === latest(p)?.leaderId) && matches(p),
-            )
-            .map((p) => branch(p, new Set()))}
-        </ul>
-        {!active.length && <p>Nenhum colaborador ativo.</p>}
-      </Panel>
     </div>
   );
 }

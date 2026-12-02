@@ -95,6 +95,9 @@ export function PersonDocuments({
   const catalog = settings.documents.filter(
     (t) =>
       t.active &&
+      settings.categories.some(
+        (c) => c.id === t.categoryId && c.active && c.contracts.includes(type),
+      ) &&
       t.contracts.includes(type) &&
       t.categoryId !== "invoices" &&
       (manager || t.professionalVisible),

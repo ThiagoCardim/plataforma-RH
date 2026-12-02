@@ -34,7 +34,7 @@ type Store = {
     ownView?: boolean,
   ) => string;
   save: (p: PersonRecord, title?: string) => string;
-  configure: (s: Registry["settings"]) => void;
+  configure: (s: Registry["settings"]) => string;
 };
 const Context = createContext<Store | null>(null);
 export function DemoProvider({
@@ -245,66 +245,103 @@ export function DemoProvider({
         dispatchDocument,
         save,
         configure: (s) => {
-          if (canEdit && ready)
-            setValue((v) => ({
-              ...v,
-              people: v.people.map((person) => {
-                const active = current(person);
-                if (!active) return person;
-                const updated = { ...active };
-                for (const [collection, field] of [
-                  ["sectors", "department"],
-                  ["positions", "position"],
-                  ["units", "unit"],
-                ] as const) {
-                  const old = v.settings[collection].find(
-                    (item) => item.name === active[field],
+          if (!canEdit) return "Edição exclusiva de RH e Diretoria.";
+          if (!ready) return "Aguarde o carregamento das configurações.";
+          setValue((v) => ({
+            ...v,
+            people: v.people.map((original) => {
+              const person = {
+                ...original,
+                documents: original.documents.map((doc) => {
+                  const before = v.settings.documents.find(
+                    (t) => t.id === doc.requirementId,
                   );
-                  const renamed =
-                    old && s[collection].find((item) => item.id === old.id);
-                  if (renamed) updated[field] = renamed.name;
-                }
-                if (JSON.stringify(updated) === JSON.stringify(active))
-                  return person;
-                const at = new Date().toISOString();
-                return {
-                  ...person,
-                  engagements: person.engagements.map((e) =>
-                    e.id === active.id ? updated : e,
-                  ),
-                  snapshots: [
-                    ...person.snapshots,
-                    {
-                      at,
-                      author,
-                      contracts: structuredClone(person.engagements),
-                      personal: structuredClone(person.personal),
-                      custom: structuredClone(person.custom),
-                      fields: structuredClone(v.settings.fields),
-                    },
-                  ],
-                  history: [
-                    ...person.history,
-                    {
-                      id: crypto.randomUUID(),
-                      date: today(),
-                      title: "Configuração renomeada",
-                      description: `${active.department} / ${active.position} / ${active.unit} → ${updated.department} / ${updated.position} / ${updated.unit} · ${author}`,
-                      origin: "simulation" as const,
-                    },
-                  ],
-                };
-              }),
-              settings: s,
-              settingsHistory: [
-                ...v.settingsHistory,
-                {
-                  at: new Date().toISOString(),
-                  author,
-                  settings: structuredClone(v.settings),
-                },
-              ],
-            }));
+                  const after = s.documents.find(
+                    (t) => t.id === doc.requirementId,
+                  );
+                  if (!before || !after || doc.archivedAt) return doc;
+                  const name = doc.name === before.name ? after.name : doc.name;
+                  const categoryId =
+                    doc.categoryId === before.categoryId
+                      ? (after.categoryId ?? doc.categoryId)
+                      : doc.categoryId;
+                  if (name === doc.name && categoryId === doc.categoryId)
+                    return doc;
+                  return {
+                    ...doc,
+                    name,
+                    categoryId,
+                    history: [
+                      ...doc.history,
+                      {
+                        at: new Date().toISOString(),
+                        author,
+                        action: "Tipo de documento atualizado",
+                        details: `${doc.name} (${doc.categoryId}) → ${name} (${categoryId})`,
+                      },
+                    ],
+                  };
+                }),
+              };
+              const active =
+                current(person) ??
+                person.engagements.find((e) => e.start > today());
+              if (!active) return person;
+              const updated = { ...active };
+              for (const [collection, field] of [
+                ["sectors", "department"],
+                ["positions", "position"],
+                ["units", "unit"],
+              ] as const) {
+                const old = v.settings[collection].find(
+                  (item) => item.name === active[field],
+                );
+                const renamed =
+                  old && s[collection].find((item) => item.id === old.id);
+                if (renamed) updated[field] = renamed.name;
+              }
+              if (JSON.stringify(updated) === JSON.stringify(active))
+                return person;
+              const at = new Date().toISOString();
+              return {
+                ...person,
+                engagements: person.engagements.map((e) =>
+                  e.id === active.id ? updated : e,
+                ),
+                snapshots: [
+                  ...person.snapshots,
+                  {
+                    at,
+                    author,
+                    contracts: structuredClone(person.engagements),
+                    personal: structuredClone(person.personal),
+                    custom: structuredClone(person.custom),
+                    fields: structuredClone(v.settings.fields),
+                  },
+                ],
+                history: [
+                  ...person.history,
+                  {
+                    id: crypto.randomUUID(),
+                    date: today(),
+                    title: "Configuração renomeada",
+                    description: `${active.department} / ${active.position} / ${active.unit} → ${updated.department} / ${updated.position} / ${updated.unit} · ${author}`,
+                    origin: "simulation" as const,
+                  },
+                ],
+              };
+            }),
+            settings: s,
+            settingsHistory: [
+              ...v.settingsHistory,
+              {
+                at: new Date().toISOString(),
+                author,
+                settings: structuredClone(v.settings),
+              },
+            ],
+          }));
+          return "";
         },
       }}
     >
