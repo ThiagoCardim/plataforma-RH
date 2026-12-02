@@ -17,12 +17,16 @@ export function PeopleList() {
   const [sector, setSector] = useState("");
   const [type, setType] = useState("");
   const [situation, setSituation] = useState("Ativo");
+  const activeSectors = settings.sectors.filter((s) => s.active);
+  const selectedSector = activeSectors.some((s) => s.name === sector)
+    ? sector
+    : "";
   const active = people.filter((p) => current(p));
   const rows = people.filter((p) => {
     const e = latest(p);
     return (
       normalize(p.name + " " + p.displayName).includes(normalize(search)) &&
-      (!sector || e?.department === sector) &&
+      (!selectedSector || e?.department === selectedSector) &&
       (!type || e?.type === type) &&
       (!situation || status(p) === situation)
     );
@@ -91,16 +95,12 @@ export function PeopleList() {
               </label>
               <Choice
                 label="Setor"
-                value={sector}
+                value={selectedSector}
                 onChange={setSector}
-                options={[
-                  ...new Set([
-                    ...settings.sectors.map((s) => s.name),
-                    ...people.map((p) => latest(p)?.department ?? ""),
-                  ]),
-                ]
-                  .filter(Boolean)
-                  .map((v) => ({ value: v, label: v }))}
+                options={activeSectors.map((s) => ({
+                  value: s.name,
+                  label: s.name,
+                }))}
               />
               <Choice
                 label="Vínculo"
