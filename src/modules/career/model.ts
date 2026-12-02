@@ -9,8 +9,18 @@ export type Scope = {
   contract: Contract;
   key: string;
 };
-export type Sector = { id: string; name: string; intro: string };
+export type Sector = {
+  catalogId?: string;
+  id: string;
+  name: string;
+  intro: string;
+};
 export type CareerRole = {
+  positionId?: string;
+  contract?: "CLT" | "Estágio";
+  dailyHours?: 4 | 6;
+  duties?: string[];
+  removed?: boolean;
   id: string;
   sector: string;
   title: string;
@@ -88,8 +98,10 @@ export type Kind =
   | "Promoção"
   | "Reajuste salarial"
   | "Revisão de bolsa"
-  | "Honorários PJ";
+  | "Honorários PJ"
+  | "Efetivação";
 export type Movement = {
+  currentRates?: Rates;
   id: string;
   person: string;
   cycle: string;
@@ -197,7 +209,10 @@ export function monthly(gross: number, rates: Rates) {
   return { gross, charges, provisions, total };
 }
 export function impact(
-  m: Pick<Movement, "current" | "proposed" | "rates" | "months">,
+  m: Pick<
+    Movement,
+    "current" | "proposed" | "rates" | "months" | "currentRates"
+  >,
 ): Impact {
   assert(
     m.proposed >= m.current,
@@ -207,7 +222,7 @@ export function impact(
     Number.isInteger(m.months) && m.months >= 1 && m.months <= 120,
     "Informe um horizonte entre 1 e 120 meses.",
   );
-  const before = monthly(m.current, m.rates),
+  const before = monthly(m.current, m.currentRates ?? m.rates),
     after = monthly(m.proposed, m.rates);
   const result = {
     gross: after.gross - before.gross,
@@ -320,6 +335,17 @@ export function saveRole(s: CareerState, ctx: Scope, value: CareerRole) {
   assert(
     ["Base", "Técnica", "Liderança"].includes(value.branch),
     "Caminho inválido.",
+  );
+  assert(
+    !s.roles.some(
+      (r) =>
+        !r.removed &&
+        r.id !== value.id &&
+        r.sector === value.sector &&
+        r.title === value.title &&
+        r.level === value.level,
+    ),
+    "Já existe esta posição neste setor e ordem.",
   );
   if (value.parent) {
     const parent = s.roles.find((r) => r.id === value.parent);
@@ -481,7 +507,7 @@ export function kinds(contract: Contract): Kind[] {
   return contract === "PJ"
     ? ["Honorários PJ"]
     : contract === "Estágio"
-      ? ["Revisão de bolsa"]
+      ? ["Revisão de bolsa", "Efetivação"]
       : ["Mérito", "Promoção", "Reajuste salarial"];
 }
 export function saveMovement(
@@ -517,10 +543,15 @@ export function saveMovement(
       input.effective <= cycle.end,
     "A data deve estar dentro do ciclo.",
   );
-  if (input.kind === "Promoção")
+  if (["Promoção", "Efetivação"].includes(input.kind))
     assert(
       s.roles.some(
-        (r) => r.id === input.targetRole && r.id !== person.role && r.published,
+        (r) =>
+          r.id === input.targetRole &&
+          r.id !== person.role &&
+          r.published &&
+          r.contract !== "Estágio" &&
+          !r.removed,
       ),
       "Selecione um cargo de destino publicado e diferente do atual.",
     );
@@ -551,7 +582,14 @@ export function saveMovement(
     ...structuredClone(input),
     current,
     months: old?.months ?? cycle.months,
-    rates: structuredClone(old?.rates ?? f.rates[person.contract]),
+    currentRates:
+      input.kind === "Efetivação"
+        ? structuredClone(old?.currentRates ?? f.rates[person.contract])
+        : undefined,
+    rates: structuredClone(
+      (old?.kind === input.kind ? old.rates : undefined) ??
+        f.rates[input.kind === "Efetivação" ? "CLT" : person.contract],
+    ),
     status: "Rascunho",
     by: old?.by ?? ctx.user,
     at: old?.at ?? new Date().toISOString(),
@@ -700,12 +738,11 @@ export function implementMovement(
   );
   assert(m.effective <= today, "A data de efeito ainda não chegou.");
   const p = s.people.find((p) => p.id === m.person)!;
-  const role =
-    m.kind === "Promoção"
-      ? s.roles.find((r) => r.id === m.targetRole)
-      : undefined;
+  const role = ["Promoção", "Efetivação"].includes(m.kind)
+    ? s.roles.find((r) => r.id === m.targetRole)
+    : undefined;
   assert(
-    m.kind !== "Promoção" || role?.published,
+    !["Promoção", "Efetivação"].includes(m.kind) || role?.published,
     "Cargo de destino indisponível.",
   );
   let next = movementChange(
@@ -718,7 +755,14 @@ export function implementMovement(
   next = {
     ...next,
     people: next.people.map((x) =>
-      x.id === p.id && role ? { ...x, role: role.id, sector: role.sector } : x,
+      x.id === p.id && role
+        ? {
+            ...x,
+            role: role.id,
+            sector: role.sector,
+            contract: m.kind === "Efetivação" ? "CLT" : x.contract,
+          }
+        : x,
     ),
     finance: {
       ...next.finance!,

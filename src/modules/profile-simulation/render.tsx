@@ -145,7 +145,14 @@ export async function renderSimulation(
       return (
         <Unavailable title="Trilhas demonstrativas ainda não configuradas para este setor" />
       );
-    return <CareerWorkspace key={v.key} scope={c} initial={state} />;
+    return (
+      <CareerWorkspace
+        key={v.key}
+        scope={c}
+        initial={state}
+        peopleContext={simulatedDocumentsContext(v)}
+      />
+    );
   }
   if (path === "/pdi") {
     if (!cap.pdi) return <Unavailable />;

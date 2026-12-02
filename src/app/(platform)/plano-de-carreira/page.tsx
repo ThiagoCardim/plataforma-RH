@@ -1,3 +1,5 @@
+import { realDocumentsContext } from "@/modules/people/document-scope";
+import { getAccess } from "@/modules/access/server";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { redirect } from "next/navigation";
 import { careerScope } from "@/modules/career/access";
@@ -14,6 +16,7 @@ export default async function Page() {
     <CareerWorkspace
       key={scope.key}
       scope={scope}
+      peopleContext={realDocumentsContext(await getAccess())}
       initial={demoCareer(scope)}
     />
   );

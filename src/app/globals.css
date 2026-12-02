@@ -367,3 +367,5 @@ body:has(.mobile-navigation[open]) {
   max-width: none;
   padding: 1rem;
 }
+
+#main-content:has([data-career-workspace]) { max-width: none; padding: 1rem; }

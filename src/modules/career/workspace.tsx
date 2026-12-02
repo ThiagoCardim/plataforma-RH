@@ -1,18 +1,19 @@
 "use client";
 import { AcademyReferences } from "@/modules/academy/links";
-import { EvaluationReferences } from "@/modules/development-links/references";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Sparkles, RotateCcw } from "lucide-react";
+import { initialRegistry, type Registry } from "../people/registry";
+import type { DocumentsContext } from "../people/document-scope";
+import { loadLocalDemo } from "../local-demo/use-local-demo";
 import {
-  Plus,
-  ArrowUpRight,
-  Sparkles,
-  ShieldCheck,
-  Wallet,
-  GitBranch,
-  Users,
-  RotateCcw,
-} from "lucide-react";
+  careerCatalog,
+  availableRole,
+  sharedCareerCatalog,
+  type CareerCatalog,
+} from "./catalog";
+import { Input } from "@/components/ui/input";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +33,6 @@ import {
   budget,
   impact,
   dateNow,
-  saveSector,
   saveRole,
   saveBand,
   saveCycle,
@@ -67,13 +67,15 @@ const field = (
 export function CareerWorkspace({
   initial,
   scope,
+  peopleContext,
 }: {
   initial: CareerState;
+  peopleContext: DocumentsContext;
   scope: Scope;
 }) {
   const management = admin(scope);
   const {
-    value: state,
+    value: storedState,
     setValue: set,
     ready,
     error: storageError,
@@ -82,23 +84,69 @@ export function CareerWorkspace({
     initial,
     (s) => projection(s, scope),
   );
-  const [tab, setTab] = useState(management ? "Carreira" : "Minha carreira"),
-    [sector, setSector] = useState(
+  const [catalog, setCatalog] = useState<CareerCatalog | null>(null);
+  const [search, setSearch] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () =>
+      loadLocalDemo<Registry>(peopleContext.storageKey)
+        .then((saved) => {
+          if (alive)
+            setCatalog(
+              sharedCareerCatalog(saved ?? initialRegistry(peopleContext.org)),
+            );
+        })
+        .catch(() => {
+          if (alive)
+            setCatalog(sharedCareerCatalog(initialRegistry(peopleContext.org)));
+        });
+    refresh();
+    const changed = (e: Event) => {
+      if ((e as CustomEvent).detail?.key === peopleContext.storageKey)
+        refresh();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("youcon-local-demo-saved", changed);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("youcon-local-demo-saved", changed);
+    };
+  }, [peopleContext]);
+  useEffect(() => {
+    if (!ready || !catalog) return;
+    set((previous) => {
+      const aligned = careerCatalog(previous, catalog);
+      return JSON.stringify(aligned) === JSON.stringify(previous)
+        ? previous
+        : aligned;
+    });
+  }, [catalog, ready, set]);
+  const state = catalog ? careerCatalog(storedState, catalog) : storedState;
+  const visibleSectors = state.sectors.filter((s) =>
+    catalog?.sectors.some((c) => c.active && c.id === s.catalogId),
+  );
+  const visibleRoles = state.roles.filter(
+    (r) =>
+      catalog &&
+      availableRole(r, catalog) &&
+      (management || r.published) &&
+      visibleSectors.some((s) => s.id === r.sector),
+  );
+  const [tab, setTab] = useState(management ? "Visão Geral" : "Minha carreira"),
+    [sectorSelection, setSector] = useState(
       initial.people.find((p) => p.user === scope.user && p.contract !== "PJ")
         ?.sector ??
         initial.sectors[0]?.id ??
         "",
     );
+  const sector = visibleSectors.some((s) => s.id === sectorSelection)
+    ? sectorSelection
+    : (visibleSectors[0]?.id ?? "");
   const [selectedRole, setSelectedRole] = useState<string | null>(null),
     [edit, setEdit] = useState<{
-      kind:
-        | "sector"
-        | "role"
-        | "band"
-        | "cycle"
-        | "rates"
-        | "movement"
-        | "publication";
+      kind: "role" | "band" | "cycle" | "rates" | "movement" | "publication";
       id?: string;
       source?: string;
     } | null>(null),
@@ -113,7 +161,6 @@ export function CareerWorkspace({
     own = state.people.find(
       (p) => p.user === scope.user && p.contract !== "PJ",
     );
-  const selectedSector = state.sectors.find((s) => s.id === sector);
   const modal = !!(role || edit || movement);
 
   function clear() {
@@ -169,7 +216,7 @@ export function CareerWorkspace({
     if (edit.kind === "movement")
       return (
         <MovementEditor
-          state={state}
+          state={{ ...state, roles: visibleRoles }}
           initial={f?.movements.find((m) => m.id === edit.id)}
           save={(input) => done((s) => saveMovement(s, scope, input))}
         />
@@ -178,27 +225,18 @@ export function CareerWorkspace({
       values: Record<string, string> = {},
       save: (d: Record<string, string>) => boolean = () => false,
       description = "Alteração apenas demonstrativa, salva no navegador.";
-    if (edit.kind === "sector") {
-      const x = state.sectors.find((x) => x.id === edit.id);
-      fields = [
-        field("name", "Nome do setor"),
-        field("intro", "Apresentação do setor", "textarea"),
-      ];
-      values = { name: x?.name ?? "", intro: x?.intro ?? "" };
-      save = (d) =>
-        done((s) =>
-          saveSector(s, scope, {
-            id: x?.id ?? uid(),
-            name: d.name,
-            intro: d.intro,
-          }),
-        );
-    }
     if (edit.kind === "role") {
       const x = state.roles.find((x) => x.id === edit.id);
       fields = [
-        field("title", "Nome do cargo"),
-        field("sector", "Setor", "select", opts(state.sectors)),
+        field("title", "Cargo de Colaboradores", "select", [
+          { value: "", label: "Selecionar cargo" },
+          { value: "Estágio · 4h", label: "Estágio · 4h" },
+          { value: "Estágio · 6h", label: "Estágio · 6h" },
+          ...(catalog?.positions
+            .filter((p) => p.active)
+            .map((p) => ({ value: p.name, label: p.name })) ?? []),
+        ]),
+        field("sector", "Setor", "select", opts(visibleSectors)),
         field("levelName", "Nome do nível"),
         field("level", "Ordem do nível", "number"),
         field(
@@ -209,13 +247,14 @@ export function CareerWorkspace({
         ),
         field("parent", "Cargo de origem", "select", [
           { value: "", label: "Sem origem (início da trilha)" },
-          ...state.roles
+          ...visibleRoles
             .filter((r) => r.id !== x?.id)
             .map((r) => ({
               value: r.id,
               label: `${r.title} · ${state.sectors.find((s) => s.id === r.sector)?.name} · ${r.levelName}`,
             })),
         ]),
+        field("duties", "Atribuições (uma por linha)", "textarea"),
         field(
           "responsibilities",
           "Responsabilidades (uma por linha)",
@@ -237,9 +276,10 @@ export function CareerWorkspace({
         title: x?.title ?? "",
         sector: x?.sector ?? sector,
         levelName: x?.levelName ?? "Novo nível",
-        level: String(x?.level ?? 1),
+        level: String(x?.level ?? 2),
         branch: x?.branch ?? "Base",
         parent: x?.parent ?? "",
+        duties: x?.duties?.join("\n") ?? "",
         responsibilities: x?.responsibilities.join("\n") ?? "",
         requirements: x?.requirements.join("\n") ?? "",
         competencies:
@@ -254,6 +294,15 @@ export function CareerWorkspace({
         done((s) =>
           saveRole(s, scope, {
             id: x?.id ?? uid(),
+            positionId: catalog?.positions.find((p) => p.name === d.title)?.id,
+            contract: d.title.startsWith("Estágio ·") ? "Estágio" : "CLT",
+            dailyHours:
+              d.title === "Estágio · 4h"
+                ? 4
+                : d.title === "Estágio · 6h"
+                  ? 6
+                  : undefined,
+            duties: line(d.duties),
             title: d.title,
             sector: d.sector,
             levelName: d.levelName,
@@ -281,11 +330,10 @@ export function CareerWorkspace({
           "contract",
           "Vínculo",
           "select",
-          ["CLT", "Estágio", "PJ"].map((v) => ({ value: v, label: v })),
+          ["CLT", "Estágio"].map((v) => ({ value: v, label: v })),
         ),
-        field("role", "Cargo (deixe sem cargo para PJ)", "select", [
-          { value: "", label: "Sem cargo · perfil contratual PJ" },
-          ...state.roles.map((r) => ({
+        field("role", "Posição da trilha", "select", [
+          ...visibleRoles.map((r) => ({
             value: r.id,
             label: `${r.title} · ${state.sectors.find((s) => s.id === r.sector)?.name}`,
           })),
@@ -296,8 +344,11 @@ export function CareerWorkspace({
       ];
       values = {
         label: x?.label ?? "",
-        contract: x?.contract ?? "CLT",
-        role: x?.role ?? "",
+        contract:
+          x?.contract ??
+          state.roles.find((r) => r.id === edit.source)?.contract ??
+          "CLT",
+        role: x?.role ?? edit.source ?? "",
         min: String((x?.min ?? 0) / 100),
         reference: String((x?.reference ?? 0) / 100),
         max: String((x?.max ?? 0) / 100),
@@ -328,15 +379,9 @@ export function CareerWorkspace({
           { value: "Aberto", label: "Aberto" },
           { value: "Encerrado", label: "Encerrado" },
         ]),
-        ...(
-          [
-            ["revenueTarget", "Receita meta"],
-            ["revenueActual", "Receita realizada"],
-            ["costTarget", "Custos meta"],
-            ["costActual", "Custos realizados"],
-            ["budget", "Orçamento autorizado"],
-          ] as const
-        ).map(([k, l]) => field(k, l, "money")),
+        ...([["budget", "Orçamento autorizado"]] as const).map(([k, l]) =>
+          field(k, l, "money"),
+        ),
       ];
       values = {
         name: x?.name ?? "",
@@ -361,10 +406,10 @@ export function CareerWorkspace({
             end: d.end,
             months: Number(d.months),
             status: d.status as Cycle["status"],
-            revenueTarget: cents(d.revenueTarget),
-            revenueActual: cents(d.revenueActual),
-            costTarget: cents(d.costTarget),
-            costActual: cents(d.costActual),
+            revenueTarget: x?.revenueTarget ?? 0,
+            revenueActual: x?.revenueActual ?? 0,
+            costTarget: x?.costTarget ?? 0,
+            costActual: x?.costActual ?? 0,
             budget: cents(d.budget),
           }),
         );
@@ -455,16 +500,21 @@ export function CareerWorkspace({
       />
     );
   }
-  if (!ready)
+  if (!ready || !catalog)
     return <p role="status">Carregando Plano de Carreira demonstrativo…</p>;
   const tabs = management
-    ? ["Carreira", "Remuneração", "Reconhecimentos"]
+    ? [
+        "Visão Geral",
+        "Trilhas de Carreira",
+        "Cargos e Salários",
+        "Promoções e Reajustes",
+      ]
     : ["Minha carreira", "Histórico e conquistas"];
-  const activeCycle =
-      f?.cycles.find((c) => c.status === "Aberto") ?? f?.cycles[0],
-    currentBudget = activeCycle ? budget(state, activeCycle.id) : undefined;
   return (
-    <div className="relative w-full min-w-0 max-w-full space-y-4 overflow-x-clip">
+    <div
+      data-career-workspace
+      className="relative w-full min-w-0 max-w-full space-y-3 overflow-x-clip"
+    >
       <p className="rounded-lg border border-orange-100 bg-orange-50 px-3 py-2 text-xs">
         Dados fictícios · Salvos neste navegador. Sem alterações reais em cargos
         ou pagamentos.
@@ -476,7 +526,9 @@ export function CareerWorkspace({
       )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="page-title">Plano de Carreira</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Plano de Carreira
+          </h1>
         </div>
         <Button
           size="sm"
@@ -536,7 +588,7 @@ export function CareerWorkspace({
           </section>
         </>
       )}
-      {(tab === "Carreira" || tab === "Minha carreira") && (
+      {(tab === "Trilhas de Carreira" || tab === "Minha carreira") && (
         <>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <label className="min-w-52 text-xs">
@@ -546,7 +598,7 @@ export function CareerWorkspace({
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
               >
-                {state.sectors.map((s) => (
+                {visibleSectors.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
@@ -554,25 +606,17 @@ export function CareerWorkspace({
               </Select>
             </label>
             {management && (
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => begin("sector", sector)}
-                >
-                  Personalizar setor
-                </Button>
-                <Button onClick={() => begin("sector")}>
-                  <Plus />
-                  Novo setor
-                </Button>
-              </div>
+              <Button size="sm" onClick={() => begin("role")}>
+                Nova posição
+              </Button>
             )}
           </div>
-          <p className="text-sm leading-6 text-muted-foreground">
-            {selectedSector?.intro}
+          <p className="text-xs text-muted-foreground">
+            Estágio de 4h e 6h são opções independentes. A efetivação CLT exige
+            análise. Mudança para PJ não é promoção.
           </p>
           <CareerMap
-            roles={state.roles.filter((r) => r.sector === sector)}
+            roles={visibleRoles.filter((r) => r.sector === sector)}
             current={own?.role}
             select={(r) => {
               clear();
@@ -580,434 +624,251 @@ export function CareerWorkspace({
             }}
           />
           {management && (
-            <Button variant="outline" onClick={() => begin("role")}>
-              <Plus />
-              Novo cargo
-            </Button>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleRoles
+                .filter((r) => r.sector === sector)
+                .map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex items-center justify-between rounded-lg border bg-card p-2 text-sm"
+                  >
+                    <span>{r.title}</span>
+                    <div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => begin("role", r.id)}
+                      >
+                        Editar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setConfirmRemove(r.id)}
+                      >
+                        Remover
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+            </div>
           )}
         </>
       )}
-      {(tab === "Carreira" || tab === "Minha carreira") && (
-        <details className="rounded-xl border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Cargos e competências
-          </summary>
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap justify-between gap-3">
-              <label className="min-w-52 text-xs">
-                Setor
-                <Select
-                  aria-label="Setor dos cargos"
-                  value={sector}
-                  onChange={(e) => setSector(e.target.value)}
-                >
-                  {state.sectors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-              {management && (
-                <Button onClick={() => begin("role")}>
-                  <Plus />
-                  Novo cargo
-                </Button>
-              )}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {state.roles
-                .filter((r) => r.sector === sector)
-                .map((r) => (
-                  <article
-                    className={`rounded-xl border bg-card p-5 transition-shadow hover:shadow-md ${r.id === own?.role ? "border-orange-400" : ""}`}
-                    key={r.id}
+      {management && tab === "Visão Geral" && (
+        <>
+          <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {[
+              [
+                state.people.filter((p) => p.contract !== "PJ").length,
+                "Colaboradores no plano",
+              ],
+              [
+                catalog?.positions.filter((p) => p.active).length ?? 0,
+                "Cargos cadastrados",
+              ],
+              [
+                visibleSectors.filter((s) =>
+                  visibleRoles.some((r) => r.sector === s.id && r.positionId),
+                ).length,
+                "Setores estruturados",
+              ],
+              [
+                f?.movements.filter(
+                  (m) => m.kind === "Promoção" && m.status === "Em análise",
+                ).length ?? 0,
+                "Promoções em análise",
+              ],
+            ].map(([n, label]) => (
+              <article key={label} className="rounded-xl border bg-card p-3">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <strong className="text-2xl">{n}</strong>
+              </article>
+            ))}
+          </section>
+          <section className="grid gap-3 md:grid-cols-2">
+            {[true, false].map((bySector) => (
+              <div
+                key={String(bySector)}
+                className="rounded-xl border bg-card p-4"
+              >
+                <h2 className="mb-3 font-semibold">
+                  Colaboradores por {bySector ? "setor" : "cargo"}
+                </h2>
+                {(bySector
+                  ? visibleSectors.map((s) => ({ id: s.id, name: s.name }))
+                  : state.roles
+                      .filter((r) =>
+                        state.people.some(
+                          (p) => p.contract !== "PJ" && p.role === r.id,
+                        ),
+                      )
+                      .map((r) => ({ id: r.id, name: r.title }))
+                ).map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex justify-between border-b py-2 text-sm"
                   >
-                    <Badge>
-                      {r.branch} · {r.levelName}
-                    </Badge>
-                    <h3 className="mt-4 text-lg font-semibold">{r.title}</h3>
-                    <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                      {r.responsibilities[0]}
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-1">
-                      {r.competencies.slice(0, 3).map((c, i) => (
-                        <Badge key={i}>{c.name}</Badge>
-                      ))}
-                    </div>
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          clear();
-                          setSelectedRole(r.id);
-                        }}
-                      >
-                        Explorar competências
-                      </Button>
-                      {management && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => begin("role", r.id)}
-                        >
-                          Editar cargo
-                        </Button>
-                      )}
-                    </div>
-                    {management && (
-                      <p className="mt-3 text-[10px] text-muted-foreground">
-                        {r.published ? "Publicado" : "Rascunho administrativo"}
-                      </p>
-                    )}
-                  </article>
-                ))}
-            </div>
-          </div>
-        </details>
-      )}
-      {management && tab === "Carreira" && f && (
-        <details className="rounded-xl border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Resumo da equipe
-          </summary>
-          <div className="mt-4 space-y-4">
-            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                [
-                  Users,
-                  state.people.filter((p) => p.contract !== "PJ").length,
-                  "Profissionais nas trilhas",
-                ],
-                [
-                  GitBranch,
-                  state.roles.filter((r) => r.published).length,
-                  "Cargos publicados",
-                ],
-                [Wallet, currentBudget?.available ?? 0, "Disponível no ciclo"],
-                [
-                  ShieldCheck,
-                  f.movements.filter((m) => m.status === "Em análise").length,
-                  "Análises na Diretoria",
-                ],
-              ].map(([Icon, n, label]) => {
-                const I = Icon as typeof Users;
-                return (
-                  <article
-                    className="rounded-xl border bg-card p-5"
-                    key={String(label)}
-                  >
-                    <I size={20} className="mb-5 text-primary" />
-                    <p className="text-[11px] text-muted-foreground">
-                      {String(label)}
-                    </p>
-                    <p className="mt-2 text-2xl font-semibold">
-                      {label === "Disponível no ciclo"
-                        ? brl(n as number)
-                        : String(n)}
-                    </p>
-                  </article>
-                );
-              })}
-            </section>
-            <div className="grid gap-5 lg:grid-cols-2">
-              <section className="rounded-2xl border bg-card p-6">
-                <h2 className="section-title mb-5">Distribuição por níveis</h2>
-                {[...new Set(state.roles.map((r) => r.level))]
-                  .sort((a, b) => a - b)
-                  .map((level) => {
-                    const count = state.people.filter(
-                        (p) =>
-                          p.contract !== "PJ" &&
-                          state.roles.find((r) => r.id === p.role)?.level ===
-                            level,
-                      ).length,
-                      total = state.people.filter(
-                        (p) => p.contract !== "PJ",
-                      ).length;
-                    return (
-                      <div className="mb-5" key={level}>
-                        <p className="mb-2 flex justify-between text-xs">
-                          <span>Nível estrutural {level}</span>
-                          <span>{count} pessoas</span>
-                        </p>
-                        <div className="h-3 rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-orange-300 to-primary"
-                            style={{
-                              width: `${total ? (count / total) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Distribuição cadastral, sem medir proximidade de promoção.
-                </p>
-              </section>
-              <section className="rounded-2xl border bg-gradient-to-br from-violet-50 to-white p-6">
-                <h2 className="section-title mb-5">Atuação por setor</h2>
-                {state.sectors.map((s) => (
-                  <button
-                    key={s.id}
-                    className="mb-3 flex w-full items-center justify-between rounded-xl border bg-white p-4 text-left"
-                    onClick={() => {
-                      setSector(s.id);
-                      setTab("Carreira");
-                    }}
-                  >
+                    <span>{item.name}</span>
                     <span>
-                      <p className="text-sm font-semibold">{s.name}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {state.roles.filter((r) => r.sector === s.id).length}{" "}
-                        cargos estruturados
-                      </p>
-                    </span>
-                    <Badge>
                       {
                         state.people.filter(
-                          (p) => p.sector === s.id && p.contract !== "PJ",
+                          (p) =>
+                            p.contract !== "PJ" &&
+                            (bySector
+                              ? p.sector === item.id
+                              : p.role === item.id),
                         ).length
-                      }{" "}
-                      pessoas
-                    </Badge>
-                  </button>
-                ))}
-              </section>
-            </div>
-            <section className="rounded-xl border bg-card p-5">
-              <h2 className="section-title mb-5">Distribuição por cargo</h2>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {state.roles
-                  .filter((r) =>
-                    state.people.some(
-                      (p) => p.contract !== "PJ" && p.role === r.id,
-                    ),
-                  )
-                  .map((r) => {
-                    const count = state.people.filter(
-                      (p) => p.contract !== "PJ" && p.role === r.id,
-                    ).length;
-                    return (
-                      <button
-                        key={r.id}
-                        className="rounded-xl border p-4 text-left transition-shadow hover:shadow-md"
-                        onClick={() => {
-                          clear();
-                          setSelectedRole(r.id);
-                        }}
-                      >
-                        <p className="text-sm font-semibold">
-                          {r.title}{" "}
-                          <span className="float-right text-primary">
-                            {count}
-                          </span>
-                        </p>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {state.sectors.find((s) => s.id === r.sector)?.name} ·{" "}
-                          {r.levelName}
-                        </p>
-                      </button>
-                    );
-                  })}
-              </div>
-            </section>
-            <section className="rounded-xl border bg-card p-5">
-              <h2 className="section-title mb-4">
-                Movimentos administrativos recentes
-              </h2>
-              <div className="max-h-60 space-y-4 overflow-y-auto">
-                {state.events.slice(0, 8).map((e) => (
-                  <div className="border-l-2 border-orange-200 pl-3" key={e.id}>
-                    <p className="text-sm">{e.text}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      {e.by} · {new Date(e.at).toLocaleString("pt-BR")}
-                    </p>
+                      }
+                    </span>
                   </div>
                 ))}
               </div>
-            </section>
-          </div>
-        </details>
+            ))}
+          </section>
+        </>
       )}
-      {management && tab === "Remuneração" && f && (
+      {tab === "Cargos e Salários" && management && f && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="section-title">Faixas brutas de referência</h2>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Confidencial · salários, bolsas e honorários possuem
-                classificações próprias. Dados fictícios.
-              </p>
-            </div>
-            <Button onClick={() => begin("band")}>
-              <Plus />
-              Nova faixa
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-48 flex-1">
+              <Search size={15} className="absolute left-3 top-3" />
+              <Input
+                aria-label="Buscar cargos"
+                placeholder="Buscar cargo…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 pl-9"
+              />
+            </label>
+            <Select
+              aria-label="Filtrar setor dos cargos"
+              value={sector}
+              onChange={(e) => setSector(e.target.value)}
+              className="w-auto"
+            >
+              <option value="">Todos os setores</option>
+              {visibleSectors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+            <Button size="sm" onClick={() => begin("role")}>
+              Nova posição
             </Button>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {f.bands.map((b) => (
-              <article className="rounded-xl border bg-card p-5" key={b.id}>
-                <div className="flex justify-between gap-3">
-                  <h3 className="text-sm font-semibold">{b.label}</h3>
-                  <Badge>{b.contract}</Badge>
-                </div>
-                <div className="relative mt-7 h-2 rounded-full bg-gradient-to-r from-orange-100 via-orange-400 to-violet-300">
-                  <span
-                    className="absolute -top-1 size-4 -translate-x-1/2 rounded-full border-2 border-white bg-stone-900 shadow"
-                    style={{
-                      left: `${b.max > b.min ? ((b.reference - b.min) / (b.max - b.min)) * 100 : 50}%`,
-                    }}
-                  />
-                </div>
-                <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
+          <div className="overflow-x-auto rounded-xl border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted text-xs">
+                <tr>
                   {[
-                    [b.min, "Mínimo"],
-                    [b.reference, "Referência"],
-                    [b.max, "Máximo"],
-                  ].map(([n, l]) => (
-                    <div key={String(l)}>
-                      <p className="text-[10px] text-muted-foreground">
-                        {String(l)}
-                      </p>
-                      <p className="mt-1 font-semibold">{brl(n as number)}</p>
-                    </div>
+                    "Cargo / posição",
+                    "Setor",
+                    "Vínculo",
+                    "Mínimo",
+                    "Referência",
+                    "Máximo",
+                    "",
+                  ].map((h, i) => (
+                    <th key={i} className="p-3">
+                      {h}
+                    </th>
                   ))}
-                </div>
-                <Button
-                  className="mt-4"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => begin("band", b.id)}
-                >
-                  Editar faixa
-                </Button>
-              </article>
-            ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRoles
+                  .filter(
+                    (r) =>
+                      (!sector || r.sector === sector) &&
+                      r.title
+                        .toLocaleLowerCase("pt-BR")
+                        .includes(search.toLocaleLowerCase("pt-BR")),
+                  )
+                  .map((r) => {
+                    const band = f.bands.find(
+                      (b) =>
+                        b.role === r.id && b.contract === (r.contract ?? "CLT"),
+                    );
+                    return (
+                      <tr key={r.id} className="border-t">
+                        <td className="p-3 font-medium">{r.title}</td>
+                        <td className="p-3">
+                          {state.sectors.find((s) => s.id === r.sector)?.name}
+                        </td>
+                        <td className="p-3">
+                          {r.contract ?? "CLT"}
+                          {r.dailyHours && ` · ${r.dailyHours}h/dia`}
+                        </td>
+                        {[band?.min, band?.reference, band?.max].map((n, i) => (
+                          <td key={i} className="whitespace-nowrap p-3">
+                            {n === undefined ? "—" : brl(n)}
+                          </td>
+                        ))}
+                        <td className="p-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => begin("role", r.id)}
+                          >
+                            Editar cargo
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => begin("band", band?.id, r.id)}
+                          >
+                            {r.contract === "Estágio"
+                              ? "Bolsa-auxílio"
+                              : "Faixa salarial"}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
           </div>
         </>
       )}
-      {management && tab === "Reconhecimentos" && f && (
-        <details className="rounded-xl border bg-card p-4">
+      {management && tab === "Promoções e Reajustes" && f && (
+        <details className="rounded-xl border bg-card p-3">
           <summary className="cursor-pointer text-sm font-semibold">
-            Ciclos e orçamento
+            Períodos e orçamento
           </summary>
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap justify-between gap-3">
-              <div>
-                <h2 className="section-title">Ciclos de reconhecimento</h2>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Metas e resultados apoiam a análise humana. Não há aprovação
-                  automática por um indicador.
-                </p>
-              </div>
-              <Button onClick={() => begin("cycle")}>
-                <Plus />
-                Novo ciclo
-              </Button>
-            </div>
+          <div className="mt-3 space-y-2">
+            <Button size="sm" onClick={() => begin("cycle")}>
+              Novo período
+            </Button>
             {f.cycles.map((c) => {
-              const b = budget(state, c.id),
-                max = Math.max(
-                  c.revenueTarget,
-                  c.revenueActual,
-                  c.costTarget,
-                  c.costActual,
-                  1,
-                );
+              const b = budget(state, c.id);
               return (
-                <article className="rounded-2xl border bg-card p-6" key={c.id}>
-                  <EvaluationReferences
-                    scope={scope}
-                    target="recognition"
-                    targetId={c.id}
-                  />
-                  <header className="flex flex-wrap justify-between gap-3">
-                    <div>
-                      <Badge>{c.status}</Badge>
-                      <h3 className="mt-3 text-lg font-semibold">{c.name}</h3>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {c.start} a {c.end} · reserva de {c.months} meses por
-                        análise
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => begin("cycle", c.id)}
-                    >
-                      Configurar ciclo
-                    </Button>
-                  </header>
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2">
-                    <div className="space-y-4">
-                      {[
-                        [c.revenueTarget, "Receita · meta", "bg-stone-300"],
-                        [
-                          c.revenueActual,
-                          "Receita · realizado",
-                          "bg-orange-400",
-                        ],
-                        [c.costTarget, "Custos · meta", "bg-stone-300"],
-                        [c.costActual, "Custos · realizado", "bg-violet-400"],
-                      ].map(([n, label, color]) => (
-                        <div key={String(label)}>
-                          <p className="mb-1 flex justify-between gap-2 text-xs">
-                            <span>{String(label)}</span>
-                            <strong>{brl(n as number)}</strong>
-                          </p>
-                          <div className="h-2 rounded-full bg-muted">
-                            <div
-                              className={`h-full rounded-full ${color}`}
-                              style={{
-                                width: `${((n as number) / max) * 100}%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="rounded-xl bg-muted/40 p-5">
-                      <h4 className="mb-4 text-sm font-semibold">
-                        Orçamento de reconhecimento
-                      </h4>
-                      {[
-                        [b.authorized, "Autorizado"],
-                        [b.committed, "Comprometido"],
-                        [b.available, "Disponível"],
-                      ].map(([n, l]) => (
-                        <p
-                          className="mb-3 flex justify-between gap-2 text-sm"
-                          key={String(l)}
-                        >
-                          <span className="text-muted-foreground">
-                            {String(l)}
-                          </span>
-                          <strong>{brl(n as number)}</strong>
-                        </p>
-                      ))}
-                      <p className="mt-4 border-t pt-4 text-xs leading-5">
-                        Resultado operacional demonstrativo:{" "}
-                        <strong>{brl(c.revenueActual - c.costActual)}</strong>.
-                        Diferença para a meta de resultado:{" "}
-                        {brl(
-                          c.revenueActual -
-                            c.costActual -
-                            (c.revenueTarget - c.costTarget),
-                        )}
-                        .
-                      </p>
-                    </div>
-                  </div>
-                </article>
+                <div
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+                >
+                  <span>
+                    {c.name} · {c.start} a {c.end}
+                  </span>
+                  <span>
+                    Disponível: {brl(b.available)} · Comprometido:{" "}
+                    {brl(b.committed)}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => begin("cycle", c.id)}
+                  >
+                    Editar período
+                  </Button>
+                </div>
               );
             })}
           </div>
         </details>
       )}
-      {management && tab === "Reconhecimentos" && f && (
+      {management && tab === "Promoções e Reajustes" && f && (
         <>
           <div className="flex flex-wrap justify-between gap-3">
             <div>
@@ -1030,43 +891,49 @@ export function CareerWorkspace({
             </div>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            {f.movements.map((m) => (
-              <button
-                className="rounded-xl border bg-card p-5 text-left transition-shadow hover:shadow-lg"
-                key={m.id}
-                onClick={() => {
-                  clear();
-                  setSelectedMovement(m.id);
-                }}
-              >
-                <div className="flex justify-between gap-2">
-                  <Badge>{m.kind}</Badge>
-                  <Badge>{m.status}</Badge>
-                </div>
-                <h3 className="mt-4 text-lg font-semibold">
-                  {state.people.find((p) => p.id === m.person)?.name}
-                </h3>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {f.cycles.find((c) => c.id === m.cycle)?.name}
-                </p>
-                <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
-                  <div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Valor bruto mensal proposto
-                    </p>
-                    <p className="mt-1 font-semibold">{brl(m.proposed)}</p>
+            {f.movements
+              .filter(
+                (m) =>
+                  state.people.find((p) => p.id === m.person)?.contract !==
+                  "PJ",
+              )
+              .map((m) => (
+                <button
+                  className="rounded-xl border bg-card p-5 text-left transition-shadow hover:shadow-lg"
+                  key={m.id}
+                  onClick={() => {
+                    clear();
+                    setSelectedMovement(m.id);
+                  }}
+                >
+                  <div className="flex justify-between gap-2">
+                    <Badge>{m.kind}</Badge>
+                    <Badge>{m.status}</Badge>
                   </div>
-                  <div>
-                    <p className="text-[10px] text-muted-foreground">
-                      Impacto mensal adicional
-                    </p>
-                    <p className="mt-1 font-semibold">
-                      {brl(impact(m).monthly)}
-                    </p>
+                  <h3 className="mt-4 text-lg font-semibold">
+                    {state.people.find((p) => p.id === m.person)?.name}
+                  </h3>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {f.cycles.find((c) => c.id === m.cycle)?.name}
+                  </p>
+                  <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">
+                        Valor bruto mensal proposto
+                      </p>
+                      <p className="mt-1 font-semibold">{brl(m.proposed)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground">
+                        Impacto mensal adicional
+                      </p>
+                      <p className="mt-1 font-semibold">
+                        {brl(impact(m).monthly)}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
+                </button>
+              ))}
           </div>
         </>
       )}
@@ -1097,59 +964,44 @@ export function CareerWorkspace({
           </p>
         </section>
       )}
-      {((!management && tab === "Histórico e conquistas") ||
-        (management && tab === "Carreira")) && (
-        <details open={!management} className="rounded-xl border bg-card p-4">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Resultados e reconhecimentos publicados
-          </summary>
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="section-title">
-                  Resultados e reconhecimentos publicados
-                </h2>
-              </div>
-              {scope.rh && (
-                <Button variant="outline" onClick={() => begin("publication")}>
-                  <Plus />
-                  Publicação institucional
-                </Button>
-              )}
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              {state.publications
-                .filter((p) => management || p.published)
-                .map((p) => (
-                  <article
-                    className="rounded-2xl border bg-gradient-to-br from-orange-50/50 to-white p-6"
-                    key={p.id}
-                  >
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                      {p.published ? "Autorizado pelo RH" : "Não publicado"}
-                    </p>
-                    <h3 className="mt-3 text-lg font-semibold">{p.title}</h3>
-                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                      {p.body}
-                    </p>
-                    <p className="mt-4 text-[10px] text-muted-foreground">
-                      {p.by} · {new Date(p.at).toLocaleDateString("pt-BR")}
-                    </p>
-                    {scope.rh && (
-                      <Button
-                        className="mt-3"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => begin("publication", p.id)}
-                      >
-                        Editar publicação
-                      </Button>
-                    )}
-                  </article>
-                ))}
-            </div>
-          </div>
-        </details>
+      {confirmRemove && management && (
+        <Modal
+          title="Remover posição da trilha?"
+          close={() => setConfirmRemove(null)}
+        >
+          <p className="mb-4 text-sm">
+            As posições ligadas a ela ficarão sem origem. Registros históricos
+            serão preservados.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <Button
+            onClick={() => {
+              const id = confirmRemove;
+              if (
+                state.people.some((p) => p.role === id) ||
+                f?.movements.some((m) => m.targetRole === id)
+              ) {
+                setError(
+                  "Esta posição está vinculada a um colaborador ou análise e deve ser preservada.",
+                );
+                return;
+              }
+              set({
+                ...state,
+                roles: state.roles.map((r) =>
+                  r.id === id
+                    ? { ...r, removed: true }
+                    : r.parent === id
+                      ? { ...r, parent: undefined }
+                      : r,
+                ),
+              });
+              setConfirmRemove(null);
+            }}
+          >
+            Remover posição
+          </Button>
+        </Modal>
       )}
       {role && (
         <Modal
@@ -1227,7 +1079,7 @@ export function CareerWorkspace({
                   </Button>
                 )}
             </div>
-            {movement.kind === "Promoção" && (
+            {["Promoção", "Efetivação"].includes(movement.kind) && (
               <p className="rounded-xl border bg-card p-4 text-sm">
                 Destino analisado:{" "}
                 <strong>

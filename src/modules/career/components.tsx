@@ -184,6 +184,7 @@ export function RoleDetails({ role }: { role: CareerRole }) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {[
+          ["Atribuições", role.duties ?? []],
           ["Responsabilidades", role.responsibilities],
           ["Requisitos de atuação", role.requirements],
         ].map(([title, items]) => (
@@ -374,7 +375,7 @@ export function MovementEditor({
 }) {
   const f = state.finance!;
   const [personId, setPerson] = useState(
-    initial?.person ?? state.people[0]?.id ?? "",
+    initial?.person ?? state.people.find((p) => p.contract !== "PJ")?.id ?? "",
   );
   const person = state.people.find((p) => p.id === personId)!;
   const [kind, setKind] = useState<Kind>(
@@ -398,13 +399,19 @@ export function MovementEditor({
       initial?.current ??
       f.compensation.find((c) => c.person === personId)?.gross ??
       0;
-  const rates = initial?.rates ?? f.rates[person.contract];
+  const rates =
+    (initial?.kind === kind ? initial.rates : undefined) ??
+    f.rates[kind === "Efetivação" ? "CLT" : person.contract];
   let quote: ReturnType<typeof impact> | undefined;
   let quoteError = "";
   try {
     quote = impact({
       current,
       proposed: cents(amount),
+      currentRates:
+        kind === "Efetivação"
+          ? (initial?.currentRates ?? f.rates[person.contract])
+          : undefined,
       rates,
       months: initial?.months ?? cycle?.months ?? 12,
     });
@@ -423,7 +430,7 @@ export function MovementEditor({
             cycle: cycleId,
             kind,
             proposed: cents(amount),
-            targetRole: kind === "Promoção" ? target : "",
+            targetRole: ["Promoção", "Efetivação"].includes(kind) ? target : "",
             effective,
             merit,
           });
@@ -436,7 +443,7 @@ export function MovementEditor({
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="text-xs">
-          Profissional / contratada
+          Profissional
           <Select
             aria-label="Pessoa da análise"
             disabled={!!initial}
@@ -455,11 +462,13 @@ export function MovementEditor({
               );
             }}
           >
-            {state.people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.contract}
-              </option>
-            ))}
+            {state.people
+              .filter((p) => p.contract !== "PJ")
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.contract}
+                </option>
+              ))}
           </Select>
         </label>
         <label className="text-xs">
@@ -505,7 +514,7 @@ export function MovementEditor({
             onChange={(e) => setAmount(e.target.value)}
           />
         </label>
-        {kind === "Promoção" && (
+        {["Promoção", "Efetivação"].includes(kind) && (
           <label className="text-xs">
             Cargo de destino
             <Select
@@ -516,7 +525,13 @@ export function MovementEditor({
             >
               <option value="">Selecione um cargo publicado</option>
               {state.roles
-                .filter((r) => r.published && r.id !== person.role)
+                .filter(
+                  (r) =>
+                    r.published &&
+                    r.id !== person.role &&
+                    r.contract !== "Estágio" &&
+                    !r.removed,
+                )
                 .map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.title} ·{" "}
