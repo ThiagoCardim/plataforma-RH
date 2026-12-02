@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Upload } from "@/modules/academy/components";
+import { PersonDocuments } from "./person-documents";
+import { documentChange } from "../document-model";
 import { usePeopleDemo } from "./demo-provider";
 import { Field, Choice, Options, Panel, Photo } from "./registry-ui";
 import {
@@ -43,89 +45,103 @@ export function ContractFields({
   contract,
   onChange,
   personId,
+  section = "all",
 }: {
   contract: Contract;
   onChange: (e: Contract) => void;
   personId: string;
+  section?: "all" | "professional" | "contract";
 }) {
   const { settings, people } = usePeopleDemo();
   const put = (k: keyof Contract, v: string) =>
     onChange({ ...contract, [k]: v });
   return (
     <div className="grid gap-5 sm:grid-cols-2">
-      <Choice
-        label="Vínculo"
-        value={contract.type}
-        onChange={(v) => {
-          if (v) onChange({ ...contract, type: v as ContractType, terms: {} });
-        }}
-        options={Object.entries(types).map(([value, label]) => ({
-          value,
-          label,
-        }))}
-      />
-      <Field
-        label="Data de ingresso"
-        value={contract.start}
-        type="date"
-        onChange={(v) => put("start", v)}
-        required
-      />
-      <Field
-        label="Fim da vigência"
-        value={contract.end}
-        type="date"
-        onChange={(v) => put("end", v)}
-      />
-      <Options
-        label="Setor"
-        items={settings.sectors}
-        value={contract.department}
-        onChange={(v) => put("department", v)}
-      />
-      <Options
-        label="Cargo"
-        items={settings.positions}
-        value={contract.position}
-        onChange={(v) => put("position", v)}
-      />
-      <Options
-        label="Unidade"
-        items={settings.units}
-        value={contract.unit}
-        onChange={(v) => put("unit", v)}
-      />
-      <Choice
-        label="Responsável"
-        value={contract.leaderId}
-        options={people
-          .filter((p) => p.id !== personId)
-          .map((p) => ({ value: p.id, label: p.name }))}
-        onChange={(v) =>
-          onChange({
-            ...contract,
-            leaderId: v,
-            leader: people.find((p) => p.id === v)?.name ?? "",
-          })
-        }
-      />
-      <Field
-        label="Observações do contrato"
-        type="textarea"
-        value={contract.detail}
-        onChange={(v) => put("detail", v)}
-      />
-      {termFields[contract.type].map(([key, label, type]) => (
-        <Field
-          key={key}
-          label={label}
-          type={type}
-          value={contract.terms[key]}
-          onChange={(v) =>
-            onChange({ ...contract, terms: { ...contract.terms, [key]: v } })
-          }
-        />
-      ))}
+      {section !== "contract" && (
+        <>
+          <Choice
+            label="Vínculo"
+            value={contract.type}
+            onChange={(v) => {
+              if (v)
+                onChange({ ...contract, type: v as ContractType, terms: {} });
+            }}
+            options={Object.entries(types).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+          />
+          <Field
+            label="Data de ingresso"
+            type="date"
+            value={contract.start}
+            onChange={(v) => put("start", v)}
+            required
+          />
+          <Options
+            label="Setor"
+            items={settings.sectors}
+            value={contract.department}
+            onChange={(v) => put("department", v)}
+          />
+          <Options
+            label="Cargo"
+            items={settings.positions}
+            value={contract.position}
+            onChange={(v) => put("position", v)}
+          />
+          <Options
+            label="Unidade"
+            items={settings.units}
+            value={contract.unit}
+            onChange={(v) => put("unit", v)}
+          />
+          <Choice
+            label="Responsável"
+            value={contract.leaderId}
+            onChange={(v) =>
+              onChange({
+                ...contract,
+                leaderId: v,
+                leader: people.find((p) => p.id === v)?.name ?? "",
+              })
+            }
+            options={people
+              .filter((p) => p.id !== personId)
+              .map((p) => ({ value: p.id, label: p.name }))}
+          />
+        </>
+      )}
+      {section !== "professional" && (
+        <>
+          <Field
+            label="Fim da vigência"
+            value={contract.end}
+            type="date"
+            onChange={(v) => put("end", v)}
+          />
+          <Field
+            label="Observações do contrato"
+            type="textarea"
+            value={contract.detail}
+            onChange={(v) => put("detail", v)}
+          />
+          {termFields[contract.type].map(([key, label, type]) => (
+            <Field
+              key={key}
+              label={label}
+              type={type}
+              value={contract.terms[key]}
+              onChange={(v) =>
+                onChange({
+                  ...contract,
+                  terms: { ...contract.terms, [key]: v },
+                })
+              }
+            />
+          ))}
+        </>
+      )}
     </div>
   );
 }
@@ -175,6 +191,8 @@ export function PersonForm({ personId }: { personId?: string }) {
           "Dados pessoais",
           "Contato",
           "Informações profissionais",
+          "Contrato",
+          "Documentos",
           "Conferir",
         ].map((label, i) => (
           <Button
@@ -189,7 +207,7 @@ export function PersonForm({ personId }: { personId?: string }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (step < 3) {
+          if (step < 5) {
             setStep(step + 1);
             return;
           }
@@ -263,10 +281,11 @@ export function PersonForm({ personId }: { personId?: string }) {
                 ["emergencyPhone", "Telefone de emergência"],
               ])}
             </div>
-          ) : step === 2 ? (
+          ) : step === 2 || step === 3 ? (
             <>
               <ContractFields
                 contract={e}
+                section={step === 2 ? "professional" : "contract"}
                 personId={p.id}
                 onChange={(c) => {
                   if (
@@ -289,6 +308,28 @@ export function PersonForm({ personId }: { personId?: string }) {
                   Contratos.
                 </p>
               )}
+            </>
+          ) : step === 4 ? (
+            <>
+              <p className="mb-4 text-sm">
+                Você pode concluir o cadastro com documentos pendentes.
+              </p>
+              <PersonDocuments
+                person={p}
+                settings={store.settings}
+                scope={store.documentScope}
+                onAction={(action) => {
+                  const result = documentChange(
+                    p,
+                    store.settings,
+                    store.documentScope,
+                    action,
+                  );
+                  if ("error" in result) return result.error;
+                  set(result.person);
+                  return "";
+                }}
+              />
             </>
           ) : (
             <div className="space-y-4">
@@ -373,7 +414,7 @@ export function PersonForm({ personId }: { personId?: string }) {
             Voltar
           </Button>
           <Button type="submit">
-            {step === 3 ? "Salvar cadastro" : "Continuar"}
+            {step === 5 ? "Salvar cadastro" : "Continuar"}
           </Button>
         </div>
       </form>

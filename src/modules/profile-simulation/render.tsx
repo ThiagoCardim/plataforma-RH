@@ -1,4 +1,5 @@
 import "server-only";
+import { simulatedDocumentsContext } from "../people/document-scope";
 import Link from "next/link";
 import { previewCapabilities, type SimulationView } from "./model";
 import {
@@ -88,6 +89,21 @@ export async function renderSimulation(
     ) : (
       <Unavailable />
     );
+  if (path === "/meu-espaco") {
+    const { DemoProvider } = await import("../people/components/demo-provider");
+    const { MyDocuments } = await import("../people/components/my-documents");
+    return (
+      <DemoProvider
+        key={v.key}
+        organizationId={c.org}
+        documentScope={simulatedDocumentsContext(v)}
+        author={c.name}
+        canEdit={cap.management}
+      >
+        <MyDocuments />
+      </DemoProvider>
+    );
+  }
   if (path.startsWith("/gente-gestao")) {
     if (!cap.management) return <Unavailable />;
     const { DemoProvider } = await import("../people/components/demo-provider");
@@ -113,7 +129,7 @@ export async function renderSimulation(
       <DemoProvider
         key={v.key}
         organizationId={c.org}
-        persistenceKey={`simulation:${v.key}`}
+        documentScope={simulatedDocumentsContext(v)}
         author={c.name}
         canEdit
       >

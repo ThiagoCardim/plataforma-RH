@@ -1,4 +1,6 @@
 "use client";
+import { useDocumentNotifications } from "../people/use-document-notifications";
+import type { DocumentsContext } from "../people/document-scope";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Mail, X, Check, CheckCheck, ArrowUpRight } from "lucide-react";
@@ -23,20 +25,22 @@ const dateLabel = (at: string) =>
   }).format(new Date(at));
 /** Reusable center; the server supplies a scoped feed and an allowlisted destination catalog. No notification transport or delivery is performed here. */
 export function NotificationCenter({
-  items,
+  items: baseItems,
+  documentScope,
   destinations,
   persistenceKey,
   simulation = false,
 }: {
   items: NotificationItem[];
+  documentScope?: DocumentsContext;
   destinations: Shortcut[];
   persistenceKey: string;
   simulation?: boolean;
 }) {
+  const documents = useDocumentNotifications(documentScope);
+  const items = [...documents, ...baseItems];
   const initial: ReadPreferences = { version: 1, readAt: {} },
-    local = useLocalDemo(persistenceKey, initial, (v) =>
-      sanitizeReadPreferences(v, items),
-    ),
+    local = useLocalDemo(persistenceKey, initial),
     preferences = sanitizeReadPreferences(local.value, items);
   const [open, setOpen] = useState(false),
     [filter, setFilter] = useState<"Todas" | NotificationKind>("Todas");
@@ -58,7 +62,13 @@ export function NotificationCenter({
     ).length,
     visible = items.filter((i) => filter === "Todas" || i.kind === filter);
   const mark = (ids: string[]) =>
-    local.setValue(markNotificationsRead(preferences, ids, items));
+    local.setValue((v) => ({
+      ...v,
+      readAt: {
+        ...v.readAt,
+        ...markNotificationsRead(preferences, ids, items).readAt,
+      },
+    }));
   return (
     <>
       <Button

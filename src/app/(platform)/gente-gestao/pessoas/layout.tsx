@@ -1,3 +1,4 @@
+import { realDocumentsContext } from "@/modules/people/document-scope";
 import { redirect } from "next/navigation";
 import { simulationContext } from "@/modules/profile-simulation/server";
 import { requirePermission } from "@/modules/access/server";
@@ -15,7 +16,7 @@ export default async function PeopleLayout({
     <DemoProvider
       key={`${access.user.id}:${access.organization.id}`}
       organizationId={access.organization.id}
-      persistenceKey={`real:${access.organization.id}:${access.user.id}:${[...access.roles].sort().join("-")}`}
+      documentScope={realDocumentsContext(access)}
       author={access.displayName}
       canEdit={access.roles.some(
         (role) => role === "hr" || role === "director",

@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Upload } from "@/modules/academy/components";
-import { FileCard } from "@/modules/documents/file-card";
-import type { Attachment } from "@/modules/documents/model";
+
+import { PersonDocuments } from "./person-documents";
 import { usePeopleDemo } from "./demo-provider";
 import { Photo, Field, Panel, Choice } from "./registry-ui";
 import { ContractFields, termFields } from "./person-form";
@@ -83,12 +83,14 @@ function Data({ items }: { items: [string, string | undefined][] }) {
 export function PersonDetail({ personId }: { personId: string }) {
   const store = usePeopleDemo();
   const p = store.people.find((x) => x.id === personId);
-  const [tab, setTab] = useState(tabs[0]);
+  const query = useSearchParams();
+  const [tab, setTab] = useState(
+    query.get("aba") === "Documentos" ? "Documentos" : tabs[0],
+  );
   const [message, setMessage] = useState("");
   const [contract, setContract] = useState<Contract | null>(null);
   const [editingId, setEditingId] = useState("");
   const [bank, setBank] = useState<Record<string, string> | null>(null);
-  const [documentName, setDocumentName] = useState("");
   if (!p)
     return (
       <Panel>
@@ -119,48 +121,6 @@ export function PersonDetail({ personId }: { personId: string }) {
     return months < 12
       ? `${months} ${months === 1 ? "mês" : "meses"} de vínculo`
       : `${Math.floor(months / 12)} ${Math.floor(months / 12) === 1 ? "ano" : "anos"} e ${months % 12} meses de vínculo`;
-  };
-  const addFile = (
-    file: Attachment,
-    requirementId?: string,
-    replaceId?: string,
-  ) => {
-    const old = p.documents.find((d) => d.id === replaceId);
-    const name =
-      old?.name ??
-      store.settings.documents.find((d) => d.id === requirementId)?.name ??
-      documentName.trim();
-    if (!name) {
-      setMessage("Informe o nome do documento antes de adicionar o arquivo.");
-      return;
-    }
-    const version = {
-      file,
-      at: new Date().toISOString(),
-      author: store.author,
-    };
-    persist(
-      {
-        ...p,
-        documents: old
-          ? p.documents.map((d) =>
-              d.id === old.id
-                ? { ...d, versions: [...d.versions, version] }
-                : d,
-            )
-          : [
-              ...p.documents,
-              {
-                id: crypto.randomUUID(),
-                name,
-                requirementId,
-                versions: [version],
-              },
-            ],
-      },
-      old ? "Documento substituído" : "Documento recebido",
-    );
-    setDocumentName("");
   };
   const custom = store.settings.fields.filter(
     (f) => (f.active && f.contracts.includes(e.type)) || p.custom[f.id],
@@ -398,85 +358,12 @@ export function PersonDetail({ personId }: { personId: string }) {
         </>
       )}
       {tab === "Documentos" && (
-        <>
-          <Panel>
-            <h2 className="mb-5 font-semibold">
-              Documentos solicitados · {types[e.type]}
-            </h2>
-            <div className="space-y-4">
-              {store.settings.documents
-                .filter((d) => d.active && d.contracts.includes(e.type))
-                .map((d) => {
-                  const received = p.documents.some(
-                    (x) => x.requirementId === d.id,
-                  );
-                  return (
-                    <div
-                      key={d.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4"
-                    >
-                      <div>
-                        <h3 className="text-sm font-medium">{d.name}</h3>
-                        <span
-                          className={`text-xs ${received ? "text-emerald-700" : "text-orange-700"}`}
-                        >
-                          {received ? "Recebido" : "Pendente"}
-                        </span>
-                      </div>
-                      {!received && (
-                        <Upload
-                          label="Adicionar arquivo"
-                          onFile={(f) => addFile(f, d.id)}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          </Panel>
-          <Panel>
-            <h2 className="mb-5 font-semibold">Adicionar documento</h2>
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Field
-                label="Nome do documento"
-                value={documentName}
-                onChange={setDocumentName}
-              />
-              <Upload label="Arquivo" onFile={(f) => addFile(f)} />
-            </div>
-          </Panel>
-          {p.documents.map((d) => (
-            <Panel key={d.id}>
-              <h2 className="mb-4 font-semibold">{d.name}</h2>
-              <FileCard file={d.versions.at(-1)!.file} />
-              <p className="my-3 text-xs">
-                Versão {d.versions.length} · {dt(d.versions.at(-1)!.at)} ·{" "}
-                {d.versions.at(-1)!.author}
-              </p>
-              <Upload
-                label="Substituir arquivo"
-                onFile={(f) => addFile(f, undefined, d.id)}
-              />
-              {d.versions.length > 1 && (
-                <details className="mt-5">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    Versões anteriores ({d.versions.length - 1})
-                  </summary>
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    {d.versions.slice(0, -1).map((v, i) => (
-                      <div key={v.at}>
-                        <p className="mb-2 text-xs">
-                          Versão {i + 1} · {dt(v.at)} · {v.author}
-                        </p>
-                        <FileCard file={v.file} />
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              )}
-            </Panel>
-          ))}
-        </>
+        <PersonDocuments
+          person={p}
+          settings={store.settings}
+          scope={store.documentScope}
+          onAction={(a) => store.dispatchDocument(p.id, a)}
+        />
       )}
       {tab === "Dados Bancários" && (
         <Panel>

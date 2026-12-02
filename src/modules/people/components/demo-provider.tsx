@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
 import {
   initialRegistry,
@@ -9,6 +9,17 @@ import {
   type Registry,
   type PersonRecord,
 } from "../registry";
+import {
+  documentChange,
+  upgradeDocuments,
+  type DocumentAction,
+} from "../document-model";
+import type { DocumentsContext } from "../document-scope";
+import { seedDocumentExamples } from "../document-fixtures";
+import {
+  documentNotifications,
+  documentsEvent,
+} from "../document-notifications";
 type Store = {
   people: PersonRecord[];
   settings: Registry["settings"];
@@ -16,6 +27,12 @@ type Store = {
   organizationId: string;
   canEdit: boolean;
   author: string;
+  documentScope: DocumentsContext;
+  dispatchDocument: (
+    personId: string,
+    action: DocumentAction,
+    ownView?: boolean,
+  ) => string;
   save: (p: PersonRecord, title?: string) => string;
   configure: (s: Registry["settings"]) => void;
 };
@@ -24,24 +41,99 @@ export function DemoProvider({
   organizationId,
   canEdit,
   children,
-  persistenceKey,
   author = "RH demonstrativo",
+  documentScope,
 }: {
   organizationId: string;
   canEdit: boolean;
   children: ReactNode;
-  persistenceKey: string;
   author?: string;
+  documentScope: DocumentsContext;
 }) {
+  const seed = initialRegistry(organizationId);
+  if (documentScope.mode === "self") {
+    const own = seed.people.find(
+      (p) => p.engagements.at(-1)?.type === documentScope.contract,
+    )!;
+    seed.people = [
+      {
+        ...own,
+        id: documentScope.ownPersonId,
+        name: "Profissional demonstrativo",
+        displayName: "Meu cadastro",
+        source: { professionalId: documentScope.ownPersonId },
+        engagements: own.engagements.map((e) => ({
+          ...e,
+          leaderId: "",
+          leader: "",
+        })),
+      },
+    ];
+  }
   const { value, setValue, ready, error } = useLocalDemo(
-    `people-registry-v1:${persistenceKey}`,
-    initialRegistry(organizationId),
-    (v) => ({
-      ...v,
-      settingsHistory: v.settingsHistory ?? [],
-      people: v.people.filter((p) => p.organizationId === organizationId),
-    }),
+    documentScope.storageKey,
+    seedDocumentExamples(seed),
+    (v) => {
+      const upgraded = upgradeDocuments(v);
+      return {
+        ...upgraded,
+        people: upgraded.people.filter(
+          (p) =>
+            p.organizationId === organizationId &&
+            (documentScope.mode === "management" ||
+              p.id === documentScope.ownPersonId),
+        ),
+      };
+    },
   );
+  useEffect(() => {
+    if (ready)
+      window.dispatchEvent(
+        new CustomEvent(documentsEvent, {
+          detail: {
+            key: documentScope.storageKey,
+            items: documentNotifications(value, documentScope),
+          },
+        }),
+      );
+  }, [value, ready, documentScope]);
+  function dispatchDocument(
+    personId: string,
+    action: DocumentAction,
+    ownView = false,
+  ) {
+    if (!ready) return "Aguarde o carregamento dos documentos.";
+    const person = value.people.find((p) => p.id === personId);
+    if (!person) return "Cadastro indisponível.";
+    const result = documentChange(
+      person,
+      value.settings,
+      ownView ? { ...documentScope, mode: "self" } : documentScope,
+      action,
+    );
+    if ("error" in result) return result.error;
+    setValue((s) => ({
+      ...s,
+      people: s.people.map((p) =>
+        p.id === personId
+          ? {
+              ...result.person,
+              history: [
+                ...p.history,
+                {
+                  id: crypto.randomUUID(),
+                  date: today(),
+                  title: "Documentos atualizados",
+                  description: `${{ request: "Solicitação de documento", create: "Documento adicionado", upload: "Arquivo enviado", edit: "Informações editadas", review: "Conferência registrada", archive: "Documento arquivado", "invoice-config": "Prazo de nota fiscal atualizado" }[action.kind]} · ${author}`,
+                  origin: "simulation" as const,
+                },
+              ],
+            }
+          : p,
+      ),
+    }));
+    return "";
+  }
   function save(p: PersonRecord, title = "Cadastro atualizado") {
     if (!ready || !canEdit)
       return "Edição disponível somente para RH e Diretoria.";
@@ -138,6 +230,8 @@ export function DemoProvider({
         organizationId,
         canEdit,
         author,
+        documentScope,
+        dispatchDocument,
         save,
         configure: (s) => {
           if (canEdit && ready)
@@ -212,7 +306,7 @@ export function DemoProvider({
           {error}
         </p>
       )}
-      {!canEdit ? (
+      {!canEdit && documentScope.mode !== "self" ? (
         <p>Acesso exclusivo de RH e Diretoria.</p>
       ) : !ready ? (
         <p role="status">Carregando cadastros…</p>

@@ -1,11 +1,13 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DocumentSettings } from "./document-settings";
 import { usePeopleDemo } from "./demo-provider";
 import { Field, Choice, Panel } from "./registry-ui";
 import { types, type Settings, type Setting } from "../registry";
 import type { ContractType } from "../model";
 const labels: Record<keyof Settings, string> = {
+  categories: "Categorias de documentos",
   sectors: "Setores",
   positions: "Cargos",
   units: "Unidades",
@@ -35,6 +37,38 @@ export function PeopleSettings() {
     ) {
       setError("Já existe um item com esse nome.");
       return;
+    }
+    if (
+      tab === "documents" &&
+      (!draft.categoryId ||
+        !settings.categories.some((c) => c.id === draft.categoryId && c.active))
+    ) {
+      setError("Selecione uma categoria ativa.");
+      return;
+    }
+    if (
+      tab === "documents" &&
+      [draft.validityDays ?? 0, draft.reminderDays ?? 30].some(
+        (n) => !Number.isInteger(n) || n < 0,
+      )
+    ) {
+      setError("Use dias inteiros iguais ou maiores que zero.");
+      return;
+    }
+    if (
+      tab === "categories" &&
+      draft.id === "invoices" &&
+      (draft.contracts.length !== 1 || draft.contracts[0] !== "pj")
+    ) {
+      setError("Notas fiscais são exclusivas para PJ.");
+      return;
+    }
+    if (tab === "documents") {
+      const c = settings.categories.find((c) => c.id === draft.categoryId);
+      if (c && draft.contracts.some((t) => !c.contracts.includes(t))) {
+        setError("Selecione apenas vínculos atendidos pela categoria.");
+        return;
+      }
     }
     configure({
       ...settings,
@@ -80,6 +114,9 @@ export function PeopleSettings() {
                 name: "",
                 active: true,
                 type: "text",
+                categoryId: "personal",
+                professionalVisible: true,
+                reminderDays: 30,
                 section: "Dados pessoais",
                 required: false,
                 contracts: ["clt", "intern", "pj"],
@@ -98,7 +135,9 @@ export function PeopleSettings() {
               <span className="min-w-44 flex-1 text-sm font-medium">
                 {item.name}
                 {!item.active && " · Inativo"}
-                {(tab === "fields" || tab === "documents") && (
+                {(tab === "fields" ||
+                  tab === "documents" ||
+                  tab === "categories") && (
                   <span className="ml-3 font-normal text-muted-foreground">
                     {item.contracts.map((t) => types[t]).join(", ")}
                   </span>
@@ -195,6 +234,14 @@ export function PeopleSettings() {
               value={draft.name}
               onChange={(name) => setDraft({ ...draft, name })}
             />
+            {(tab === "documents" || tab === "categories") && (
+              <DocumentSettings
+                kind={tab}
+                draft={draft}
+                setDraft={setDraft}
+                settings={settings}
+              />
+            )}
             {tab === "fields" && (
               <>
                 <Choice
@@ -239,7 +286,9 @@ export function PeopleSettings() {
                 </label>
               </>
             )}
-            {(tab === "fields" || tab === "documents") && (
+            {(tab === "fields" ||
+              tab === "documents" ||
+              tab === "categories") && (
               <fieldset>
                 <legend className="mb-2 text-sm">Vínculos</legend>
                 <div className="flex gap-4">

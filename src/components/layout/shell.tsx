@@ -1,3 +1,8 @@
+import Link from "next/link";
+import {
+  realDocumentsContext,
+  simulatedDocumentsContext,
+} from "@/modules/people/document-scope";
 import { NotificationCenter } from "@/modules/notifications/center";
 import { demoNotifications } from "@/modules/notifications/model";
 import { availableShortcuts, type HomeAccess } from "@/modules/home/model";
@@ -73,7 +78,30 @@ export async function Shell({
             ? "leader"
             : null,
       };
-  const notificationDestinations = availableShortcuts(notificationAccess);
+  const documentScope = view
+    ? simulatedDocumentsContext(view)
+    : realDocumentsContext(access);
+  const notificationDestinations = [
+    ...availableShortcuts(notificationAccess),
+    {
+      id: "own-documents",
+      title: "Meus documentos",
+      description: "Documentos pessoais",
+      href: "/meu-espaco",
+      icon: "policies" as const,
+    },
+    ...(documentScope.mode === "management"
+      ? [
+          {
+            id: "people-documents",
+            title: "Documentos de colaboradores",
+            description: "Conferência de documentos",
+            href: "/gente-gestao/pessoas",
+            icon: "people" as const,
+          },
+        ]
+      : []),
+  ];
   const name = personalName(access.displayName);
   const navigation = (
     <Navigation
@@ -150,6 +178,7 @@ export async function Shell({
               <NotificationCenter
                 key={view?.key ?? `${access.organization.id}:${access.user.id}`}
                 items={demoNotifications(notificationDestinations)}
+                documentScope={documentScope}
                 destinations={notificationDestinations}
                 persistenceKey={
                   view
@@ -234,6 +263,11 @@ export async function Shell({
                       </Button>
                     </form>
                   )}
+                  <Button variant="outline" className="mb-3 w-full" asChild>
+                    <Link href={(view ? "/simulacao" : "") + "/meu-espaco"}>
+                      Meu Espaço
+                    </Link>
+                  </Button>
                   <form action={logout}>
                     <Button variant="outline" className="w-full" type="submit">
                       <LogOut />

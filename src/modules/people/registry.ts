@@ -7,7 +7,7 @@ import {
   units,
   hasOverlap,
 } from "./model";
-import type { Attachment } from "../documents/model";
+import { documentCategories, type PersonnelDocument } from "./document-model";
 export const types: Record<ContractType, string> = {
   clt: "CLT",
   intern: "Estágio",
@@ -29,28 +29,33 @@ export type Setting = {
   contracts: ContractType[];
   section?: string;
   options?: string;
+  restricted?: boolean;
+  categoryId?: string;
+  professionalVisible?: boolean;
+  admissionRequired?: boolean;
+  validityDays?: number;
+  reminderDays?: number;
 };
 export type Settings = Record<
-  "sectors" | "positions" | "units" | "fields" | "documents",
+  "sectors" | "positions" | "units" | "fields" | "documents" | "categories",
   Setting[]
 >;
 export type Contract = Engagement & {
   terms: Record<string, string>;
   leaderId: string;
 };
-export type FileVersion = { file: Attachment; at: string; author: string };
 export type PersonRecord = Omit<Person, "engagements"> & {
   photo: string;
   personal: Record<string, string>;
   contact: Record<string, string>;
   bank: Record<string, string>;
   custom: Record<string, string>;
-  documents: {
-    id: string;
-    name: string;
-    requirementId?: string;
-    versions: FileVersion[];
-  }[];
+  documents: PersonnelDocument[];
+  invoiceConfig: {
+    day: number;
+    offset: number;
+    deadlines: Record<string, string>;
+  };
   engagements: Contract[];
   snapshots: {
     at: string;
@@ -93,6 +98,7 @@ export function initialRegistry(org: string): Registry {
   return {
     settingsHistory: [],
     settings: {
+      categories: documentCategories.map((c) => ({ ...c })),
       sectors: departments.map(option),
       units: units.map(option),
       positions: [
@@ -109,13 +115,60 @@ export function initialRegistry(org: string): Registry {
         },
       ],
       documents: [
-        { ...option("Documento de identificação", 0), id: "identity" },
+        {
+          ...option("Termo demonstrativo", 3),
+          id: "term-demo",
+          categoryId: "terms",
+          contracts: ["clt", "intern"],
+          professionalVisible: true,
+          admissionRequired: false,
+          reminderDays: 30,
+        },
+        {
+          ...option("Contrato de prestação de serviços", 4),
+          id: "contract-demo",
+          categoryId: "contracts",
+          contracts: ["pj"],
+          professionalVisible: true,
+          admissionRequired: false,
+          reminderDays: 30,
+        },
+        {
+          ...option("Atestado de saúde ocupacional", 5),
+          id: "health-demo",
+          categoryId: "health",
+          contracts: ["clt", "intern"],
+          professionalVisible: false,
+          admissionRequired: false,
+          reminderDays: 30,
+        },
+        {
+          ...option("Documento de identificação", 0),
+          id: "identity",
+          categoryId: "personal",
+          professionalVisible: true,
+          admissionRequired: true,
+          reminderDays: 30,
+        },
         {
           ...option("Comprovante de matrícula", 1),
           id: "school",
+          categoryId: "academic",
+          professionalVisible: true,
+          admissionRequired: true,
+          reminderDays: 30,
+          validityDays: 180,
           contracts: ["intern"],
         },
-        { ...option("Cartão CNPJ", 2), id: "company", contracts: ["pj"] },
+        {
+          ...option("Cartão CNPJ", 2),
+          id: "company",
+          contracts: ["pj"],
+          categoryId: "professional",
+          professionalVisible: true,
+          admissionRequired: true,
+          reminderDays: 30,
+        },
       ],
     },
     people: source.map((p, i) => ({
@@ -126,6 +179,7 @@ export function initialRegistry(org: string): Registry {
       bank: {},
       custom: {},
       documents: [],
+      invoiceConfig: { day: 10, offset: 1, deadlines: {} },
       snapshots: [],
       source: { professionalId: p.id },
       engagements: p.engagements.map((e) => ({
@@ -228,6 +282,7 @@ export function emptyRecord(org: string): PersonRecord {
     bank: {},
     custom: {},
     documents: [],
+    invoiceConfig: { day: 10, offset: 1, deadlines: {} },
     history: [],
     engagements: [
       {
