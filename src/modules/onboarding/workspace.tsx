@@ -17,6 +17,7 @@ import { journeyPeople, type JourneyPerson } from "./people-directory";
 import {
   Plus,
   Search,
+  SlidersHorizontal,
   Users,
   Clock3,
   CheckCircle2,
@@ -103,6 +104,8 @@ export function OnboardingWorkspace({
   } = useLocalDemo(scope.key, initial, (s) => project(s, scope));
   const [tab, setTab] = useState("Acompanhamento");
   const [view, setView] = useState("kanban");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [templateQuery, setTemplateQuery] = useState("");
   const [situation, setSituation] = useState("");
   const [notice, setNotice] = useState("");
   const [directory, setDirectory] = useState<JourneyPerson[]>([]);
@@ -332,47 +335,62 @@ export function OnboardingWorkspace({
   }
   if (!ready) return <p role="status">Carregando sua demonstração local…</p>;
   return (
-    <div className="relative w-full min-w-0 max-w-full space-y-6 overflow-x-clip">
-      <p className="rounded-xl border border-orange-100 bg-orange-50 px-4 py-2 text-xs">
-        Dados fictícios · Salvos neste navegador. Sem alterações de contratos ou
-        acessos reais.
-      </p>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+    <div
+      data-journey-workspace
+      className="relative w-full min-w-0 max-w-full space-y-3 overflow-x-clip"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-[11px] text-muted-foreground">
+          Dados fictícios · Salvos neste navegador. Sem alterações de contratos
+          ou acessos reais.
         </p>
-      )}
-      <div className="flex justify-end">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setConfirmation({
-              title:
-                "Restaurar os exemplos? As alterações locais serão descartadas.",
-              run: () => {
-                set(initial);
-                setSelected(null);
-                setTemplateId(null);
-                setNotice("Demonstração restaurada neste navegador.");
-              },
-            });
-          }}
-        >
-          <RotateCcw />
-          Restaurar demonstração
-        </Button>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setConfirmation({
+                title:
+                  "Restaurar os exemplos? As alterações locais serão descartadas.",
+                run: () => {
+                  set(initial);
+                  setSelected(null);
+                  setTemplateId(null);
+                  setNotice("Demonstração restaurada neste navegador.");
+                },
+              });
+            }}
+          >
+            <RotateCcw />
+            Restaurar demonstração
+          </Button>
+        </div>
       </div>
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="page-title">Onboarding e Offboarding</h1>
-          <div className="mt-4 flex gap-2">
-            <Button asChild variant={!offboarding ? "default" : "outline"}>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Onboarding e Offboarding
+          </h1>
+          <div className="mt-2 flex gap-1.5">
+            <Button
+              asChild
+              size="sm"
+              variant={!offboarding ? "default" : "outline"}
+            >
               <Link href="/onboarding-offboarding">Onboarding</Link>
             </Button>
             {(scope.mode !== "professional" ||
               scope.simulatedProfessionalOffboarding) && (
-              <Button asChild variant={offboarding ? "default" : "outline"}>
+              <Button
+                asChild
+                size="sm"
+                variant={offboarding ? "default" : "outline"}
+              >
                 <Link href="/offboarding">Offboarding</Link>
               </Button>
             )}
@@ -380,7 +398,7 @@ export function OnboardingWorkspace({
         </div>
         <div className="flex flex-wrap gap-2">
           {rh && (
-            <Button onClick={() => setCreating(true)}>
+            <Button size="sm" onClick={() => setCreating(true)}>
               <Plus />
               {offboarding ? "Novo offboarding" : "Novo onboarding"}
             </Button>
@@ -389,11 +407,12 @@ export function OnboardingWorkspace({
       </header>
       <nav
         aria-label={`Abas do ${title.toLowerCase()}`}
-        className="flex gap-1 overflow-x-auto border-b pb-2"
+        className="flex gap-1 overflow-x-auto border-b pb-1"
       >
         {[listTab, modelTab].map((t) => (
           <Button
             key={t}
+            size="sm"
             variant={tab === t ? "secondary" : "ghost"}
             aria-pressed={tab === t}
             onClick={() => setTab(t)}
@@ -424,7 +443,7 @@ export function OnboardingWorkspace({
       )}
       {tab === listTab && (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {[
               [
                 Users,
@@ -459,18 +478,18 @@ export function OnboardingWorkspace({
               const I = Icon as typeof Users;
               return (
                 <article
-                  className="rounded-xl border bg-card p-5"
+                  className="rounded-xl border bg-card px-3 py-2.5"
                   key={String(label)}
                 >
-                  <div className="mb-5 flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-muted-foreground">
                       {String(label)}
                     </span>
-                    <span className={`rounded-lg p-2 ${color}`}>
-                      <I size={18} />
+                    <span className={`rounded-lg p-1.5 ${color}`}>
+                      <I size={15} />
                     </span>
                   </div>
-                  <p className="text-3xl font-semibold tracking-tight">
+                  <p className="mt-0.5 text-2xl font-semibold tracking-tight">
                     {String(n)}
                   </p>
                 </article>
@@ -480,84 +499,103 @@ export function OnboardingWorkspace({
         </>
       )}
       {tab === listTab && (
-        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="relative text-xs">
-            Buscar profissional
-            <Search
-              size={14}
-              className="absolute bottom-3.5 left-3 text-muted-foreground"
-            />
-            <Input
-              aria-label="Buscar profissional"
-              className="pl-9"
-              placeholder="Nome do profissional…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <label className="text-xs">
-            Setor
-            <Select
-              aria-label="Filtrar setor"
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <label className="relative min-w-0 flex-1">
+              <Search
+                size={14}
+                className="absolute top-3 left-3 text-muted-foreground"
+              />
+              <Input
+                aria-label="Buscar profissional"
+                className="h-9 pl-9"
+                placeholder="Nome do profissional…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <Button
+              size="sm"
+              variant={filtersOpen ? "secondary" : "outline"}
+              aria-expanded={filtersOpen}
+              aria-controls="journey-filters"
+              onClick={() => setFiltersOpen((v) => !v)}
             >
-              <option value="">Todos os setores</option>
-              {configuredSectors.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="text-xs">
-            Vínculo
-            <Select
-              aria-label="Filtrar vínculo"
-              value={contract}
-              onChange={(e) => setContract(e.target.value)}
+              <SlidersHorizontal />
+              Filtros
+              {[sector, contract, situation].filter(Boolean).length > 0 && (
+                <span className="rounded bg-orange-100 px-1.5 text-xs text-orange-800">
+                  {[sector, contract, situation].filter(Boolean).length}
+                </span>
+              )}
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant={view === "kanban" ? "default" : "outline"}
+                onClick={() => setView("kanban")}
+              >
+                Kanban
+              </Button>
+              <Button
+                size="sm"
+                variant={view === "list" ? "default" : "outline"}
+                onClick={() => setView("list")}
+              >
+                Lista
+              </Button>
+            </div>
+          </div>
+          {filtersOpen && (
+            <div
+              id="journey-filters"
+              className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-3"
             >
-              <option value="">Todos os vínculos</option>
-              {["CLT", "Estágio", "PJ"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="text-xs">
-            Situação
-            <Select
-              aria-label="Filtrar situação"
-              value={situation}
-              onChange={(e) => setSituation(e.target.value)}
-            >
-              <option value="">Todas</option>
-              <option value="active">Em andamento</option>
-              <option value="done">Concluídos</option>
-              <option value="archived">Arquivados</option>
-            </Select>
-          </label>
+              <label className="text-xs">
+                Setor
+                <Select
+                  aria-label="Filtrar setor"
+                  value={sector}
+                  onChange={(e) => setSector(e.target.value)}
+                >
+                  <option value="">Todos os setores</option>
+                  {configuredSectors.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+              </label>
+              <label className="text-xs">
+                Vínculo
+                <Select
+                  aria-label="Filtrar vínculo"
+                  value={contract}
+                  onChange={(e) => setContract(e.target.value)}
+                >
+                  <option value="">Todos os vínculos</option>
+                  {["CLT", "Estágio", "PJ"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+              </label>
+              <label className="text-xs">
+                Situação
+                <Select
+                  aria-label="Filtrar situação"
+                  value={situation}
+                  onChange={(e) => setSituation(e.target.value)}
+                >
+                  <option value="">Todas</option>
+                  <option value="active">Em andamento</option>
+                  <option value="done">Concluídos</option>
+                  <option value="archived">Arquivados</option>
+                </Select>
+              </label>
+            </div>
+          )}
         </div>
       )}
       {tab === listTab && (
         <>
-          <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-            <p>{visible.length} processos</p>
-            {view === "kanban" && rh && (
-              <p>Arraste os cards ou use o seletor de coluna.</p>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant={view === "kanban" ? "default" : "outline"}
-              onClick={() => setView("kanban")}
-            >
-              Kanban
-            </Button>
-            <Button
-              variant={view === "list" ? "default" : "outline"}
-              onClick={() => setView("list")}
-            >
-              Lista
-            </Button>
-          </div>
           {view === "list" && (
             <div className="space-y-3">
               {visible.map((p) => (
@@ -591,7 +629,7 @@ export function OnboardingWorkspace({
           )}
           {view === "kanban" && (
             <div
-              className="flex w-full max-w-full items-start gap-4 overflow-x-auto pb-5"
+              className="flex w-full max-w-full items-start gap-3 overflow-x-auto pb-2"
               aria-label="Quadro Kanban"
             >
               {state.columns.map((column) => {
@@ -602,8 +640,9 @@ export function OnboardingWorkspace({
                   <section
                     key={column.id}
                     data-column={column.id}
+                    style={{ borderTopColor: column.color }}
                     aria-label={column.name}
-                    className={`min-h-96 w-[290px] shrink-0 rounded-xl border bg-stone-100/80 p-3 ${drag ? "border-dashed" : ""}`}
+                    className={`min-h-96 min-w-[260px] flex-1 shrink-0 rounded-xl border border-t-[3px] bg-stone-100/80 p-2 ${drag ? "border-dashed" : ""}`}
                     onDragOver={(e) => {
                       if (rh) e.preventDefault();
                     }}
@@ -613,12 +652,8 @@ export function OnboardingWorkspace({
                       setDrag(null);
                     }}
                   >
-                    <header className="mb-4 flex items-center justify-between px-1 py-2">
+                    <header className="mb-2 flex items-center justify-between gap-1 px-1 py-1">
                       <h2 className="flex items-center gap-2 text-sm font-semibold">
-                        <span
-                          className="size-2 rounded-full"
-                          style={{ background: column.color }}
-                        />
                         {column.name}
                         <span className="rounded-md bg-white px-2 py-0.5 text-xs text-muted-foreground">
                           {cards.length}
@@ -705,9 +740,9 @@ export function OnboardingWorkspace({
                             setDrag(p.id);
                           }}
                           onDragEnd={() => setDrag(null)}
-                          className="rounded-xl border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
+                          className="rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md"
                         >
-                          <div className="mb-4 flex items-start justify-between gap-2">
+                          <div className="mb-2 flex items-start justify-between gap-2">
                             <Badge>{p.contract}</Badge>
                             {rh && (
                               <GripVertical
@@ -722,7 +757,7 @@ export function OnboardingWorkspace({
                               setSelected(p.id);
                               setTrack(firstTrack);
                             }}
-                            className="mb-4 flex w-full items-center gap-3 text-left"
+                            className="mb-2 flex w-full items-center gap-2 text-left"
                           >
                             <Avatar name={p.name} />
                             <div>
@@ -803,10 +838,22 @@ export function OnboardingWorkspace({
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="section-title">Templates</h2>
+              <label className="relative block">
+                <Search
+                  size={15}
+                  className="absolute left-3 top-3 text-muted-foreground"
+                />
+                <Input
+                  className="h-9 w-full pl-9 sm:w-80"
+                  aria-label="Buscar templates"
+                  placeholder="Buscar template pelo nome…"
+                  value={templateQuery}
+                  onChange={(e) => setTemplateQuery(e.target.value)}
+                />
+              </label>
             </div>
             {!professional && (
-              <Button onClick={createTemplate}>
+              <Button size="sm" onClick={createTemplate}>
                 <Plus />
                 Criar modelo
               </Button>
@@ -815,47 +862,53 @@ export function OnboardingWorkspace({
           {professional ? (
             <Empty text="Seus templates são definidos pelo RH e pela liderança. Consulte suas atividades em Acompanhamento." />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {state.templates.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    setNotice("");
-                    setTemplateId(t.id);
-                  }}
-                  className="rounded-xl border bg-card p-5 text-left transition-colors hover:border-primary"
-                >
-                  <div className="mb-5 flex justify-between">
-                    <span
-                      className={`rounded-lg p-2 ${t.track === "technical" ? "bg-violet-50 text-violet-600" : "bg-orange-50 text-orange-600"}`}
-                    >
-                      <Layers size={20} />
-                    </span>
-                    <Badge>{t.status}</Badge>
-                  </div>
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {t.track === "technical"
-                      ? offboarding
-                        ? "Trilha operacional"
-                        : "Trilha técnica"
-                      : offboarding
-                        ? "Trilha RH"
-                        : "Trilha institucional"}{" "}
-                    · v{t.version}
-                  </p>
-                  <h3 className="mt-2 text-base font-semibold">{t.name}</h3>
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    {t.contract}
-                    {t.termination && ` · ${t.termination}`}
-                  </p>
-                  <p className="mt-5 border-t pt-3 text-xs">
-                    {t.stages.length} etapas{" "}
-                    <span className="float-right text-primary">
-                      Editar modelo →
-                    </span>
-                  </p>
-                </button>
-              ))}
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {state.templates
+                .filter((t) =>
+                  t.name
+                    .toLocaleLowerCase("pt-BR")
+                    .includes(templateQuery.toLocaleLowerCase("pt-BR")),
+                )
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      setNotice("");
+                      setTemplateId(t.id);
+                    }}
+                    className="rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary"
+                  >
+                    <div className="mb-2 flex justify-between">
+                      <span
+                        className={`rounded-lg p-2 ${t.track === "technical" ? "bg-violet-50 text-violet-600" : "bg-orange-50 text-orange-600"}`}
+                      >
+                        <Layers size={20} />
+                      </span>
+                      <Badge>{t.status}</Badge>
+                    </div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      {t.track === "technical"
+                        ? offboarding
+                          ? "Trilha operacional"
+                          : "Trilha técnica"
+                        : offboarding
+                          ? "Trilha RH"
+                          : "Trilha institucional"}{" "}
+                      · v{t.version}
+                    </p>
+                    <h3 className="mt-2 text-base font-semibold">{t.name}</h3>
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {t.contract}
+                      {t.termination && ` · ${t.termination}`}
+                    </p>
+                    <p className="mt-3 border-t pt-2 text-xs">
+                      {t.stages.length} etapas{" "}
+                      <span className="float-right text-primary">
+                        Editar modelo →
+                      </span>
+                    </p>
+                  </button>
+                ))}
             </div>
           )}
         </>
