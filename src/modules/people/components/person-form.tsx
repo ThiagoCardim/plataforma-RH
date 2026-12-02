@@ -75,7 +75,7 @@ export function PersonForm({ personId }: { personId?: string }) {
           state: data.uf ?? "",
         },
       }));
-      setCepStatus("Endereço preenchido. Confira e complete o número.");
+      setCepStatus("");
     } catch {
       if (request === cepRequest.current)
         setCepStatus(
@@ -248,9 +248,6 @@ export function PersonForm({ personId }: { personId?: string }) {
                     value={p.contact.postal}
                     onChange={lookupCep}
                   />
-                  <p role="status" className="self-center text-xs">
-                    {cepStatus}
-                  </p>
                   {fields("contact", [
                     ["street", "Logradouro"],
                     ["number", "Número"],
@@ -317,6 +314,11 @@ export function PersonForm({ personId }: { personId?: string }) {
                     podem ser completadas depois.
                   </p>
                 </div>
+              )}
+              {step === 1 && cepStatus && (
+                <p role="status" className="mt-3 text-xs">
+                  {cepStatus}
+                </p>
               )}
               {step < 3 && (
                 <div className="mt-5 grid gap-5 sm:grid-cols-2">

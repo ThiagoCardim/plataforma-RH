@@ -124,7 +124,18 @@ export function DemoProvider({
                   id: crypto.randomUUID(),
                   date: today(),
                   title: "Documentos atualizados",
-                  description: `${{ request: "Solicitação de documento", create: "Documento adicionado", upload: "Arquivo enviado", edit: "Informações editadas", review: "Conferência registrada", archive: "Documento arquivado", "invoice-config": "Prazo de nota fiscal atualizado" }[action.kind]} · ${author}`,
+                  description: `${
+                    {
+                      request: "Solicitação de documento",
+                      create: "Documento adicionado",
+                      upload: "Arquivo enviado",
+                      edit: "Informações editadas",
+                      review: "Conferência registrada",
+                      archive: "Documento arquivado",
+                      remove: "Documento removido",
+                      "invoice-config": "Prazo de nota fiscal atualizado",
+                    }[action.kind]
+                  } · ${author}`,
                   origin: "simulation" as const,
                 },
               ],

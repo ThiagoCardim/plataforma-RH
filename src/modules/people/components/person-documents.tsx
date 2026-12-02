@@ -1,9 +1,10 @@
 "use client";
-import { Folder, ArrowLeft } from "lucide-react";
+import { Folder, ArrowLeft, FileText, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Upload } from "@/modules/academy/components";
+import { Upload, FileControls } from "./document-file-controls";
+import type { Attachment } from "@/modules/documents/model";
 import { FileCard } from "@/modules/documents/file-card";
 import { Field, Choice, Panel } from "./registry-ui";
 import type { PersonRecord, Settings } from "../registry";
@@ -80,6 +81,7 @@ export function PersonDocuments({
   const [category, setCategory] = useState("");
   const [typeId, setType] = useState("");
   const [request, setRequest] = useState("");
+  const [selectedFile, setSelectedFile] = useState<Attachment | null>(null);
   const type = contractOf(person);
   const categories = settings.categories.filter(
     (c) =>
@@ -156,7 +158,19 @@ export function PersonDocuments({
               Solicitar documento
             </Button>
           )}
-          <Button type="button" onClick={() => setAdding(!adding)}>
+          <Button
+            type="button"
+            onClick={() => {
+              setAdding(!adding);
+              const t = allowedTypes.find(
+                (t) => t.categoryId === (folder || "personal"),
+              );
+              setType(t?.id ?? "");
+              setCategory(t?.categoryId ?? folder ?? "personal");
+              setSelectedFile(null);
+              setNewName("");
+            }}
+          >
             Adicionar documento
           </Button>
         </div>
@@ -210,9 +224,33 @@ export function PersonDocuments({
               Anexar documento
             </summary>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              {manager ? (
+              <Choice
+                label="Tipo de documento"
+                value={typeId}
+                onChange={(v) => {
+                  setType(v);
+                  const t = allowedTypes.find((t) => t.id === v);
+                  if (t) {
+                    setCategory(t.categoryId ?? "other");
+                    setNewName(t.name);
+                  }
+                }}
+                options={[
+                  ...allowedTypes
+                    .filter((t) => t.categoryId !== "invoices")
+                    .map((t) => ({ value: t.id, label: t.name })),
+                  ...(manager
+                    ? [{ value: "other", label: "Outro documento" }]
+                    : []),
+                ]}
+              />
+              {manager && typeId === "other" && (
                 <>
-                  <Field label="Nome" value={newName} onChange={setNewName} />
+                  <Field
+                    label="Nome (opcional)"
+                    value={newName}
+                    onChange={setNewName}
+                  />
                   <Choice
                     label="Categoria"
                     value={category}
@@ -227,36 +265,56 @@ export function PersonDocuments({
                       .map((c) => ({ value: c.id, label: c.name }))}
                   />
                 </>
-              ) : (
-                <Choice
-                  label="Tipo de documento"
-                  value={typeId}
-                  onChange={setType}
-                  options={allowedTypes
-                    .filter((t) => t.categoryId !== "invoices")
-                    .map((t) => ({ value: t.id, label: t.name }))}
-                />
               )}
-              <Upload
-                label="Arquivo fictício (até 10 MB)"
-                onFile={(file) => {
-                  const t = allowedTypes.find((t) => t.id === typeId);
-                  const existing =
-                    !manager &&
-                    person.documents.find(
-                      (d) => !d.archivedAt && d.requirementId === typeId,
-                    );
-                  if (existing) run({ kind: "upload", id: existing.id, file });
-                  else
-                    run({
-                      kind: "create",
-                      name: manager ? newName : (t?.name ?? ""),
-                      categoryId: manager ? category : (t?.categoryId ?? ""),
-                      typeId: manager ? undefined : typeId,
-                      file,
-                    });
-                }}
-              />
+              <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                <Upload label="Selecionar arquivo" onFile={setSelectedFile} />
+                {selectedFile && (
+                  <span className="text-sm">{selectedFile.name}</span>
+                )}
+                <Button
+                  type="button"
+                  disabled={!selectedFile || !typeId}
+                  onClick={() => {
+                    if (!selectedFile) return;
+                    const t = allowedTypes.find((t) => t.id === typeId);
+                    const existing =
+                      t &&
+                      person.documents.find(
+                        (d) => !d.archivedAt && d.requirementId === t.id,
+                      );
+                    const success = existing
+                      ? run({
+                          kind: "upload",
+                          id: existing.id,
+                          file: selectedFile,
+                        })
+                      : run({
+                          kind: "create",
+                          typeId: t?.id,
+                          name: t?.name || newName.trim() || selectedFile.name,
+                          categoryId: t?.categoryId || category,
+                          file: selectedFile,
+                        });
+                    if (success) {
+                      setSelectedFile(null);
+                      setAdding(false);
+                      setFolder(t?.categoryId || category);
+                    }
+                  }}
+                >
+                  Adicionar arquivo
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setAdding(false);
+                    setSelectedFile(null);
+                  }}
+                >
+                  Cancelar
+                </Button>
+              </div>
             </div>
           </details>
         </Panel>
@@ -320,7 +378,8 @@ export function PersonDocuments({
                     (d) => d.requirementId === t.id && !d.archivedAt,
                   ),
               );
-          if (!manager && !docs.length && !missing.length) return null;
+          if ((compact || !manager) && !docs.length && !missing.length)
+            return null;
           return (
             <section key={c.id} className="rounded-2xl border bg-white">
               <details open>
@@ -367,41 +426,16 @@ export function PersonDocuments({
                           />
                         </div>
                       ))}
-                      {docs.map((d) =>
-                        compact ? (
-                          <div
-                            key={d.id}
-                            className="flex flex-wrap justify-between gap-4 rounded-xl border p-4"
-                          >
-                            <div>
-                              <p className="text-sm font-medium">{d.name}</p>
-                              <p className="text-xs">
-                                {d.versions.length
-                                  ? "Arquivo recebido"
-                                  : "Pendente"}
-                              </p>
-                            </div>
-                            <Upload
-                              label={
-                                d.versions.length
-                                  ? "Substituir arquivo"
-                                  : "Enviar arquivo"
-                              }
-                              onFile={(file) =>
-                                run({ kind: "upload", id: d.id, file })
-                              }
-                            />
-                          </div>
-                        ) : (
-                          <DocumentCard
-                            key={d.id}
-                            document={d}
-                            settings={settings}
-                            scope={scope}
-                            onAction={run}
-                          />
-                        ),
-                      )}
+                      {docs.map((d) => (
+                        <DocumentRow
+                          key={d.id}
+                          document={d}
+                          settings={settings}
+                          scope={scope}
+                          onAction={run}
+                          compact={compact}
+                        />
+                      ))}
                       {!missing.length && !docs.length && (
                         <p className="text-sm">
                           Nenhum documento nesta categoria.
@@ -415,6 +449,94 @@ export function PersonDocuments({
           );
         })}
     </div>
+  );
+}
+function DocumentRow({
+  document: d,
+  settings,
+  scope,
+  onAction,
+  compact,
+}: {
+  document: PersonnelDocument;
+  settings: Settings;
+  scope: DocumentScope;
+  onAction: (a: DocumentAction) => boolean;
+  compact: boolean;
+}) {
+  const file = d.versions.at(-1)?.file;
+  const canRemove =
+    !d.archivedAt &&
+    (scope.mode === "management" ||
+      (d.status !== "Aprovado" &&
+        d.versions.at(-1)?.source === "professional"));
+  return (
+    <article className="rounded-xl border bg-white p-4">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-orange-50 text-orange-600">
+          <FileText size={21} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">{d.name}</h3>
+          {file && <p className="mt-1 break-all text-xs">{file.name}</p>}
+          <span
+            className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs ${file ? "bg-emerald-50 text-emerald-800" : "bg-orange-50 text-orange-800"}`}
+          >
+            {d.archivedAt
+              ? "Removido / arquivado"
+              : file
+                ? "Enviado"
+                : "Pendente"}
+          </span>
+          {file && !d.archivedAt && (
+            <span className="ml-2 text-xs">{documentSituation(d)}</span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {file && <FileControls file={file} />}
+          {!d.archivedAt && (
+            <Upload
+              label={file ? "Substituir" : "Adicionar arquivo"}
+              onFile={(file) => onAction({ kind: "upload", id: d.id, file })}
+            />
+          )}
+          {canRemove && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remover ${d.name}`}
+              title="Remover documento"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Remover ${d.name}? O histórico será preservado.`,
+                  )
+                )
+                  onAction({ kind: "remove", id: d.id });
+              }}
+            >
+              <Trash2 size={17} />
+            </Button>
+          )}
+        </div>
+      </div>
+      {!compact && (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-xs font-medium">
+            Informações e conferência
+          </summary>
+          <div className="mt-3">
+            <DocumentCard
+              document={d}
+              settings={settings}
+              scope={scope}
+              onAction={onAction}
+            />
+          </div>
+        </details>
+      )}
+    </article>
   );
 }
 function DocumentCard({

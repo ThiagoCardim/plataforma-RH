@@ -1,9 +1,6 @@
 import type { Contract } from "./registry";
 export const bankLabels: Record<string, string> = {
   bank: "Banco",
-  holder: "Titular da conta",
-  pixType: "Tipo de chave Pix",
-  pix: "Chave Pix",
   branch: "Agência",
   account: "Conta",
   type: "Tipo de conta",

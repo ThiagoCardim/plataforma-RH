@@ -16,6 +16,7 @@ export type PersonnelDocument = {
   competence?: string;
   requestedAt: string;
   archivedAt?: string;
+  removedAt?: string;
   comment?: string;
   versions: {
     file: Attachment;
@@ -205,6 +206,7 @@ export type DocumentAction =
       comment: string;
     }
   | { kind: "archive"; id: string }
+  | { kind: "remove"; id: string }
   | {
       kind: "invoice-config";
       day: number;
@@ -401,6 +403,15 @@ export function documentChange(
         .toISOString()
         .slice(0, 10);
     }
+  } else if (action.kind === "remove") {
+    if (
+      !manager &&
+      (d.status === "Aprovado" || d.versions.at(-1)?.source !== "professional")
+    )
+      return { error: "Este documento só pode ser removido pelo RH." };
+    changed.removedAt = at;
+    changed.archivedAt = at;
+    title = "Documento removido";
   } else if (!manager)
     return { error: "Esta ação é exclusiva do RH e da Diretoria." };
   else if (action.kind === "archive") {
