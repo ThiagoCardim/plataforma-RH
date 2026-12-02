@@ -347,6 +347,11 @@ export function saveRole(s: CareerState, ctx: Scope, value: CareerRole) {
     ),
     "Já existe esta posição neste setor e ordem.",
   );
+  assert(
+    value.contract !== "Estágio" ||
+      (value.level === 1 && value.branch === "Base" && !value.parent),
+    "Estágio deve permanecer no início da trilha, sem origem obrigatória.",
+  );
   if (value.parent) {
     const parent = s.roles.find((r) => r.id === value.parent);
     assert(
@@ -411,6 +416,11 @@ export function saveBand(s: CareerState, ctx: Scope, value: Band) {
       ? !value.role
       : s.roles.some((r) => r.id === value.role),
     "PJ usa perfil contratual; empregados usam cargo válido.",
+  );
+  const linkedRole = s.roles.find((r) => r.id === value.role);
+  assert(
+    !linkedRole?.contract || linkedRole.contract === value.contract,
+    "O vínculo da faixa deve ser o mesmo da posição selecionada.",
   );
   return event(
     {

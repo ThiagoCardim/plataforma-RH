@@ -1,5 +1,9 @@
 import type { CareerState, CareerRole } from "./model";
-import type { Settings, Registry } from "../people/registry";
+import type { Settings, Registry, Setting } from "../people/registry";
+export const employeePosition = (p: Setting) =>
+  p.active &&
+  p.contracts.some((c) => c === "clt" || c === "intern") &&
+  !["pj", "estágio"].includes(p.name.trim().toLocaleLowerCase("pt-BR"));
 export type CareerCatalog = Settings & {
   placements: { sector: string; position: string }[];
 };
@@ -67,7 +71,7 @@ export function careerCatalog(
       (s) => s.name === placement.sector && s.catalogId,
     );
     const position = settings.positions.find(
-      (p) => p.name === placement.position && p.active,
+      (p) => p.name === placement.position && employeePosition(p),
     );
     if (!sector || !position) continue;
     if (
@@ -107,6 +111,8 @@ export function availableRole(r: CareerRole, settings: Settings) {
   return (
     !r.removed &&
     (r.contract === "Estágio" ||
-      settings.positions.some((p) => p.id === r.positionId && p.active))
+      settings.positions.some(
+        (p) => p.id === r.positionId && employeePosition(p),
+      ))
   );
 }

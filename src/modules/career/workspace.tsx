@@ -9,6 +9,7 @@ import { loadLocalDemo } from "../local-demo/use-local-demo";
 import {
   careerCatalog,
   availableRole,
+  employeePosition,
   sharedCareerCatalog,
   type CareerCatalog,
 } from "./catalog";
@@ -233,7 +234,7 @@ export function CareerWorkspace({
           { value: "Estágio · 4h", label: "Estágio · 4h" },
           { value: "Estágio · 6h", label: "Estágio · 6h" },
           ...(catalog?.positions
-            .filter((p) => p.active)
+            .filter(employeePosition)
             .map((p) => ({ value: p.name, label: p.name })) ?? []),
         ]),
         field("sector", "Setor", "select", opts(visibleSectors)),
@@ -664,7 +665,7 @@ export function CareerWorkspace({
                 "Colaboradores no plano",
               ],
               [
-                catalog?.positions.filter((p) => p.active).length ?? 0,
+                catalog?.positions.filter(employeePosition).length ?? 0,
                 "Cargos cadastrados",
               ],
               [
