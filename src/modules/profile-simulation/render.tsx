@@ -140,16 +140,10 @@ export async function renderSimulation(
   if (path === "/plano-de-carreira") {
     if (!cap.employee) return <Unavailable />;
     const { CareerWorkspace } = await import("../career/workspace");
-    const state = simulationCareer(v);
-    if (!state.sectors.some((s) => s.id === v.sector))
-      return (
-        <Unavailable title="Trilhas demonstrativas ainda não configuradas para este setor" />
-      );
     return (
       <CareerWorkspace
         key={v.key}
         scope={c}
-        initial={state}
         peopleContext={simulatedDocumentsContext(v)}
       />
     );

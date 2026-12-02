@@ -1,555 +1,285 @@
 "use client";
-import { AcademyReferences } from "@/modules/academy/links";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowUpRight, Sparkles, RotateCcw } from "lucide-react";
-import { initialRegistry, type Registry } from "../people/registry";
-import type { DocumentsContext } from "../people/document-scope";
-import { loadLocalDemo } from "../local-demo/use-local-demo";
 import {
-  careerCatalog,
-  availableRole,
-  employeePosition,
-  sharedCareerCatalog,
-  type CareerCatalog,
-} from "./catalog";
-import { Input } from "@/components/ui/input";
-import { Search } from "lucide-react";
+  Search,
+  Plus,
+  Pencil,
+  ArrowUpRight,
+  Route,
+  Users,
+  ChevronRight,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Select, Textarea } from "@/components/ui/fields";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/modules/onboarding/components";
-import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
+import { Modal } from "../onboarding/components";
+import { initialRegistry, type Registry, current } from "../people/registry";
+import type { DocumentsContext } from "../people/document-scope";
 import {
-  type CareerState,
-  type Scope,
-  type CareerRole,
-  type Cycle,
-  type Contract,
-  admin,
-  projection,
-  uid,
-  brl,
-  cents,
-  budget,
-  impact,
-  dateNow,
-  saveRole,
-  saveBand,
-  saveCycle,
-  saveRates,
-  saveMovement,
-  submitMovement,
-  decideMovement,
-  implementMovement,
-  savePublication,
-} from "./model";
+  loadLocalDemo,
+  updateLocalDemoPair,
+} from "../local-demo/use-local-demo";
+import { admin, brl, type Scope } from "./model";
 import {
-  CareerMap,
-  RoleDetails,
-  EntityForm,
-  MovementEditor,
-  ImpactCards,
-  type Field,
-} from "./components";
-const line = (s: string) =>
+  type Plan,
+  type Level,
+  type SalaryRange,
+  type Evolution,
+  planKey,
+  demoPlan,
+  initializePlan,
+  publicPlan,
+  saveLevel,
+  saveRange,
+  registerEvolution,
+  decideEvolution,
+  reopenEvolution,
+  implementEvolution,
+  monthlyDifference,
+} from "./path-model";
+import { CareerOverview, AscendingPath } from "./path-visuals";
+import {
+  LevelForm,
+  LevelContent,
+  RangeForm,
+  EvolutionForm,
+} from "./path-forms";
+const normalize = (s: string) =>
   s
-    .split("\n")
-    .map((v) => v.trim())
-    .filter(Boolean);
-const opts = (items: { id: string; name: string }[]) =>
-  items.map((x) => ({ value: x.id, label: x.name }));
-const field = (
-  key: string,
-  label: string,
-  type: Field["type"] = "text",
-  options?: Field["options"],
-): Field => ({ key, label, type, options });
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+type Dialog =
+  | { kind: "level"; value: Level; editing: boolean }
+  | { kind: "range"; value: SalaryRange }
+  | { kind: "evolution"; value?: Evolution }
+  | { kind: "evolution-detail"; id: string }
+  | { kind: "delete-level"; value: Level }
+  | { kind: "delete-range"; id: string }
+  | { kind: "implement"; id: string }
+  | null;
 export function CareerWorkspace({
-  initial,
   scope,
   peopleContext,
 }: {
-  initial: CareerState;
-  peopleContext: DocumentsContext;
   scope: Scope;
+  peopleContext: DocumentsContext;
 }) {
-  const management = admin(scope);
-  const {
-    value: storedState,
-    setValue: set,
-    ready,
-    error: storageError,
-  } = useLocalDemo(
-    `career-v1:${management ? "admin" : "public"}:${scope.key}`,
-    initial,
-    (s) => projection(s, scope),
-  );
-  const [catalog, setCatalog] = useState<CareerCatalog | null>(null);
-  const [search, setSearch] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const refresh = () =>
-      loadLocalDemo<Registry>(peopleContext.storageKey)
-        .then((saved) => {
-          if (alive)
-            setCatalog(
-              sharedCareerCatalog(saved ?? initialRegistry(peopleContext.org)),
-            );
-        })
-        .catch(() => {
-          if (alive)
-            setCatalog(sharedCareerCatalog(initialRegistry(peopleContext.org)));
+  const management = admin(scope),
+    key = planKey(scope);
+  const [data, setData] = useState<{ registry: Registry; plan: Plan } | null>(
+      null,
+    ),
+    [loadingError, setLoadingError] = useState("");
+  const [tab, setTab] = useState("Visão Geral"),
+    [path, setPath] = useState<Level["path"]>("technical"),
+    [sectorId, setSector] = useState(""),
+    [requestedSector, setRequestedSector] = useState("");
+  const [dialog, setDialog] = useState<Dialog>(null),
+    [query, setQuery] = useState(""),
+    [salarySector, setSalarySector] = useState(""),
+    [status, setStatus] = useState(""),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const version = useRef(0),
+    alive = useRef(true);
+  const reload = useCallback(async () => {
+    const request = ++version.current;
+    try {
+      const [saved, storedRegistry] = await Promise.all([
+        loadLocalDemo<Plan>(key),
+        loadLocalDemo<Registry>(peopleContext.storageKey),
+      ]);
+      const registry = storedRegistry ?? initialRegistry(peopleContext.org);
+      let plan = initializePlan(
+        saved ?? demoPlan(registry, scope.org, management),
+        registry,
+      );
+      if (!management) plan = publicPlan(plan);
+      if (alive.current && request === version.current) {
+        setData({
+          registry: management
+            ? registry
+            : { ...registry, people: [], settingsHistory: [] },
+          plan,
         });
-    refresh();
+        setLoadingError("");
+      }
+    } catch {
+      if (alive.current)
+        setLoadingError(
+          "Não foi possível abrir os dados locais. Recarregue a página para tentar novamente.",
+        );
+    }
+  }, [key, peopleContext.storageKey, peopleContext.org, scope.org, management]);
+  useEffect(() => {
+    alive.current = true;
+    void Promise.resolve().then(reload);
     const changed = (e: Event) => {
-      if ((e as CustomEvent).detail?.key === peopleContext.storageKey)
-        refresh();
+      if (
+        [key, peopleContext.storageKey].includes((e as CustomEvent).detail?.key)
+      )
+        void reload();
     };
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", reload);
     window.addEventListener("youcon-local-demo-saved", changed);
     return () => {
-      alive = false;
-      window.removeEventListener("focus", refresh);
+      alive.current = false;
+      window.removeEventListener("focus", reload);
       window.removeEventListener("youcon-local-demo-saved", changed);
     };
-  }, [peopleContext]);
-  useEffect(() => {
-    if (!ready || !catalog) return;
-    set((previous) => {
-      const aligned = careerCatalog(previous, catalog);
-      return JSON.stringify(aligned) === JSON.stringify(previous)
-        ? previous
-        : aligned;
-    });
-  }, [catalog, ready, set]);
-  const state = catalog ? careerCatalog(storedState, catalog) : storedState;
-  const visibleSectors = state.sectors.filter((s) =>
-    catalog?.sectors.some((c) => c.active && c.id === s.catalogId),
-  );
-  const visibleRoles = state.roles.filter(
-    (r) =>
-      catalog &&
-      availableRole(r, catalog) &&
-      (management || r.published) &&
-      visibleSectors.some((s) => s.id === r.sector),
-  );
-  const [tab, setTab] = useState(management ? "Visão Geral" : "Minha carreira"),
-    [sectorSelection, setSector] = useState(
-      initial.people.find((p) => p.user === scope.user && p.contract !== "PJ")
-        ?.sector ??
-        initial.sectors[0]?.id ??
-        "",
-    );
-  const sector = visibleSectors.some((s) => s.id === sectorSelection)
-    ? sectorSelection
-    : (visibleSectors[0]?.id ?? "");
-  const [selectedRole, setSelectedRole] = useState<string | null>(null),
-    [edit, setEdit] = useState<{
-      kind: "role" | "band" | "cycle" | "rates" | "movement" | "publication";
-      id?: string;
-      source?: string;
-    } | null>(null),
-    [selectedMovement, setSelectedMovement] = useState<string | null>(null);
-  const [comment, setComment] = useState(""),
-    [localConsent, setConsent] = useState(false),
-    [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
-  const f = state.finance,
-    role = state.roles.find((r) => r.id === selectedRole),
-    movement = f?.movements.find((m) => m.id === selectedMovement),
-    own = state.people.find(
-      (p) => p.user === scope.user && p.contract !== "PJ",
-    );
-  const modal = !!(role || edit || movement);
-
-  function clear() {
+  }, [reload, key, peopleContext.storageKey]);
+  async function persist(
+    mutation: (plan: Plan, registry: Registry) => [Plan, Registry],
+    message: string,
+  ) {
+    if (!data || !management || peopleContext.org !== scope.org)
+      throw Error("Ação indisponível neste perfil.");
+    setBusy(true);
     setError("");
-    setNotice("");
-    setComment("");
-    setConsent(false);
-  }
-  function act(fn: (s: CareerState) => CareerState, text: string) {
     try {
-      set(fn(state));
-      setError("");
-      setNotice(text);
-      return true;
+      await updateLocalDemoPair(
+        key,
+        peopleContext.storageKey,
+        data.plan,
+        data.registry,
+        (p, r) => mutation(initializePlan(p, r), r),
+      );
+      await reload();
+      setNotice(message);
     } catch (e) {
       setError((e as Error).message);
-      return false;
+      throw e;
+    } finally {
+      setBusy(false);
     }
   }
-  function begin(
-    kind: NonNullable<typeof edit>["kind"],
-    id?: string,
-    source?: string,
-  ) {
-    clear();
-    setSelectedMovement(null);
-    setEdit({ kind, id, source });
+  const run = (
+    mutation: (plan: Plan, registry: Registry) => [Plan, Registry],
+    message: string,
+  ) => {
+    void persist(mutation, message).catch(() => {});
+  };
+  function open(value: Dialog) {
+    setDialog(value);
+    setError("");
+    setNotice("");
   }
-  const feedback = (
-    <>
-      {error && (
-        <p
-          role="alert"
-          className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mb-4 text-xs text-emerald-800">
-          {notice}
-        </p>
-      )}
-    </>
-  );
-  function editor() {
-    if (!edit) return null;
-    const done = (fn: (s: CareerState) => CareerState) => {
-      const ok = act(fn, "Alteração demonstrativa salva neste navegador.");
-      if (ok) setEdit(null);
-      return ok;
-    };
-    if (edit.kind === "movement")
-      return (
-        <MovementEditor
-          state={{ ...state, roles: visibleRoles }}
-          initial={f?.movements.find((m) => m.id === edit.id)}
-          save={(input) => done((s) => saveMovement(s, scope, input))}
-        />
-      );
-    let fields: Field[] = [],
-      values: Record<string, string> = {},
-      save: (d: Record<string, string>) => boolean = () => false,
-      description = "Alteração apenas demonstrativa, salva no navegador.";
-    if (edit.kind === "role") {
-      const x = state.roles.find((x) => x.id === edit.id);
-      fields = [
-        field("title", "Cargo de Colaboradores", "select", [
-          { value: "", label: "Selecionar cargo" },
-          { value: "Estágio · 4h", label: "Estágio · 4h" },
-          { value: "Estágio · 6h", label: "Estágio · 6h" },
-          ...(catalog?.positions
-            .filter(employeePosition)
-            .map((p) => ({ value: p.name, label: p.name })) ?? []),
-        ]),
-        field("sector", "Setor", "select", opts(visibleSectors)),
-        field("levelName", "Nome do nível"),
-        field("level", "Ordem do nível", "number"),
-        field(
-          "branch",
-          "Caminho",
-          "select",
-          ["Base", "Técnica", "Liderança"].map((v) => ({ value: v, label: v })),
-        ),
-        field("parent", "Cargo de origem", "select", [
-          { value: "", label: "Sem origem (início da trilha)" },
-          ...visibleRoles
-            .filter((r) => r.id !== x?.id)
-            .map((r) => ({
-              value: r.id,
-              label: `${r.title} · ${state.sectors.find((s) => s.id === r.sector)?.name} · ${r.levelName}`,
-            })),
-        ]),
-        field("duties", "Atribuições (uma por linha)", "textarea"),
-        field(
-          "responsibilities",
-          "Responsabilidades (uma por linha)",
-          "textarea",
-        ),
-        field("requirements", "Requisitos (um por linha)", "textarea"),
-        field(
-          "competencies",
-          "Competências (nome | descrição, uma por linha)",
-          "textarea",
-        ),
-        field(
-          "published",
-          "Publicar cargo no mapa dos profissionais",
-          "checkbox",
-        ),
-      ];
-      values = {
-        title: x?.title ?? "",
-        sector: x?.sector ?? sector,
-        levelName: x?.levelName ?? "Novo nível",
-        level: String(x?.level ?? 2),
-        branch: x?.branch ?? "Base",
-        parent: x?.parent ?? "",
-        duties: x?.duties?.join("\n") ?? "",
-        responsibilities: x?.responsibilities.join("\n") ?? "",
-        requirements: x?.requirements.join("\n") ?? "",
-        competencies:
-          x?.competencies
-            .map((c) => `${c.name} | ${c.description}`)
-            .join("\n") ?? "",
-        published: String(x?.published ?? false),
-      };
-      description =
-        "Níveis e ligações são estruturais. Não criam progressão automática. Um cargo de origem deve ser do mesmo setor e de nível inferior; publique as origens primeiro.";
-      save = (d) =>
-        done((s) =>
-          saveRole(s, scope, {
-            id: x?.id ?? uid(),
-            positionId: catalog?.positions.find((p) => p.name === d.title)?.id,
-            contract: d.title.startsWith("Estágio ·") ? "Estágio" : "CLT",
-            dailyHours:
-              d.title === "Estágio · 4h"
-                ? 4
-                : d.title === "Estágio · 6h"
-                  ? 6
-                  : undefined,
-            duties: line(d.duties),
-            title: d.title,
-            sector: d.sector,
-            levelName: d.levelName,
-            level: Number(d.level),
-            branch: d.branch as CareerRole["branch"],
-            parent: d.parent || undefined,
-            responsibilities: line(d.responsibilities),
-            requirements: line(d.requirements),
-            competencies: line(d.competencies).map((v) => {
-              const [name, ...description] = v.split("|");
-              return {
-                name: name.trim(),
-                description: description.join("|").trim(),
-              };
-            }),
-            published: d.published === "true",
-          }),
-        );
-    }
-    if (edit.kind === "band" && f) {
-      const x = f.bands.find((x) => x.id === edit.id);
-      fields = [
-        field("label", "Nome da faixa / perfil contratual"),
-        field(
-          "contract",
-          "Vínculo",
-          "select",
-          ["CLT", "Estágio"].map((v) => ({ value: v, label: v })),
-        ),
-        field("role", "Posição da trilha", "select", [
-          ...visibleRoles.map((r) => ({
-            value: r.id,
-            label: `${r.title} · ${state.sectors.find((s) => s.id === r.sector)?.name}`,
-          })),
-        ]),
-        field("min", "Mínimo bruto", "money"),
-        field("reference", "Referência bruta", "money"),
-        field("max", "Máximo bruto", "money"),
-      ];
-      values = {
-        label: x?.label ?? "",
-        contract:
-          x?.contract ??
-          state.roles.find((r) => r.id === edit.source)?.contract ??
-          "CLT",
-        role: x?.role ?? edit.source ?? "",
-        min: String((x?.min ?? 0) / 100),
-        reference: String((x?.reference ?? 0) / 100),
-        max: String((x?.max ?? 0) / 100),
-      };
-      description =
-        "Faixas confidenciais e fictícias. Salários CLT, bolsas e honorários PJ têm naturezas distintas; não são parâmetros financeiros definitivos.";
-      save = (d) =>
-        done((s) =>
-          saveBand(s, scope, {
-            id: x?.id ?? uid(),
-            label: d.label,
-            contract: d.contract as Contract,
-            role: d.role,
-            min: cents(d.min),
-            reference: cents(d.reference),
-            max: cents(d.max),
-          }),
-        );
-    }
-    if (edit.kind === "cycle" && f) {
-      const x = f.cycles.find((x) => x.id === edit.id);
-      fields = [
-        field("name", "Nome do ciclo"),
-        field("start", "Início do ciclo", "date"),
-        field("end", "Fim do ciclo", "date"),
-        field("months", "Horizonte da reserva (meses)", "number"),
-        field("status", "Estado do ciclo", "select", [
-          { value: "Aberto", label: "Aberto" },
-          { value: "Encerrado", label: "Encerrado" },
-        ]),
-        ...([["budget", "Orçamento autorizado"]] as const).map(([k, l]) =>
-          field(k, l, "money"),
-        ),
-      ];
-      values = {
-        name: x?.name ?? "",
-        start: x?.start ?? dateNow(),
-        end: x?.end ?? dateNow(),
-        months: String(x?.months ?? 12),
-        status: x?.status ?? "Aberto",
-        revenueTarget: String((x?.revenueTarget ?? 0) / 100),
-        revenueActual: String((x?.revenueActual ?? 0) / 100),
-        costTarget: String((x?.costTarget ?? 0) / 100),
-        costActual: String((x?.costActual ?? 0) / 100),
-        budget: String((x?.budget ?? 0) / 100),
-      };
-      description =
-        "Indicadores fictícios do período. O horizonte define a reserva de impacto adicional. Períodos vinculados a análises são preservados; não é possível reduzir o orçamento abaixo do comprometido.";
-      save = (d) =>
-        done((s) =>
-          saveCycle(s, scope, {
-            id: x?.id ?? uid(),
-            name: d.name,
-            start: d.start,
-            end: d.end,
-            months: Number(d.months),
-            status: d.status as Cycle["status"],
-            revenueTarget: x?.revenueTarget ?? 0,
-            revenueActual: x?.revenueActual ?? 0,
-            costTarget: x?.costTarget ?? 0,
-            costActual: x?.costActual ?? 0,
-            budget: cents(d.budget),
-          }),
-        );
-    }
-    if (edit.kind === "rates" && f) {
-      for (const c of ["CLT", "Estágio", "PJ"] as Contract[]) {
-        fields.push(
-          field(`${c}-charges`, `${c} · encargos ilustrativos (%)`, "number"),
-          field(
-            `${c}-provisions`,
-            `${c} · provisões mensais equivalentes (%)`,
-            "number",
-          ),
-        );
-        values[`${c}-charges`] = String(f.rates[c].charges);
-        values[`${c}-provisions`] = String(f.rates[c].provisions);
-      }
-      description =
-        "Parâmetros exclusivamente ilustrativos, sem definição de regra contábil ou contratual. Cada nova análise preserva sua própria cópia; alterar estes valores não reprecifica reservas existentes.";
-      save = (d) =>
-        done((s) =>
-          saveRates(
-            s,
-            scope,
-            Object.fromEntries(
-              (["CLT", "Estágio", "PJ"] as Contract[]).map((c) => [
-                c,
-                {
-                  charges: Number(d[`${c}-charges`]),
-                  provisions: Number(d[`${c}-provisions`]),
-                },
-              ]),
-            ) as NonNullable<CareerState["finance"]>["rates"],
-          ),
-        );
-    }
-    if (edit.kind === "publication") {
-      const x = state.publications.find((x) => x.id === edit.id);
-      fields = [
-        field("title", "Título público"),
-        field("body", "Conteúdo institucional", "textarea"),
-        field(
-          "published",
-          "Disponibilizar na experiência dos profissionais",
-          "checkbox",
-        ),
-        field(
-          "authorized",
-          "Autorizo a publicação deste conteúdo institucional como RH",
-          "checkbox",
-        ),
-      ];
-      values = {
-        title:
-          x?.title ??
-          (edit.source
-            ? "Reconhecimento efetivado"
-            : "Resultado organizacional"),
-        body: x?.body ?? "",
-        published: String(x?.published ?? true),
-        authorized: "false",
-      };
-      description =
-        "Publique apenas resultados institucionais ou reconhecimentos já efetivados. A análise de mérito, os valores e as justificativas financeiras não são copiados. A divulgação nominal deve ser uma escolha explícita do RH no conteúdo.";
-      save = (d) =>
-        done((s) =>
-          savePublication(
-            s,
-            scope,
-            {
-              id: x?.id ?? uid(),
-              title: d.title,
-              body: d.body,
-              published: d.published === "true",
-              source: x?.source ?? edit.source,
-            },
-            d.authorized === "true",
-          ),
-        );
-    }
+  if (!data)
     return (
-      <EntityForm
-        key={`${edit.kind}:${edit.id ?? "new"}`}
-        fields={fields}
-        initial={values}
-        save={save}
-        description={description}
-      />
+      <div
+        role={loadingError ? "alert" : "status"}
+        className="rounded-xl border bg-card p-6 text-sm"
+      >
+        {loadingError || "Carregando Plano de Carreira…"}
+      </div>
     );
-  }
-  if (!ready || !catalog)
-    return <p role="status">Carregando Plano de Carreira demonstrativo…</p>;
+  const { registry, plan } = data;
+  const sectors = registry.settings.sectors.filter((s) => s.active);
+  const activeSector =
+    sectors.find((s) => s.id === sectorId) ??
+    (!requestedSector ? sectors[0] : undefined);
+  const levels = plan.levels.filter(
+    (l) => !l.archived && (management || l.published),
+  );
+  const trackLevels = levels.filter(
+    (l) =>
+      l.path === path &&
+      (path === "leadership" || l.sectorId === activeSector?.id),
+  );
   const tabs = management
     ? [
         "Visão Geral",
         "Trilhas de Carreira",
         "Cargos e Salários",
-        "Promoções e Reajustes",
+        "Evoluções e Reajustes",
       ]
-    : ["Minha carreira", "Histórico e conquistas"];
+    : ["Visão Geral", "Trilhas de Carreira"];
+  const selectedEvolution =
+    dialog && "id" in dialog
+      ? plan.evolutions.find((e) => e.id === dialog.id)
+      : undefined;
+  function explore(name: string) {
+    setPath(name === "Liderança" ? "leadership" : "technical");
+    const source = sectors.find((s) => normalize(s.name) === normalize(name));
+    setSector(source?.id ?? "");
+    setRequestedSector(name === "Liderança" ? "" : source ? "" : name);
+    setTab("Trilhas de Carreira");
+    setNotice("");
+    setError("");
+  }
+  function newLevel() {
+    const level: Level = {
+      id: crypto.randomUUID(),
+      sectorId: path === "leadership" ? null : (activeSector?.id ?? null),
+      path,
+      name: "",
+      order: Math.max(-1, ...trackLevels.map((l) => l.order)) + 1,
+      intern: false,
+      description: "",
+      responsibilities: "",
+      competencies: "",
+      autonomy: "",
+      complexity: "",
+      development: "",
+      published: false,
+    };
+    open({ kind: "level", value: level, editing: true });
+  }
+  function move(level: Level, direction: -1 | 1) {
+    run((p, r) => {
+      const group = p.levels
+        .filter(
+          (l) =>
+            !l.archived &&
+            l.path === level.path &&
+            l.sectorId === level.sectorId,
+        )
+        .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+      const i = group.findIndex((l) => l.id === level.id),
+        j = i + direction;
+      if (j < 0 || j >= group.length) return [p, r];
+      [group[i], group[j]] = [group[j], group[i]];
+      const order = new Map(group.map((l, i) => [l.id, i]));
+      return [
+        {
+          ...p,
+          levels: p.levels.map((l) =>
+            order.has(l.id) ? { ...l, order: order.get(l.id)! } : l,
+          ),
+        },
+        r,
+      ];
+    }, "Ordem dos níveis atualizada.");
+  }
+  const filteredRanges = plan.ranges.filter(
+    (range) =>
+      (!salarySector || range.sectorId === salarySector) &&
+      normalize(
+        [
+          registry.settings.sectors.find((s) => s.id === range.sectorId)?.name,
+          registry.settings.positions.find((p) => p.id === range.positionId)
+            ?.name,
+          plan.levels.find((l) => l.id === range.levelId)?.name,
+        ].join(" "),
+      ).includes(normalize(query)),
+  );
   return (
-    <div
-      data-career-workspace
-      className="relative w-full min-w-0 max-w-full space-y-3 overflow-x-clip"
-    >
-      <p className="rounded-lg border border-orange-100 bg-orange-50 px-3 py-2 text-xs">
-        Dados fictícios · Salvos neste navegador. Sem alterações reais em cargos
-        ou pagamentos.
-      </p>
-      {storageError && (
-        <p role="alert" className="text-sm text-destructive">
-          {storageError}
-        </p>
-      )}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Plano de Carreira
-          </h1>
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            if (
-              window.confirm("Restaurar somente a demonstração de carreira?")
-            ) {
-              set(initial);
-              clear();
-            }
-          }}
-        >
-          <RotateCcw />
-          Restaurar demonstração
-        </Button>
+    <div data-career-workspace className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Plano de Carreira
+        </h1>
+        <span className="text-[11px] text-muted-foreground">
+          Demonstração local · Dados fictícios neste navegador
+        </span>
       </header>
       <nav
         aria-label="Abas do Plano de Carreira"
-        className="flex gap-1 overflow-x-auto border-b pb-2"
+        className="flex gap-1 overflow-x-auto border-b pb-1"
       >
         {tabs.map((t) => (
           <Button
@@ -559,734 +289,710 @@ export function CareerWorkspace({
             aria-pressed={tab === t}
             onClick={() => {
               setTab(t);
-              clear();
+              setError("");
+              setNotice("");
             }}
           >
             {t}
           </Button>
         ))}
       </nav>
-      {!modal && feedback}
-      {!management && tab === "Minha carreira" && (
-        <>
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-            <div>
-              <p className="text-xs text-muted-foreground">Cargo atual</p>
-              <h2 className="mt-1 text-lg font-semibold">
-                {state.roles.find((r) => r.id === own?.role)?.title ??
-                  "Cargo não informado"}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {state.sectors.find((s) => s.id === own?.sector)?.name}
-              </p>
-            </div>
-            <Button asChild>
-              <Link href="/pdi">
-                Meu PDI
-                <ArrowUpRight />
-              </Link>
-            </Button>
-          </section>
-        </>
+      {loadingError && (
+        <p role="alert" className="text-sm text-destructive">
+          {loadingError}
+        </p>
       )}
-      {(tab === "Trilhas de Carreira" || tab === "Minha carreira") && (
+      {!dialog && error && (
+        <p
+          role="alert"
+          className="rounded-lg bg-rose-50 p-3 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-emerald-800">
+          {notice}
+        </p>
+      )}
+      {tab === "Visão Geral" && <CareerOverview explore={explore} />}
+      {tab === "Trilhas de Carreira" && (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="min-w-52 text-xs">
-              Setor
-              <Select
-                aria-label="Setor do mapa"
-                value={sector}
-                onChange={(e) => setSector(e.target.value)}
-              >
-                {visibleSectors.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            {management && (
-              <Button size="sm" onClick={() => begin("role")}>
-                Nova posição
-              </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex gap-2">
+              {(
+                [
+                  { id: "technical", name: "Carreira técnica", icon: Route },
+                  {
+                    id: "leadership",
+                    name: "Carreira de liderança",
+                    icon: Users,
+                  },
+                ] as const
+              ).map(({ id, name, icon: Icon }) => (
+                <Button
+                  key={id}
+                  size="sm"
+                  variant={path === id ? "default" : "outline"}
+                  aria-pressed={path === id}
+                  onClick={() => {
+                    setPath(id);
+                    setRequestedSector("");
+                  }}
+                >
+                  <Icon />
+                  {name}
+                </Button>
+              ))}
+            </div>
+            {path === "technical" && (
+              <label className="flex items-center gap-2 text-sm">
+                Setor
+                <Select
+                  aria-label="Setor da trilha"
+                  className="h-9 w-auto"
+                  value={activeSector?.id ?? ""}
+                  onChange={(e) => {
+                    setSector(e.target.value);
+                    setRequestedSector("");
+                  }}
+                >
+                  {!activeSector && <option value="">Selecionar setor</option>}
+                  {sectors.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Estágio de 4h e 6h são opções independentes. A efetivação CLT exige
-            análise. Mudança para PJ não é promoção.
-          </p>
-          <CareerMap
-            roles={visibleRoles.filter((r) => r.sector === sector)}
-            current={own?.role}
-            select={(r) => {
-              clear();
-              setSelectedRole(r.id);
-            }}
-          />
-          {management && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleRoles
-                .filter((r) => r.sector === sector)
-                .map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between rounded-lg border bg-card p-2 text-sm"
-                  >
-                    <span>{r.title}</span>
-                    <div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => begin("role", r.id)}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setConfirmRemove(r.id)}
-                      >
-                        Remover
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-            </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <h2 className="text-lg font-semibold">
+              {path === "leadership"
+                ? "Liderança"
+                : (activeSector?.name ?? requestedSector)}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Caminhos distintos, igualmente valorizados. Ambos podem incluir
+              atividades operacionais.
+            </p>
+          </div>
+          {path === "technical" && !activeSector ? (
+            <section className="rounded-xl border border-dashed bg-card p-6">
+              <h3 className="font-semibold">
+                {requestedSector || "Setor"} ainda não está cadastrado
+              </h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Os setores desta página são os mesmos de Colaboradores.
+              </p>
+              {management && (
+                <Button asChild className="mt-3" size="sm" variant="outline">
+                  <Link href="/gente-gestao/pessoas">
+                    Abrir Colaboradores
+                    <ArrowUpRight />
+                  </Link>
+                </Button>
+              )}
+            </section>
+          ) : (
+            <AscendingPath
+              levels={trackLevels}
+              management={management}
+              select={(value) => open({ kind: "level", value, editing: false })}
+              edit={(value) => open({ kind: "level", value, editing: true })}
+              move={move}
+              remove={(value) => open({ kind: "delete-level", value })}
+              newLevel={newLevel}
+            />
           )}
         </>
       )}
-      {management && tab === "Visão Geral" && (
-        <>
-          <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {[
-              [
-                state.people.filter((p) => p.contract !== "PJ").length,
-                "Colaboradores no plano",
-              ],
-              [
-                catalog?.positions.filter(employeePosition).length ?? 0,
-                "Cargos cadastrados",
-              ],
-              [
-                visibleSectors.filter((s) =>
-                  visibleRoles.some((r) => r.sector === s.id && r.positionId),
-                ).length,
-                "Setores estruturados",
-              ],
-              [
-                f?.movements.filter(
-                  (m) => m.kind === "Promoção" && m.status === "Em análise",
-                ).length ?? 0,
-                "Promoções em análise",
-              ],
-            ].map(([n, label]) => (
-              <article key={label} className="rounded-xl border bg-card p-3">
-                <p className="text-xs text-muted-foreground">{label}</p>
-                <strong className="text-2xl">{n}</strong>
-              </article>
-            ))}
-          </section>
-          <section className="grid gap-3 md:grid-cols-2">
-            {[true, false].map((bySector) => (
-              <div
-                key={String(bySector)}
-                className="rounded-xl border bg-card p-4"
-              >
-                <h2 className="mb-3 font-semibold">
-                  Colaboradores por {bySector ? "setor" : "cargo"}
-                </h2>
-                {(bySector
-                  ? visibleSectors.map((s) => ({ id: s.id, name: s.name }))
-                  : state.roles
-                      .filter((r) =>
-                        state.people.some(
-                          (p) => p.contract !== "PJ" && p.role === r.id,
-                        ),
-                      )
-                      .map((r) => ({ id: r.id, name: r.title }))
-                ).map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex justify-between border-b py-2 text-sm"
-                  >
-                    <span>{item.name}</span>
-                    <span>
-                      {
-                        state.people.filter(
-                          (p) =>
-                            p.contract !== "PJ" &&
-                            (bySector
-                              ? p.sector === item.id
-                              : p.role === item.id),
-                        ).length
-                      }
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </section>
-        </>
-      )}
-      {tab === "Cargos e Salários" && management && f && (
+      {management && tab === "Cargos e Salários" && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-48 flex-1">
-              <Search size={15} className="absolute left-3 top-3" />
+            <label className="relative min-w-44 flex-1">
+              <Search
+                size={15}
+                className="absolute left-3 top-3 text-muted-foreground"
+              />
               <Input
-                aria-label="Buscar cargos"
-                placeholder="Buscar cargo…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Buscar cargos e níveis"
                 className="h-9 pl-9"
+                placeholder="Buscar cargo ou nível…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </label>
             <Select
-              aria-label="Filtrar setor dos cargos"
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
-              className="w-auto"
+              aria-label="Setor dos salários"
+              className="h-9 w-auto"
+              value={salarySector}
+              onChange={(e) => setSalarySector(e.target.value)}
             >
               <option value="">Todos os setores</option>
-              {visibleSectors.map((s) => (
+              {sectors.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
             </Select>
-            <Button size="sm" onClick={() => begin("role")}>
-              Nova posição
+            <Button
+              size="sm"
+              disabled={!sectors.length}
+              onClick={() =>
+                open({
+                  kind: "range",
+                  value: {
+                    id: crypto.randomUUID(),
+                    sectorId: salarySector || sectors[0]?.id || "",
+                    positionId: "",
+                    levelId: "",
+                    min: 0,
+                    reference: 0,
+                    max: 0,
+                  },
+                })
+              }
+            >
+              <Plus />
+              Nova faixa
             </Button>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Valores fictícios e editáveis. Carreiras técnica e de liderança têm
+            remunerações independentes.
+          </p>
           <div className="overflow-x-auto rounded-xl border bg-card">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted text-xs">
+            <table className="w-full whitespace-nowrap text-left text-sm">
+              <thead className="bg-muted/50 text-xs">
                 <tr>
                   {[
-                    "Cargo / posição",
                     "Setor",
-                    "Vínculo",
-                    "Mínimo",
-                    "Referência",
-                    "Máximo",
-                    "",
-                  ].map((h, i) => (
-                    <th key={i} className="p-3">
+                    "Cargo ou posição",
+                    "Nível",
+                    "Valor mínimo",
+                    "Valor de referência",
+                    "Valor máximo",
+                    "Ações",
+                  ].map((h) => (
+                    <th key={h} className="px-3 py-2.5 font-medium">
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {visibleRoles
-                  .filter(
-                    (r) =>
-                      (!sector || r.sector === sector) &&
-                      r.title
-                        .toLocaleLowerCase("pt-BR")
-                        .includes(search.toLocaleLowerCase("pt-BR")),
-                  )
-                  .map((r) => {
-                    const band = f.bands.find(
-                      (b) =>
-                        b.role === r.id && b.contract === (r.contract ?? "CLT"),
+                {filteredRanges.map((range) => {
+                  const level = plan.levels.find((l) => l.id === range.levelId),
+                    sector = registry.settings.sectors.find(
+                      (s) => s.id === range.sectorId,
                     );
-                    return (
-                      <tr key={r.id} className="border-t">
-                        <td className="p-3 font-medium">{r.title}</td>
-                        <td className="p-3">
-                          {state.sectors.find((s) => s.id === r.sector)?.name}
+                  return (
+                    <tr key={range.id} className="border-t">
+                      <td className="px-3 py-2">
+                        {sector?.name ?? "Setor anterior"}
+                        {sector && !sector.active && (
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            (inativo)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {level?.intern
+                          ? `Estágio · ${range.hours ?? "—"}h`
+                          : (registry.settings.positions.find(
+                              (p) => p.id === range.positionId,
+                            )?.name ?? "Cargo anterior")}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">
+                          {level?.name ?? "Nível anterior"}
+                        </span>
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          {level?.path === "leadership"
+                            ? "Liderança"
+                            : "Técnica"}
+                        </span>
+                      </td>
+                      {[range.min, range.reference, range.max].map((n, i) => (
+                        <td key={i} className="px-3 py-2 tabular-nums">
+                          {brl(n)}
                         </td>
-                        <td className="p-3">
-                          {r.contract ?? "CLT"}
-                          {r.dailyHours && ` · ${r.dailyHours}h/dia`}
-                        </td>
-                        {[band?.min, band?.reference, band?.max].map((n, i) => (
-                          <td key={i} className="whitespace-nowrap p-3">
-                            {n === undefined ? "—" : brl(n)}
-                          </td>
-                        ))}
-                        <td className="p-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => begin("role", r.id)}
-                          >
-                            Editar cargo
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => begin("band", band?.id, r.id)}
-                          >
-                            {r.contract === "Estágio"
-                              ? "Bolsa-auxílio"
-                              : "Faixa salarial"}
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                      ))}
+                      <td className="px-3 py-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Editar faixa ${level?.name} ${range.hours ?? ""}`}
+                          onClick={() => open({ kind: "range", value: range })}
+                        >
+                          <Pencil />
+                          Editar
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            open({ kind: "delete-range", id: range.id })
+                          }
+                        >
+                          Excluir
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!filteredRanges.length && (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="p-8 text-center text-muted-foreground"
+                    >
+                      Nenhuma faixa encontrada.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </>
       )}
-      {management && tab === "Promoções e Reajustes" && f && (
-        <details className="rounded-xl border bg-card p-3">
-          <summary className="cursor-pointer text-sm font-semibold">
-            Períodos e orçamento
-          </summary>
-          <div className="mt-3 space-y-2">
-            <Button size="sm" onClick={() => begin("cycle")}>
-              Novo período
-            </Button>
-            {f.cycles.map((c) => {
-              const b = budget(state, c.id);
-              return (
-                <div
-                  key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-                >
-                  <span>
-                    {c.name} · {c.start} a {c.end}
-                  </span>
-                  <span>
-                    Disponível: {brl(b.available)} · Comprometido:{" "}
-                    {brl(b.committed)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => begin("cycle", c.id)}
-                  >
-                    Editar período
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        </details>
-      )}
-      {management && tab === "Promoções e Reajustes" && f && (
+      {management && tab === "Evoluções e Reajustes" && (
         <>
-          <div className="flex flex-wrap justify-between gap-3">
-            <div>
-              <h2 className="section-title">Promoções e reajustes</h2>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                RH conduz · Diretoria aprova · nenhuma solicitação ou indicação
-                por colaboradores e líderes.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => begin("rates")}>
-                Encargos e provisões
-              </Button>
-              {scope.rh && (
-                <Button onClick={() => begin("movement")}>
-                  <Sparkles />
-                  Nova análise
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {f.movements
-              .filter(
-                (m) =>
-                  state.people.find((p) => p.id === m.person)?.contract !==
-                  "PJ",
-              )
-              .map((m) => (
-                <button
-                  className="rounded-xl border bg-card p-5 text-left transition-shadow hover:shadow-lg"
-                  key={m.id}
-                  onClick={() => {
-                    clear();
-                    setSelectedMovement(m.id);
-                  }}
-                >
-                  <div className="flex justify-between gap-2">
-                    <Badge>{m.kind}</Badge>
-                    <Badge>{m.status}</Badge>
-                  </div>
-                  <h3 className="mt-4 text-lg font-semibold">
-                    {state.people.find((p) => p.id === m.person)?.name}
-                  </h3>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {f.cycles.find((c) => c.id === m.cycle)?.name}
-                  </p>
-                  <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4">
-                    <div>
-                      <p className="text-[10px] text-muted-foreground">
-                        Valor bruto mensal proposto
-                      </p>
-                      <p className="mt-1 font-semibold">{brl(m.proposed)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-muted-foreground">
-                        Impacto mensal adicional
-                      </p>
-                      <p className="mt-1 font-semibold">
-                        {brl(impact(m).monthly)}
-                      </p>
-                    </div>
-                  </div>
-                </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Select
+              aria-label="Situação das evoluções"
+              className="h-9 w-auto"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todas as situações</option>
+              {["Em análise", "Aprovado", "Reprovado", "Efetivado"].map((s) => (
+                <option key={s}>{s}</option>
               ))}
+            </Select>
+            {scope.rh && (
+              <Button size="sm" onClick={() => open({ kind: "evolution" })}>
+                <Plus />
+                Nova evolução
+              </Button>
+            )}
           </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {plan.evolutions
+              .filter((e) => !status || e.status === status)
+              .map((e) => {
+                const delta = monthlyDifference(e);
+                return (
+                  <button
+                    key={e.id}
+                    onClick={() => open({ kind: "evolution-detail", id: e.id })}
+                    className="rounded-xl border bg-card p-4 text-left transition hover:border-orange-300 hover:shadow-sm motion-reduce:transition-none"
+                  >
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <Badge>{e.status}</Badge>
+                      {e.demo && (
+                        <span className="text-[10px] text-muted-foreground">
+                          Exemplo fictício
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-semibold">
+                      {registry.people.find((p) => p.id === e.personId)?.name ??
+                        e.personName}
+                    </h3>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {e.kind} · {e.planned.split("-").reverse().join("/")}
+                    </p>
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-sm">
+                      <span>{e.after.levelName}</span>
+                      <ChevronRight size={16} />
+                      <strong>{brl(e.after.amount)}</strong>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Diferença mensal:{" "}
+                      {delta.amount === null ? "—" : brl(delta.amount)}
+                      {delta.percent === null
+                        ? ""
+                        : ` · ${delta.percent.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`}
+                    </p>
+                  </button>
+                );
+              })}
+          </div>
+          {!plan.evolutions.filter((e) => !status || e.status === status)
+            .length && (
+            <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+              Nenhuma evolução nesta situação. O RH pode registrar uma nova
+              análise.
+            </p>
+          )}
         </>
       )}
-      {!management && tab === "Histórico e conquistas" && (
-        <section className="rounded-2xl border bg-card p-6">
-          <h2 className="section-title mb-6">Sua trajetória efetivada</h2>
-          <div className="space-y-6">
-            {state.history
-              .filter((h) => h.person === own?.id)
-              .map((h) => (
-                <article
-                  className="relative border-l-2 border-orange-200 pl-6"
-                  key={h.id}
-                >
-                  <span className="absolute -left-1.5 top-1 size-2.5 rounded-full bg-primary" />
-                  <p className="text-[11px] text-muted-foreground">{h.date}</p>
-                  <h3 className="mt-2 text-sm font-semibold">{h.title}</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {h.from ? `${h.from} → ` : ""}
-                    {h.to}
-                  </p>
-                </article>
-              ))}
-          </div>
-          <p className="mt-6 text-xs leading-5 text-muted-foreground">
-            Este histórico apresenta apenas fatos demonstrativos já efetivados.
-            Não exibe análises, previsões ou garantias de movimentação.
-          </p>
-        </section>
-      )}
-      {confirmRemove && management && (
+      {dialog?.kind === "level" && (
         <Modal
-          title="Remover posição da trilha?"
-          close={() => setConfirmRemove(null)}
+          title={`${dialog.editing ? "Editar" : "Conhecer"} nível · ${dialog.value.name || "Novo nível"}`}
+          close={() => setDialog(null)}
         >
-          <p className="mb-4 text-sm">
-            As posições ligadas a ela ficarão sem origem. Registros históricos
-            serão preservados.
-          </p>
-          {error && <p role="alert">{error}</p>}
-          <Button
-            onClick={() => {
-              const id = confirmRemove;
-              if (
-                state.people.some((p) => p.role === id) ||
-                f?.movements.some((m) => m.targetRole === id)
-              ) {
-                setError(
-                  "Esta posição está vinculada a um colaborador ou análise e deve ser preservada.",
+          {dialog.editing && management ? (
+            <LevelForm
+              initial={dialog.value}
+              cancel={() => setDialog(null)}
+              save={async (value) => {
+                await persist(
+                  (p, r) => [saveLevel(p, r, scope, value), r],
+                  "Nível salvo.",
                 );
-                return;
-              }
-              set({
-                ...state,
-                roles: state.roles.map((r) =>
-                  r.id === id
-                    ? { ...r, removed: true }
-                    : r.parent === id
-                      ? { ...r, parent: undefined }
-                      : r,
-                ),
-              });
-              setConfirmRemove(null);
-            }}
-          >
-            Remover posição
-          </Button>
-        </Modal>
-      )}
-      {role && (
-        <Modal
-          title={`Cargo · ${role.title}`}
-          close={() => setSelectedRole(null)}
-        >
-          <RoleDetails role={role} />
-          <AcademyReferences scope={scope} kind="career" target={role.id} />
-          {management && (
-            <Button
-              className="mt-5"
-              variant="outline"
-              onClick={() => {
-                setSelectedRole(null);
-                begin("role", role.id);
+                setDialog(null);
               }}
-            >
-              Personalizar cargo
-            </Button>
+            />
+          ) : (
+            <>
+              <LevelContent level={dialog.value} />
+              {management && (
+                <Button
+                  className="mt-4"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => open({ ...dialog, editing: true })}
+                >
+                  Editar nível
+                </Button>
+              )}
+            </>
           )}
         </Modal>
       )}
-      {edit && management && (
+      {dialog?.kind === "range" && management && (
         <Modal
-          title={
-            edit.kind === "movement"
-              ? "Simulação de reconhecimento"
-              : edit.kind === "publication"
-                ? "Publicação autorizada pelo RH"
-                : edit.kind === "rates"
-                  ? "Parâmetros financeiros ilustrativos"
-                  : "Personalização administrativa"
-          }
-          close={() => {
-            setEdit(null);
-            clear();
-          }}
+          title={`${plan.levels.find((l) => l.id === dialog.value.levelId)?.intern ? "Bolsa-auxílio" : "Faixa de remuneração"}`}
+          close={() => setDialog(null)}
         >
-          {feedback}
-          {editor()}
+          <RangeForm
+            initial={dialog.value}
+            registry={registry}
+            plan={plan}
+            save={async (value) => {
+              await persist(
+                (p, r) => [saveRange(p, r, scope, value), r],
+                "Faixa salva.",
+              );
+              setDialog(null);
+            }}
+          />
         </Modal>
       )}
-      {movement && management && f && (
+      {dialog?.kind === "evolution" && scope.rh && (
         <Modal
-          title="Análise de reconhecimento · confidencial"
-          close={() => {
-            setSelectedMovement(null);
-            clear();
-          }}
+          title={dialog.value ? "Editar evolução" : "Nova evolução"}
+          close={() => setDialog(null)}
         >
-          {feedback}
-          <div className="space-y-5">
-            <div className="flex flex-wrap justify-between gap-3">
-              <div>
-                <Badge>
-                  {movement.kind} · {movement.status}
-                </Badge>
-                <h3 className="mt-3 text-xl font-semibold">
-                  {state.people.find((p) => p.id === movement.person)?.name}
-                </h3>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Data de efeito: {movement.effective} · {movement.months} meses
-                  na reserva
-                </p>
+          <EvolutionForm
+            initial={dialog.value}
+            registry={registry}
+            plan={plan}
+            org={scope.org}
+            save={async (value) => {
+              await persist(
+                (p, r) => [registerEvolution(p, r, scope, value), r],
+                "Evolução enviada para análise da Diretoria.",
+              );
+              setDialog(null);
+            }}
+          />
+        </Modal>
+      )}
+      {dialog?.kind === "evolution-detail" &&
+        selectedEvolution &&
+        management && (
+          <Modal
+            title={`Evolução · ${selectedEvolution.personName}`}
+            close={() => setDialog(null)}
+          >
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge>{selectedEvolution.status}</Badge>
+                <span className="text-sm">
+                  {selectedEvolution.kind} ·{" "}
+                  {selectedEvolution.planned.split("-").reverse().join("/")}
+                </span>
               </div>
-              {scope.rh &&
-                ["Rascunho", "Ajustes solicitados"].includes(
-                  movement.status,
-                ) && (
-                  <Button
-                    variant="outline"
-                    onClick={() => begin("movement", movement.id)}
-                  >
-                    Editar análise
-                  </Button>
-                )}
-            </div>
-            {["Promoção", "Efetivação"].includes(movement.kind) && (
-              <p className="rounded-xl border bg-card p-4 text-sm">
-                Destino analisado:{" "}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <section className="rounded-xl border p-4">
+                  <p className="mb-2 text-xs text-muted-foreground">
+                    Situação atual na análise
+                  </p>
+                  <h3 className="font-semibold">
+                    {selectedEvolution.before.type === "intern"
+                      ? "Estágio"
+                      : selectedEvolution.before.position}
+                  </h3>
+                  <p className="text-sm">
+                    {selectedEvolution.before.department} ·{" "}
+                    {selectedEvolution.before.terms.careerLevel ??
+                      "Nível não informado"}
+                  </p>
+                  <strong className="mt-2 block">
+                    {brl(selectedEvolution.currentAmount)}
+                  </strong>
+                </section>
+                <section className="rounded-xl border border-orange-200 bg-orange-50/50 p-4">
+                  <p className="mb-2 text-xs text-muted-foreground">Proposta</p>
+                  <h3 className="font-semibold">
+                    {selectedEvolution.after.positionName}
+                  </h3>
+                  <p className="text-sm">
+                    {selectedEvolution.after.sectorName} ·{" "}
+                    {selectedEvolution.after.levelName}
+                    {selectedEvolution.after.hours &&
+                      ` · ${selectedEvolution.after.hours}h`}
+                  </p>
+                  <strong className="mt-2 block">
+                    {brl(selectedEvolution.after.amount)}
+                  </strong>
+                </section>
+              </div>
+              <p className="rounded-lg bg-muted p-3 text-sm">
+                Diferença mensal:{" "}
                 <strong>
-                  {state.roles.find((r) => r.id === movement.targetRole)?.title}
+                  {brl(monthlyDifference(selectedEvolution).amount ?? 0)}
                 </strong>{" "}
                 ·{" "}
-                {
-                  state.sectors.find(
-                    (sec) =>
-                      sec.id ===
-                      state.roles.find((r) => r.id === movement.targetRole)
-                        ?.sector,
-                  )?.name
-                }
-                . O cargo atual só muda na efetivação local pelo RH.
+                {monthlyDifference(selectedEvolution).percent?.toLocaleString(
+                  "pt-BR",
+                  { maximumFractionDigits: 2 },
+                ) ?? "Não disponível"}
+                {monthlyDifference(selectedEvolution).percent !== null
+                  ? "%"
+                  : ""}
               </p>
-            )}
-            <ImpactCards value={impact(movement)} />
-            <section className="rounded-xl border bg-card p-4">
-              <h4 className="mb-3 font-semibold">Mérito e contexto</h4>
-              <p className="whitespace-pre-wrap text-sm leading-6">
-                {movement.merit || "Sem fundamentação cadastrada."}
-              </p>
-              <p className="mt-4 text-xs text-muted-foreground">
-                Atual: {brl(movement.current)} · Proposto:{" "}
-                {brl(movement.proposed)}. Encargos {movement.rates.charges}% e
-                provisões {movement.rates.provisions}% são parâmetros
-                ilustrativos preservados nesta análise.
-              </p>
-            </section>
-            <section className="rounded-xl bg-accent p-4 text-sm leading-6">
-              <h4 className="font-semibold">Análise de viabilidade</h4>
-              <p>
-                Disponível no ciclo:{" "}
-                {brl(budget(state, movement.cycle).available)} · Reserva desta
-                análise: {brl(impact(movement).reserve)}.
-              </p>
-              <p>
-                {["Aprovado", "Efetivado"].includes(movement.status)
-                  ? "A reserva desta análise já está incluída no orçamento comprometido."
-                  : impact(movement).reserve <=
-                      budget(state, movement.cycle).available
-                    ? "A simulação cabe no orçamento atualmente disponível."
-                    : "A simulação excede o orçamento atualmente disponível."}
-              </p>
-              <p className="mt-2 text-xs">
-                Orçamento e indicadores são subsídios à decisão. Não há regra
-                financeira definitiva, recomendação automática ou efeito real
-                sobre remuneração.
-              </p>
-            </section>
-            {scope.rh &&
-              ["Rascunho", "Ajustes solicitados"].includes(movement.status) && (
-                <Button
-                  onClick={() =>
-                    act(
-                      (s) => submitMovement(s, scope, movement.id),
-                      "Análise enviada à Diretoria, sem reservar orçamento antes da aprovação.",
-                    )
-                  }
-                >
-                  Enviar à Diretoria
-                </Button>
+              <section>
+                <h3 className="mb-1 text-sm font-semibold">Justificativa</h3>
+                <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+                  {selectedEvolution.reason}
+                </p>
+              </section>
+              <details className="rounded-xl border p-3">
+                <summary className="cursor-pointer text-sm">
+                  Histórico da evolução
+                </summary>
+                <ol className="mt-3 space-y-2">
+                  {selectedEvolution.events.map((e, i) => (
+                    <li
+                      key={i}
+                      className="border-l-2 border-orange-200 pl-3 text-xs"
+                    >
+                      <p>{e.text}</p>
+                      <p className="mt-1 text-muted-foreground">
+                        {e.author} · {new Date(e.at).toLocaleString("pt-BR")}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
               )}
-            {scope.director &&
-              ["Em análise", "Aprovado"].includes(movement.status) && (
-                <section className="space-y-3 rounded-xl border bg-card p-4">
-                  <label className="block text-xs">
-                    Parecer da Diretoria
-                    <Textarea
-                      aria-label="Parecer da Diretoria"
-                      value={comment}
-                      onChange={(e) => setComment(e.target.value)}
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {movement.status === "Em análise" ? (
-                      <>
-                        <Button
-                          onClick={() =>
-                            act(
-                              (s) =>
-                                decideMovement(
-                                  s,
-                                  scope,
-                                  movement.id,
-                                  "approve",
-                                  comment,
-                                ),
-                              "Aprovação e reserva demonstrativas registradas.",
-                            )
-                          }
-                        >
-                          Aprovar reconhecimento
-                        </Button>
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            act(
-                              (s) =>
-                                decideMovement(
-                                  s,
-                                  scope,
-                                  movement.id,
-                                  "adjust",
-                                  comment,
-                                ),
-                              "Ajustes solicitados ao RH.",
-                            )
-                          }
-                        >
-                          Solicitar ajustes
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          onClick={() =>
-                            act(
-                              (s) =>
-                                decideMovement(
-                                  s,
-                                  scope,
-                                  movement.id,
-                                  "reject",
-                                  comment,
-                                ),
-                              "Análise rejeitada, sem reserva de orçamento.",
-                            )
-                          }
-                        >
-                          Rejeitar análise
-                        </Button>
-                      </>
-                    ) : (
+              <div className="flex flex-wrap justify-end gap-2">
+                {scope.rh &&
+                  selectedEvolution.by === scope.user &&
+                  selectedEvolution.status === "Em análise" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        open({ kind: "evolution", value: selectedEvolution })
+                      }
+                    >
+                      Editar análise
+                    </Button>
+                  )}
+                {scope.director &&
+                  selectedEvolution.status === "Em análise" && (
+                    <>
                       <Button
+                        size="sm"
+                        disabled={busy || selectedEvolution.by === scope.user}
                         variant="outline"
                         onClick={() =>
-                          act(
-                            (s) =>
-                              decideMovement(
-                                s,
+                          run(
+                            (p, r) => [
+                              decideEvolution(
+                                p,
+                                r,
                                 scope,
-                                movement.id,
-                                "cancel",
-                                comment,
+                                selectedEvolution.id,
+                                false,
                               ),
-                            "Reserva cancelada; orçamento liberado.",
+                              r,
+                            ],
+                            "Análise reprovada.",
                           )
                         }
                       >
-                        Cancelar reserva aprovada
+                        Reprovar
                       </Button>
-                    )}
-                  </div>
-                </section>
-              )}
-            {scope.rh && movement.status === "Aprovado" && (
-              <section className="space-y-3 rounded-xl border bg-card p-4">
-                <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={localConsent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                  />
-                  Confirmo que a efetivação é somente uma simulação local
-                </label>
-                <Button
-                  disabled={!localConsent}
-                  onClick={() =>
-                    act(
-                      (s) => implementMovement(s, scope, movement.id),
-                      "Reconhecimento efetivado somente na demonstração. Publicação depende de autorização separada do RH.",
-                    )
-                  }
-                >
-                  Efetivar na demonstração
-                </Button>
-              </section>
+                      <Button
+                        size="sm"
+                        disabled={busy || selectedEvolution.by === scope.user}
+                        onClick={() =>
+                          run(
+                            (p, r) => [
+                              decideEvolution(
+                                p,
+                                r,
+                                scope,
+                                selectedEvolution.id,
+                                true,
+                              ),
+                              r,
+                            ],
+                            "Análise aprovada pela Diretoria.",
+                          )
+                        }
+                      >
+                        Aprovar
+                      </Button>
+                    </>
+                  )}
+                {scope.rh && selectedEvolution.status === "Aprovado" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      run(
+                        (p, r) => [
+                          reopenEvolution(p, r, scope, selectedEvolution.id),
+                          r,
+                        ],
+                        "Análise reaberta. A revisão exige nova aprovação.",
+                      )
+                    }
+                  >
+                    Reabrir para revisão
+                  </Button>
+                )}
+                {scope.rh && selectedEvolution.status === "Aprovado" && (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      open({ kind: "implement", id: selectedEvolution.id })
+                    }
+                  >
+                    Efetivar demonstração
+                  </Button>
+                )}
+                {selectedEvolution.status === "Efetivado" && (
+                  <Button size="sm" asChild variant="outline">
+                    <Link
+                      href={`/gente-gestao/pessoas/${selectedEvolution.personId}`}
+                    >
+                      Abrir cadastro local
+                      <ArrowUpRight />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Modal>
+        )}
+      {(dialog?.kind === "delete-level" ||
+        dialog?.kind === "delete-range" ||
+        dialog?.kind === "implement") &&
+        management && (
+          <Modal
+            title={
+              dialog.kind === "implement"
+                ? "Efetivar no cadastro local?"
+                : dialog.kind === "delete-level"
+                  ? "Excluir este nível?"
+                  : "Excluir esta faixa?"
+            }
+            close={() => setDialog(null)}
+          >
+            <p className="mb-4 text-sm text-muted-foreground">
+              {dialog.kind === "implement"
+                ? "A posição, o nível e a remuneração serão atualizados apenas na Base Central deste navegador. O histórico será preservado."
+                : dialog.kind === "delete-level"
+                  ? "O nível sairá da trilha. Níveis associados a faixas, análises em aberto ou colaboradores devem ser preservados."
+                  : "Esta faixa será removida. Nenhum salário de colaborador será alterado."}
+            </p>
+            {error && (
+              <p role="alert" className="mb-3 text-sm text-destructive">
+                {error}
+              </p>
             )}
-            {scope.rh &&
-              movement.status === "Efetivado" &&
-              state.people.find((p) => p.id === movement.person)?.contract !==
-                "PJ" && (
-                <Button
-                  variant="outline"
-                  onClick={() => begin("publication", undefined, movement.id)}
-                >
-                  Autorizar publicação do reconhecimento efetivado
-                </Button>
-              )}
-            <section className="rounded-xl border bg-card p-4">
-              <h4 className="mb-4 font-semibold">Histórico confidencial</h4>
-              {movement.events.map((e) => (
-                <div
-                  className="mb-4 border-l-2 border-orange-200 pl-3"
-                  key={e.id}
-                >
-                  <p className="text-sm">{e.text}</p>
-                  <p className="mt-1 text-[10px] text-muted-foreground">
-                    {e.by} · {new Date(e.at).toLocaleString("pt-BR")}
-                  </p>
-                </div>
-              ))}
-            </section>
-          </div>
-        </Modal>
-      )}
+            <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDialog(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  void persist(
+                    (p, r) => {
+                      if (dialog.kind === "implement") {
+                        const next = implementEvolution(p, r, scope, dialog.id);
+                        return [next.plan, next.registry];
+                      }
+                      if (dialog.kind === "delete-range")
+                        return [
+                          {
+                            ...p,
+                            ranges: p.ranges.filter((x) => x.id !== dialog.id),
+                          },
+                          r,
+                        ];
+                      const id = dialog.value.id;
+                      if (
+                        p.ranges.some((x) => x.levelId === id) ||
+                        p.evolutions.some(
+                          (e) =>
+                            e.after.levelId === id &&
+                            ["Em análise", "Aprovado"].includes(e.status),
+                        ) ||
+                        r.people.some(
+                          (person) =>
+                            current(person)?.terms.careerLevelId === id,
+                        )
+                      )
+                        throw Error(
+                          "Este nível está em uso. Preserve-o ou atualize suas associações antes de excluir.",
+                        );
+                      return [
+                        {
+                          ...p,
+                          levels: p.levels.map((l) =>
+                            l.id === id ? { ...l, archived: true } : l,
+                          ),
+                        },
+                        r,
+                      ];
+                    },
+                    dialog.kind === "implement"
+                      ? "Evolução efetivada no cadastro local."
+                      : "Registro removido.",
+                  )
+                    .then(() => setDialog(null))
+                    .catch(() => {});
+                }}
+              >
+                {dialog.kind === "implement"
+                  ? "Confirmar efetivação"
+                  : "Excluir"}
+              </Button>
+            </div>
+          </Modal>
+        )}
     </div>
   );
 }

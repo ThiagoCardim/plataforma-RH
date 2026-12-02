@@ -94,6 +94,26 @@ export function professionalItems(e: Contract): [string, string | undefined][] {
       ["Data de término do estágio", e.end],
     );
   if (e.type === "pj") base.push(["CNPJ", e.terms.cnpj]);
+  if (e.type !== "pj" && e.terms.careerLevel) {
+    base.push(
+      ["Nível de carreira", e.terms.careerLevel],
+      [
+        "Carreira",
+        e.terms.careerPath === "leadership" ? "Liderança" : "Técnica",
+      ],
+      [
+        e.type === "intern"
+          ? "Bolsa-auxílio demonstrativa"
+          : "Salário demonstrativo",
+        e.terms.amount
+          ? Number(e.terms.amount).toLocaleString("pt-BR", {
+              style: "currency",
+              currency: "BRL",
+            })
+          : undefined,
+      ],
+    );
+  }
   base.push(["Observações", e.detail]);
   return base;
 }

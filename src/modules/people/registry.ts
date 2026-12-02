@@ -102,7 +102,7 @@ export function initialRegistry(org: string): Registry {
     settingsHistory: [],
     settings: {
       categories: documentCategories.map((c) => ({ ...c })),
-      sectors: departments.map(option),
+      sectors: [...new Set([...departments, "Aprovação"])].map(option),
       units: units.map(option),
       positions: [
         ...new Set(source.flatMap((p) => p.engagements.map((e) => e.position))),

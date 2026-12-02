@@ -1,0 +1,25 @@
+# Plano de Carreira — trajetórias e evoluções locais
+
+A interface conserva as quatro abas: Visão Geral, Trilhas de Carreira, Cargos e Salários e Evoluções e Reajustes. Os guardas reais de servidor e o isolamento do simulador foram preservados. Profissionais CLT/Estágio têm apenas as duas abas públicas; PJ permanece fora do módulo. RH conduz análises, Diretoria decide sem autoaprovação e RH efetiva por ação expressa.
+
+## Fontes e compatibilidade
+
+- Setores, cargos e colaboradores vêm do registro local de Colaboradores, no namespace autenticado/simulado já existente. Não há nova lista de pessoas, associação de contas ou alteração de Auth.
+- `Aprovação` integra apenas a configuração inicial de demonstração da Base Central. Configurações já salvas, inclusive desativações, prevalecem; um setor ausente abre uma indicação para seu cadastro na fonte.
+- Níveis são estruturas de desenvolvimento independentes dos cargos: técnica por setor e liderança transversal. Os exemplos publicados não estabelecem regras definitivas. Não há vínculo obrigatório entre estágio 4h/6h nem entre técnica/liderança.
+- A configuração nova usa `career-paths-v3:<admin|public>:<scope.key>`. O armazenamento anterior `career-v1:...` e os modelos usados por outros módulos permanecem preservados. Não se inferem automaticamente correspondências entre antigas posições/ciclos e novos níveis/faixas. Não há migração ou publicação de regras institucionais.
+- Os perfis demonstrativos têm namespaces isolados. Não há sincronização entre perfis, contas ou dispositivos. Exemplos identificados de análise/aprovação permitem conferir decisões e efetivação em cada perfil autorizado. Eles não concedem um papel adicional ao usuário.
+
+## Integridade da efetivação
+
+`updateLocalDemoPair` lê a configuração mais recente e o registro de Colaboradores e grava ambos em uma única transação IndexedDB. A mutação síncrona preserva os Blobs/documentos existentes. Não acessa Supabase ou outras APIs.
+
+A efetivação revalida organização, colaborador ativo não PJ, aprovação independente, data, setor e cargo ativos e nível publicado e o retrato cadastral utilizado na análise. Uma alteração no contrato anterior à efetivação exige revisão e nova aprovação. O estado Efetivado impede reaplicação. Falha em qualquer passo aborta as duas gravações.
+
+Uma evolução comum atualiza posição, nível e remuneração (`terms.amount`, em reais) e preserva um snapshot e evento no cadastro. A efetivação de estágio encerra o período anterior no dia precedente e cria um contrato CLT local, sem prorrogar estágio ou alterar acessos. Não há folha, aviso externo, encargos, provisões, reservas ou execução agendada. A diferença mensal é a diferença nominal em reais/percentual; base zero apresenta percentual indisponível.
+
+Aprovação não altera o cadastro. O RH pode reabrir uma aprovação para revisão; essa ação retira a aprovação anterior e registra o acontecimento. Histórico e valores propostos são snapshots e não são reescritos por renomeações de níveis. Níveis usados por faixas, análises em aberto ou colaboradores exigem preservar suas associações antes da exclusão.
+
+## Validação proporcional
+
+Lint dos arquivos alterados, TypeScript e compilação. Verificações pontuais, com dados sintéticos locais: independência das aprovações, vínculo CLT na efetivação de estágio, preservação do histórico, bloqueio de repetição/organização indevida, valores nominais, edição/ordenação/exclusão de nível, faixas independentes, persistência conjunta no cadastro, abas públicas sem finanças e tela pequena. Nenhuma suíte ampla ou teste com serviço remoto foi necessário.

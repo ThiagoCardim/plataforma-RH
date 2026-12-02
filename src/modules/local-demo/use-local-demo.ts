@@ -105,3 +105,58 @@ export function useLocalDemo<T>(
   }, [key, value, ready]);
   return { value, setValue, ready, error };
 }
+
+/** Synchronous mutation within one IndexedDB transaction; no remote calls. Blobs are preserved. */
+export async function updateLocalDemoPair<A, B>(
+  firstKey: string,
+  secondKey: string,
+  initialFirst: A,
+  initialSecond: B,
+  mutate: (a: A, b: B) => [A, B],
+): Promise<void> {
+  if (firstKey === secondKey)
+    throw new Error("Os registros locais devem ser independentes.");
+  const db = await database();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("demos", "readwrite"),
+        store = tx.objectStore("demos");
+      const a = store.get(firstKey),
+        b = store.get(secondKey);
+      let loaded = 0;
+      let failure: unknown;
+      const apply = () => {
+        if (++loaded !== 2) return;
+        try {
+          const [nextA, nextB] = mutate(
+            a.result ?? initialFirst,
+            b.result ?? initialSecond,
+          );
+          store.put(nextA, firstKey);
+          store.put(nextB, secondKey);
+        } catch (e) {
+          failure = e;
+          tx.abort();
+        }
+      };
+      a.onsuccess = apply;
+      b.onsuccess = apply;
+      tx.oncomplete = () => {
+        for (const key of [firstKey, secondKey])
+          window.dispatchEvent(
+            new CustomEvent("youcon-local-demo-saved", { detail: { key } }),
+          );
+        resolve();
+      };
+      tx.onerror = () => reject(failure ?? tx.error);
+      tx.onabort = () =>
+        reject(
+          failure ??
+            tx.error ??
+            new Error("Não foi possível salvar a alteração local."),
+        );
+    });
+  } finally {
+    db.close();
+  }
+}
