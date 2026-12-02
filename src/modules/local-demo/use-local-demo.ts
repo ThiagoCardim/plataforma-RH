@@ -44,7 +44,12 @@ async function write(key: string, value: unknown) {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("demos", "readwrite");
       tx.objectStore("demos").put(encoded, key);
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => {
+        window.dispatchEvent(
+          new CustomEvent("youcon-local-demo-saved", { detail: { key } }),
+        );
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });

@@ -49,8 +49,6 @@ import {
   canManage,
   canComplete,
   newStage,
-  sectors,
-  jobs,
 } from "./model";
 import { Modal, Meter, StageEditor, StageContents } from "./components";
 const onboardingTracks = [
@@ -108,28 +106,41 @@ export function OnboardingWorkspace({
   const [situation, setSituation] = useState("");
   const [notice, setNotice] = useState("");
   const [directory, setDirectory] = useState<JourneyPerson[]>([]);
+  const [configuredSectors, setConfiguredSectors] = useState<string[]>([]);
   const [directoryReady, setDirectoryReady] = useState(false);
   useEffect(() => {
-    if (scope.mode !== "rh" || !peopleContext) return;
+    if (!peopleContext) return;
     let alive = true;
-    loadLocalDemo<Registry>(peopleContext.storageKey)
-      .then((saved) => {
-        if (alive) {
-          setDirectory(
-            journeyPeople(
-              saved ?? initialRegistry(peopleContext.org),
-              peopleContext.org,
-            ),
-          );
-          setDirectoryReady(true);
-        }
-      })
-      .catch(() => {
-        if (alive)
-          setNotice("Não foi possível abrir a base local de Colaboradores.");
-      });
+    const refresh = () =>
+      loadLocalDemo<Registry>(peopleContext.storageKey)
+        .then((saved) => {
+          if (alive) {
+            const registry = saved ?? initialRegistry(peopleContext.org);
+            setConfiguredSectors(
+              registry.settings.sectors
+                .filter((s) => s.active)
+                .map((s) => s.name),
+            );
+            if (scope.mode === "rh")
+              setDirectory(journeyPeople(registry, peopleContext.org));
+            setDirectoryReady(true);
+          }
+        })
+        .catch(() => {
+          if (alive)
+            setNotice("Não foi possível abrir a base local de Colaboradores.");
+        });
+    refresh();
+    window.addEventListener("focus", refresh);
+    const changed = (event: Event) => {
+      if ((event as CustomEvent).detail?.key === peopleContext.storageKey)
+        refresh();
+    };
+    window.addEventListener("youcon-local-demo-saved", changed);
     return () => {
       alive = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("youcon-local-demo-saved", changed);
     };
   }, [peopleContext, scope.mode]);
   const [query, setQuery] = useState("");
@@ -145,19 +156,21 @@ export function OnboardingWorkspace({
     track: "institutional" | "technical";
   } | null>(null);
   const [creating, setCreating] = useState(false);
-  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [phaseAction, setPhaseAction] = useState<{
+    id: string;
+    action: string;
+  } | null>(null);
+  const [phaseName, setPhaseName] = useState("");
+  const [phaseColor, setPhaseColor] = useState("#fb923c");
+  const [transfer, setTransfer] = useState("");
+  const [phaseError, setPhaseError] = useState("");
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    run: () => void;
+  } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const rh = scope.mode === "rh";
   const professional = scope.mode === "professional";
-  const teamSectors = scope.sector
-    ? [scope.sector]
-    : [
-        ...new Set(
-          state.processes
-            .filter((p) => p.leader === scope.user)
-            .map((p) => p.sector),
-        ),
-      ];
   const process = state.processes.find((p) => p.id === selected);
   const template = state.templates.find((t) => t.id === templateId);
   const visible = state.processes.filter(
@@ -166,7 +179,7 @@ export function OnboardingWorkspace({
         p.name
           .toLocaleLowerCase("pt-BR")
           .includes(query.toLocaleLowerCase("pt-BR"))) &&
-      (!sector || p.sector === sector) &&
+      (!configuredSectors.includes(sector) || p.sector === sector) &&
       (!contract || p.contract === contract) &&
       (!situation ||
         (situation === "done"
@@ -264,6 +277,7 @@ export function OnboardingWorkspace({
     );
   }
   function saveTemplate(t: Template, text: string) {
+    t = { ...t, sector: "Todos", job: "Todos" };
     const previous = state.templates.find((x) => x.id === t.id);
     if (previous && previous.name !== t.name)
       t = {
@@ -273,15 +287,13 @@ export function OnboardingWorkspace({
     if (scope.mode === "leader")
       t = {
         ...t,
-        sector: t.sector === "Todos" ? (teamSectors[0] ?? t.sector) : t.sector,
         status: t.status === "Rascunho" ? "Rascunho" : "Em revisão",
       };
     if (
       !rh &&
       (scope.mode !== "leader" ||
         t.track !== "technical" ||
-        t.leader !== scope.user ||
-        (teamSectors.length > 0 && !teamSectors.includes(t.sector)))
+        t.leader !== scope.user)
     )
       return;
     update(
@@ -303,7 +315,7 @@ export function OnboardingWorkspace({
       termination: offboarding ? "Voluntário" : undefined,
       track: rh ? "institutional" : "technical",
       contract: "CLT",
-      sector: rh ? "Todos" : (teamSectors[0] ?? "Todos"),
+      sector: "Todos",
       job: "Todos",
       leader: scope.user,
       status: "Rascunho",
@@ -335,16 +347,16 @@ export function OnboardingWorkspace({
           variant="ghost"
           size="sm"
           onClick={() => {
-            if (
-              window.confirm(
-                "Restaurar os dados fictícios desta demonstração? As alterações locais serão descartadas.",
-              )
-            ) {
-              set(initial);
-              setSelected(null);
-              setTemplateId(null);
-              setNotice("Demonstração restaurada neste navegador.");
-            }
+            setConfirmation({
+              title:
+                "Restaurar os exemplos? As alterações locais serão descartadas.",
+              run: () => {
+                set(initial);
+                setSelected(null);
+                setTemplateId(null);
+                setNotice("Demonstração restaurada neste navegador.");
+              },
+            });
           }}
         >
           <RotateCcw />
@@ -367,12 +379,6 @@ export function OnboardingWorkspace({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {rh && (
-            <Button variant="outline" onClick={() => setColumnsOpen(true)}>
-              <Layers />
-              Personalizar quadro
-            </Button>
-          )}
           {rh && (
             <Button onClick={() => setCreating(true)}>
               <Plus />
@@ -415,72 +421,6 @@ export function OnboardingWorkspace({
           target={state}
           change={set}
         />
-      )}
-      {tab === listTab && (
-        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="relative text-xs">
-            Buscar profissional
-            <Search
-              size={14}
-              className="absolute bottom-3.5 left-3 text-muted-foreground"
-            />
-            <Input
-              aria-label="Buscar profissional"
-              className="pl-9"
-              placeholder="Nome do profissional…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <label className="text-xs">
-            Setor
-            <Select
-              aria-label="Filtrar setor"
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
-            >
-              <option value="">Todos os setores</option>
-              {[
-                ...new Set([
-                  ...sectors,
-                  ...directory.map((p) => p.sector),
-                  ...state.processes.map((p) => p.sector),
-                  ...state.templates
-                    .map((t) => t.sector)
-                    .filter((v) => v !== "Todos"),
-                ]),
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="text-xs">
-            Vínculo
-            <Select
-              aria-label="Filtrar vínculo"
-              value={contract}
-              onChange={(e) => setContract(e.target.value)}
-            >
-              <option value="">Todos os vínculos</option>
-              {["CLT", "Estágio", "PJ"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="text-xs">
-            Situação
-            <Select
-              aria-label="Filtrar situação"
-              value={situation}
-              onChange={(e) => setSituation(e.target.value)}
-            >
-              <option value="">Todas</option>
-              <option value="active">Em andamento</option>
-              <option value="done">Concluídos</option>
-              <option value="archived">Arquivados</option>
-            </Select>
-          </label>
-        </div>
       )}
       {tab === listTab && (
         <>
@@ -538,6 +478,63 @@ export function OnboardingWorkspace({
             })}
           </section>
         </>
+      )}
+      {tab === listTab && (
+        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="relative text-xs">
+            Buscar profissional
+            <Search
+              size={14}
+              className="absolute bottom-3.5 left-3 text-muted-foreground"
+            />
+            <Input
+              aria-label="Buscar profissional"
+              className="pl-9"
+              placeholder="Nome do profissional…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <label className="text-xs">
+            Setor
+            <Select
+              aria-label="Filtrar setor"
+              value={sector}
+              onChange={(e) => setSector(e.target.value)}
+            >
+              <option value="">Todos os setores</option>
+              {configuredSectors.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </Select>
+          </label>
+          <label className="text-xs">
+            Vínculo
+            <Select
+              aria-label="Filtrar vínculo"
+              value={contract}
+              onChange={(e) => setContract(e.target.value)}
+            >
+              <option value="">Todos os vínculos</option>
+              {["CLT", "Estágio", "PJ"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </Select>
+          </label>
+          <label className="text-xs">
+            Situação
+            <Select
+              aria-label="Filtrar situação"
+              value={situation}
+              onChange={(e) => setSituation(e.target.value)}
+            >
+              <option value="">Todas</option>
+              <option value="active">Em andamento</option>
+              <option value="done">Concluídos</option>
+              <option value="archived">Arquivados</option>
+            </Select>
+          </label>
+        </div>
       )}
       {tab === listTab && (
         <>
@@ -627,10 +624,76 @@ export function OnboardingWorkspace({
                           {cards.length}
                         </span>
                       </h2>
-                      <MoreHorizontal
-                        size={16}
-                        className="text-muted-foreground"
-                      />
+                      {rh && (
+                        <details className="relative">
+                          <summary
+                            aria-label={`Opções da fase ${column.name}`}
+                            className="cursor-pointer list-none rounded p-1"
+                          >
+                            <MoreHorizontal size={18} />
+                          </summary>
+                          <div className="absolute right-0 z-20 grid min-w-48 rounded-xl border bg-card p-1 shadow-lg">
+                            {[
+                              "Renomear fase",
+                              "Alterar cor",
+                              "Mover para esquerda",
+                              "Mover para direita",
+                              "Criar nova fase",
+                              "Excluir fase",
+                            ].map((action) => (
+                              <Button
+                                key={action}
+                                size="sm"
+                                variant="ghost"
+                                className="justify-start"
+                                disabled={
+                                  (action === "Excluir fase" &&
+                                    column.id === "done") ||
+                                  (action === "Mover para esquerda" &&
+                                    state.columns[0].id === column.id) ||
+                                  (action === "Mover para direita" &&
+                                    state.columns.at(-1)?.id === column.id)
+                                }
+                                onClick={(e) => {
+                                  e.currentTarget
+                                    .closest("details")
+                                    ?.removeAttribute("open");
+                                  if (action.startsWith("Mover")) {
+                                    const columns = [...state.columns];
+                                    const i = columns.findIndex(
+                                        (c) => c.id === column.id,
+                                      ),
+                                      j =
+                                        i +
+                                        (action.endsWith("esquerda") ? -1 : 1);
+                                    if (j < 0 || j >= columns.length) return;
+                                    [columns[i], columns[j]] = [
+                                      columns[j],
+                                      columns[i],
+                                    ];
+                                    update(
+                                      (s) => ({ ...s, columns }),
+                                      "Fase reordenada.",
+                                    );
+                                    return;
+                                  }
+                                  setPhaseName(
+                                    action === "Criar nova fase"
+                                      ? ""
+                                      : column.name,
+                                  );
+                                  setPhaseColor(column.color);
+                                  setTransfer("");
+                                  setPhaseError("");
+                                  setPhaseAction({ id: column.id, action });
+                                }}
+                              >
+                                {action}
+                              </Button>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </header>
                     <div className="space-y-3">
                       {cards.map((p) => (
@@ -782,7 +845,7 @@ export function OnboardingWorkspace({
                   </p>
                   <h3 className="mt-2 text-base font-semibold">{t.name}</h3>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    {t.contract} · {t.sector} · {t.job}
+                    {t.contract}
                     {t.termination && ` · ${t.termination}`}
                   </p>
                   <p className="mt-5 border-t pt-3 text-xs">
@@ -841,15 +904,11 @@ export function OnboardingWorkspace({
             <div className="mb-5 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
               <label className="text-xs">
                 Duração da jornada (dias)
-                <Input
-                  aria-label="Duração da jornada"
-                  type="number"
-                  min={1}
-                  max={730}
+                <DurationInput
+                  key={process.id}
                   value={process.duration}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (n >= 1 && n <= 730)
+                  onCommit={(n) => {
+                    if (n !== process.duration)
                       updateProcess(
                         process,
                         { duration: n },
@@ -1053,20 +1112,6 @@ export function OnboardingWorkspace({
                 )}
             </div>
           )}
-          <section className="mt-6 rounded-xl border bg-card p-4">
-            <h3 className="mb-3 text-sm font-semibold">
-              Histórico desta jornada
-            </h3>
-            <Events
-              events={state.events.filter((e) => e.process === process.id)}
-            />
-            {process.sources.length > 0 && (
-              <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                Modelos de origem: {process.sources.join(" + ")}. Alterar um
-                modelo não modifica jornadas já criadas.
-              </p>
-            )}
-          </section>
           {rh && !process.archived && (
             <Button
               className="mt-5"
@@ -1194,79 +1239,6 @@ export function OnboardingWorkspace({
                     {["CLT", "Estágio", "PJ"].map((v) => (
                       <option key={v}>{v}</option>
                     ))}
-                  </Select>
-                </label>
-                <label className="text-xs">
-                  Setor
-                  <Select
-                    aria-label="Setor do modelo"
-                    disabled={
-                      !offboarding && template.track === "institutional"
-                    }
-                    value={template.sector}
-                    onChange={(e) =>
-                      saveTemplate(
-                        {
-                          ...template,
-                          sector: e.target.value,
-                          status: "Rascunho",
-                        },
-                        "Setor do modelo alterado.",
-                      )
-                    }
-                  >
-                    {[
-                      ...new Set([
-                        "Todos",
-                        ...(rh
-                          ? [
-                              ...sectors,
-                              ...directory.map((p) => p.sector),
-                              ...state.processes.map((p) => p.sector),
-                              ...state.templates.map((t) => t.sector),
-                            ]
-                          : teamSectors),
-                        template.sector,
-                      ]),
-                    ]
-                      .filter(Boolean)
-                      .map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                  </Select>
-                </label>
-                <label className="text-xs">
-                  Cargo
-                  <Select
-                    aria-label="Cargo do modelo"
-                    disabled={
-                      !offboarding && template.track === "institutional"
-                    }
-                    value={template.job}
-                    onChange={(e) =>
-                      saveTemplate(
-                        {
-                          ...template,
-                          job: e.target.value,
-                          status: "Rascunho",
-                        },
-                        "Cargo do modelo alterado.",
-                      )
-                    }
-                  >
-                    {[
-                      ...new Set([
-                        "Todos",
-                        ...jobs,
-                        ...directory.map((p) => p.job),
-                        ...state.processes.map((p) => p.job),
-                        template.job,
-                      ]),
-                    ]
-                      .filter(Boolean)
-                      .map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
                   </Select>
                 </label>
               </div>
@@ -1452,20 +1424,21 @@ export function OnboardingWorkspace({
                       );
                       return;
                     }
-                    if (
-                      window.confirm("Excluir este template não utilizado?")
-                    ) {
-                      update(
-                        (s) => ({
-                          ...s,
-                          templates: s.templates.filter(
-                            (t) => t.id !== template.id,
-                          ),
-                        }),
-                        "Template excluído.",
-                      );
-                      setTemplateId(null);
-                    }
+                    setConfirmation({
+                      title: "Excluir este template não utilizado?",
+                      run: () => {
+                        update(
+                          (s) => ({
+                            ...s,
+                            templates: s.templates.filter(
+                              (t) => t.id !== template.id,
+                            ),
+                          }),
+                          "Template excluído.",
+                        );
+                        setTemplateId(null);
+                      },
+                    });
                   }}
                 >
                   Excluir template
@@ -1517,108 +1490,158 @@ export function OnboardingWorkspace({
           />
         </Modal>
       )}
-      {columnsOpen && rh && (
-        <Modal title="Personalizar quadro" close={() => setColumnsOpen(false)}>
-          <p className="mb-5 text-sm text-muted-foreground">
-            Personalize nomes, cores e ordem das fases. A fase Concluído mantém
-            a validação das atividades obrigatórias.
-          </p>
-          <div className="space-y-3">
-            {state.columns.map((c, i) => (
-              <div
-                key={c.id}
-                className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3"
-              >
-                <input
-                  type="color"
-                  aria-label={`Cor da coluna ${i + 1}`}
-                  value={c.color}
-                  onChange={(e) =>
-                    update(
-                      (s) => ({
-                        ...s,
-                        columns: s.columns.map((x) =>
-                          x.id === c.id ? { ...x, color: e.target.value } : x,
-                        ),
-                      }),
-                      "Cor da coluna atualizada.",
-                    )
-                  }
-                />
-                <Input
-                  className="min-w-40 flex-1"
-                  aria-label={`Nome da coluna ${i + 1}`}
-                  value={c.name}
-                  onChange={(e) =>
-                    update(
-                      (s) => ({
-                        ...s,
-                        columns: s.columns.map((x) =>
-                          x.id === c.id ? { ...x, name: e.target.value } : x,
-                        ),
-                      }),
-                      "Coluna renomeada.",
-                    )
-                  }
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!i}
-                  aria-label={`Subir coluna ${i + 1}`}
-                  onClick={() => {
-                    const columns = [...state.columns];
-                    [columns[i - 1], columns[i]] = [columns[i], columns[i - 1]];
-                    update((s) => ({ ...s, columns }), "Colunas reordenadas.");
-                  }}
-                >
-                  ↑
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={
-                    c.id === "done" ||
-                    state.processes.some((p) => p.column === c.id)
-                  }
-                  onClick={() =>
-                    update(
-                      (s) => ({
-                        ...s,
-                        columns: s.columns.filter((x) => x.id !== c.id),
-                      }),
-                      "Coluna vazia removida.",
-                    )
-                  }
-                >
-                  Excluir
-                </Button>
-              </div>
-            ))}
+      {confirmation && (
+        <Modal title={confirmation.title} close={() => setConfirmation(null)}>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirmation(null)}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                confirmation.run();
+                setConfirmation(null);
+              }}
+            >
+              Confirmar
+            </Button>
           </div>
-          <Button
-            className="mt-4"
-            variant="outline"
-            onClick={() =>
-              update(
-                (s) => ({
-                  ...s,
-                  columns: [
-                    ...s.columns,
-                    {
-                      id: crypto.randomUUID(),
-                      name: "Nova fase",
-                      color: "#94a3b8",
-                    },
-                  ],
-                }),
-                "Coluna criada.",
-              )
-            }
+        </Modal>
+      )}
+      {phaseAction && rh && (
+        <Modal title={phaseAction.action} close={() => setPhaseAction(null)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { id, action } = phaseAction;
+              if (action === "Excluir fase") {
+                if (id === "done") return;
+                const cards = state.processes.filter((p) => p.column === id);
+                if (
+                  cards.length &&
+                  !state.columns.some((c) => c.id === transfer && c.id !== id)
+                ) {
+                  setPhaseError("Selecione a fase de destino.");
+                  return;
+                }
+                if (transfer === "done" && cards.some((p) => pending(p) > 0)) {
+                  setPhaseError(
+                    "Há atividades obrigatórias pendentes. Selecione outra fase.",
+                  );
+                  return;
+                }
+                update(
+                  (s) => ({
+                    ...s,
+                    columns: s.columns.filter((c) => c.id !== id),
+                    processes: s.processes.map((p) =>
+                      p.column === id ? { ...p, column: transfer } : p,
+                    ),
+                  }),
+                  "Fase excluída; registros preservados.",
+                );
+              } else if (action === "Alterar cor")
+                update(
+                  (s) => ({
+                    ...s,
+                    columns: s.columns.map((c) =>
+                      c.id === id ? { ...c, color: phaseColor } : c,
+                    ),
+                  }),
+                  "Cor da fase alterada.",
+                );
+              else {
+                if (!phaseName.trim()) return;
+                update(
+                  (s) => ({
+                    ...s,
+                    columns:
+                      action === "Criar nova fase"
+                        ? s.columns.flatMap((c) =>
+                            c.id === id
+                              ? [
+                                  c,
+                                  {
+                                    id: crypto.randomUUID(),
+                                    name: phaseName.trim(),
+                                    color: phaseColor,
+                                  },
+                                ]
+                              : [c],
+                          )
+                        : s.columns.map((c) =>
+                            c.id === id ? { ...c, name: phaseName.trim() } : c,
+                          ),
+                  }),
+                  "Fase salva.",
+                );
+              }
+              setPhaseAction(null);
+            }}
           >
-            <Plus />
-            Adicionar coluna
-          </Button>
+            {phaseAction.action === "Excluir fase" ? (
+              <>
+                <p>
+                  Excluir esta fase? Os registros dos processos serão
+                  preservados.
+                </p>
+                {state.processes.some((p) => p.column === phaseAction.id) && (
+                  <label className="block text-sm">
+                    Transferir cards para
+                    <Select
+                      value={transfer}
+                      onChange={(e) => setTransfer(e.target.value)}
+                      required
+                    >
+                      <option value="">Selecionar fase</option>
+                      {state.columns
+                        .filter((c) => c.id !== phaseAction.id)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </Select>
+                  </label>
+                )}
+              </>
+            ) : phaseAction.action === "Alterar cor" ? (
+              <label>
+                Cor da fase
+                <input
+                  aria-label="Cor da fase"
+                  type="color"
+                  value={phaseColor}
+                  onChange={(e) => setPhaseColor(e.target.value)}
+                />
+              </label>
+            ) : (
+              <label>
+                Nome da fase
+                <Input
+                  aria-label="Nome da fase"
+                  required
+                  value={phaseName}
+                  onChange={(e) => setPhaseName(e.target.value)}
+                />
+              </label>
+            )}
+            {phaseError && <p role="alert">{phaseError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPhaseAction(null)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit">
+                {phaseAction.action === "Excluir fase"
+                  ? "Excluir fase"
+                  : "Salvar"}
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>
@@ -1642,26 +1665,6 @@ function Empty({ text }: { text: string }) {
     </p>
   );
 }
-function Events({ events }: { events: State["events"] }) {
-  return (
-    <div className="max-h-96 space-y-4 overflow-y-auto">
-      {events.length ? (
-        events.map((e) => (
-          <div key={e.id} className="border-l-2 border-orange-200 pl-4">
-            <p className="text-sm leading-5">{e.text}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              {e.actor} · {new Date(e.at).toLocaleString("pt-BR")}
-            </p>
-          </div>
-        ))
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Nenhuma atividade registrada nesta demonstração.
-        </p>
-      )}
-    </div>
-  );
-}
 function NewProcess({
   state,
   scope,
@@ -1682,15 +1685,13 @@ function NewProcess({
   const [institutionalId, setInstitutional] = useState("");
   const [technicalId, setTechnical] = useState("");
   const [start, setStart] = useState(new Date().toISOString().slice(0, 10));
-  const [duration, setDuration] = useState(offboarding ? 30 : 90);
+  const [duration, setDuration] = useState(offboarding ? "30" : "90");
   const [error, setError] = useState("");
   const applicable = state.templates.filter(
     (t) =>
       person &&
       t.status === "Aprovado" &&
       t.contract === person.contract &&
-      (t.sector === "Todos" || t.sector === person.sector) &&
-      (t.job === "Todos" || t.job === person.job) &&
       (!offboarding || t.termination === termination),
   );
   const candidates = (track: Template["track"]) =>
@@ -1724,10 +1725,19 @@ function NewProcess({
           return;
         }
         try {
-          if (!start || duration < 1 || duration > 730)
+          if (
+            !start ||
+            !duration.trim() ||
+            Number(duration) < 1 ||
+            Number(duration) > 730
+          )
             throw Error("Confira o início e a duração.");
           const tracks = compose(
-            [institution, technical],
+            [institution, technical].map((t) => ({
+              ...t,
+              sector: "Todos",
+              job: "Todos",
+            })),
             person.contract,
             person.sector,
             person.job,
@@ -1747,7 +1757,7 @@ function NewProcess({
             contract: person.contract,
             termination: offboarding ? termination : undefined,
             start,
-            duration,
+            duration: Number(duration),
             column: state.columns[0].id,
             archived: false,
           });
@@ -1769,7 +1779,7 @@ function NewProcess({
             const selected = people.find((p) => p.id === e.target.value);
             if (selected)
               setDuration(
-                offboarding ? 30 : defaultDuration(selected.contract),
+                String(offboarding ? 30 : defaultDuration(selected.contract)),
               );
           }}
         >
@@ -1850,7 +1860,7 @@ function NewProcess({
             min={1}
             max={730}
             value={duration}
-            onChange={(e) => setDuration(Number(e.target.value))}
+            onChange={(e) => setDuration(e.target.value)}
           />
         </label>
       </div>
@@ -1872,5 +1882,31 @@ function NewProcess({
         Iniciar processo
       </Button>
     </form>
+  );
+}
+
+function DurationInput({
+  value,
+  onCommit,
+}: {
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  return (
+    <Input
+      aria-label="Duração da jornada"
+      type="number"
+      min={1}
+      max={730}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const n = Number(draft);
+        if (draft.trim() && Number.isInteger(n) && n >= 1 && n <= 730)
+          onCommit(n);
+        else setDraft(String(value));
+      }}
+    />
   );
 }

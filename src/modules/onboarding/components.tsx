@@ -212,6 +212,7 @@ export function StageEditor({
   cancel: () => void;
 }) {
   const [stage, set] = useState(() => structuredClone(initial));
+  const [days, setDays] = useState(String(initial.days));
   const [error, setError] = useState("");
   const block = (id: string, patch: Partial<ContentBlock>) =>
     set((s) => ({
@@ -291,8 +292,8 @@ export function StageEditor({
             type="number"
             min={0}
             max={730}
-            value={stage.days}
-            onChange={(e) => set({ ...stage, days: Number(e.target.value) })}
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
           />
         </label>
         <label className="flex items-center gap-2 text-xs">
@@ -517,9 +518,10 @@ export function StageEditor({
           onClick={() => {
             if (
               !stage.name.trim() ||
-              !Number.isFinite(stage.days) ||
-              stage.days < 0 ||
-              stage.days > 730 ||
+              !days.trim() ||
+              !Number.isFinite(Number(days)) ||
+              Number(days) < 0 ||
+              Number(days) > 730 ||
               stage.tasks.some((t) => !t.title.trim())
             ) {
               setError(
@@ -529,6 +531,7 @@ export function StageEditor({
             }
             save({
               ...stage,
+              days: Number(days),
               owner: administrativeOnly
                 ? "RH"
                 : operationalOnly
