@@ -89,19 +89,21 @@ export function PeopleSettings() {
   return (
     <div className="space-y-5">
       <nav className="flex flex-wrap gap-2" aria-label="Configurações">
-        {Object.entries(labels).map(([key, label]) => (
-          <Button
-            key={key}
-            variant={tab === key ? "default" : "outline"}
-            onClick={() => {
-              setTab(key as keyof Settings);
-              setDraft(null);
-              setError("");
-            }}
-          >
-            {label}
-          </Button>
-        ))}
+        {Object.entries(labels)
+          .filter(([key]) => key !== "units")
+          .map(([key, label]) => (
+            <Button
+              key={key}
+              variant={tab === key ? "default" : "outline"}
+              onClick={() => {
+                setTab(key as keyof Settings);
+                setDraft(null);
+                setError("");
+              }}
+            >
+              {label}
+            </Button>
+          ))}
       </nav>
       <Panel>
         <div className="mb-5 flex justify-between gap-3">

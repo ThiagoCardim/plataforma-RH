@@ -31,7 +31,7 @@ export function Field({
   required?: boolean;
 }) {
   return (
-    <label className="grid gap-2 text-sm">
+    <label className="grid content-start gap-2 text-sm">
       {label}
       {required ? " *" : ""}
       {type === "textarea" ? (
@@ -42,6 +42,7 @@ export function Field({
         />
       ) : (
         <Input
+          className="h-11"
           type={type}
           step={type === "number" ? "any" : undefined}
           min={type === "number" ? 0 : undefined}
@@ -65,9 +66,14 @@ export function Choice({
   options: { value: string; label: string }[];
 }) {
   return (
-    <label className="grid gap-2 text-sm">
+    <label className="grid content-start gap-2 text-sm">
       {label}
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select
+        aria-label={label}
+        className="h-11"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         <option value="">Selecionar</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>

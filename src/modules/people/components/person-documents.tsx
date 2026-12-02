@@ -1,11 +1,13 @@
 "use client";
+import { Folder, ArrowLeft } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Upload } from "@/modules/academy/components";
 import { FileCard } from "@/modules/documents/file-card";
 import { Field, Choice, Panel } from "./registry-ui";
 import type { PersonRecord, Settings } from "../registry";
-import { types } from "../registry";
+
 import {
   contractOf,
   documentSituation,
@@ -59,12 +61,18 @@ export function PersonDocuments({
   settings,
   scope,
   onAction,
+  compact = false,
 }: {
+  compact?: boolean;
   person: PersonRecord;
   settings: Settings;
   scope: DocumentScope;
   onAction: (a: DocumentAction) => string;
 }) {
+  const [folder, setFolder] = useState("");
+  const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const manager = scope.mode === "management";
   const [message, setMessage] = useState("");
   const [showArchived, setArchived] = useState(false);
@@ -98,17 +106,81 @@ export function PersonDocuments({
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Documentos · {types[type]}</h2>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
-          Mostrar arquivados
-        </label>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <span>
+            {
+              person.documents.filter(
+                (d) =>
+                  !d.archivedAt &&
+                  d.categoryId !== "invoices" &&
+                  visibleDocument(d, person, settings, scope) &&
+                  d.versions.length,
+              ).length
+            }{" "}
+            documentos
+          </span>
+          <span>
+            {
+              allowedTypes.filter(
+                (t) =>
+                  t.categoryId !== "invoices" &&
+                  !person.documents.some(
+                    (d) =>
+                      !d.archivedAt &&
+                      d.requirementId === t.id &&
+                      d.versions.length,
+                  ),
+              ).length
+            }{" "}
+            pendências
+          </span>
+          <span>
+            {
+              person.documents.filter(
+                (d) =>
+                  !d.archivedAt &&
+                  visibleDocument(d, person, settings, scope) &&
+                  documentSituation(d) === "Vencido",
+              ).length
+            }{" "}
+            vencidos
+          </span>
+        </div>
+        <div className="flex gap-2">
+          {manager && !compact && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRequesting(!requesting)}
+            >
+              Solicitar documento
+            </Button>
+          )}
+          <Button type="button" onClick={() => setAdding(!adding)}>
+            Adicionar documento
+          </Button>
+        </div>
       </div>
-      {manager && (
+      {!compact && (
+        <div className="flex flex-wrap items-center gap-4">
+          <Input
+            aria-label="Buscar documentos"
+            placeholder="Buscar documentos"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="max-w-sm"
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setArchived(e.target.checked)}
+            />
+            Mostrar arquivados
+          </label>
+        </div>
+      )}
+      {manager && requesting && (
         <Panel>
           <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
             <Choice
@@ -131,64 +203,96 @@ export function PersonDocuments({
           </div>
         </Panel>
       )}
-      <Panel>
-        <details>
-          <summary className="cursor-pointer text-sm font-semibold">
-            Anexar documento
-          </summary>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {manager ? (
-              <>
-                <Field label="Nome" value={newName} onChange={setNewName} />
+      {adding && (
+        <Panel>
+          <details open>
+            <summary className="cursor-pointer text-sm font-semibold">
+              Anexar documento
+            </summary>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {manager ? (
+                <>
+                  <Field label="Nome" value={newName} onChange={setNewName} />
+                  <Choice
+                    label="Categoria"
+                    value={category}
+                    onChange={setCategory}
+                    options={categories
+                      .filter(
+                        (c) =>
+                          c.active &&
+                          c.id !== "invoices" &&
+                          !restricted(c.id, settings),
+                      )
+                      .map((c) => ({ value: c.id, label: c.name }))}
+                  />
+                </>
+              ) : (
                 <Choice
-                  label="Categoria"
-                  value={category}
-                  onChange={setCategory}
-                  options={categories
-                    .filter(
-                      (c) =>
-                        c.active &&
-                        c.id !== "invoices" &&
-                        !restricted(c.id, settings),
-                    )
-                    .map((c) => ({ value: c.id, label: c.name }))}
+                  label="Tipo de documento"
+                  value={typeId}
+                  onChange={setType}
+                  options={allowedTypes
+                    .filter((t) => t.categoryId !== "invoices")
+                    .map((t) => ({ value: t.id, label: t.name }))}
                 />
-              </>
-            ) : (
-              <Choice
-                label="Tipo de documento"
-                value={typeId}
-                onChange={setType}
-                options={allowedTypes
-                  .filter((t) => t.categoryId !== "invoices")
-                  .map((t) => ({ value: t.id, label: t.name }))}
+              )}
+              <Upload
+                label="Arquivo fictício (até 10 MB)"
+                onFile={(file) => {
+                  const t = allowedTypes.find((t) => t.id === typeId);
+                  const existing =
+                    !manager &&
+                    person.documents.find(
+                      (d) => !d.archivedAt && d.requirementId === typeId,
+                    );
+                  if (existing) run({ kind: "upload", id: existing.id, file });
+                  else
+                    run({
+                      kind: "create",
+                      name: manager ? newName : (t?.name ?? ""),
+                      categoryId: manager ? category : (t?.categoryId ?? ""),
+                      typeId: manager ? undefined : typeId,
+                      file,
+                    });
+                }}
               />
-            )}
-            <Upload
-              label="Arquivo fictício (até 10 MB)"
-              onFile={(file) => {
-                const t = allowedTypes.find((t) => t.id === typeId);
-                const existing =
-                  !manager &&
-                  person.documents.find(
-                    (d) => !d.archivedAt && d.requirementId === typeId,
-                  );
-                if (existing) run({ kind: "upload", id: existing.id, file });
-                else
-                  run({
-                    kind: "create",
-                    name: manager ? newName : (t?.name ?? ""),
-                    categoryId: manager ? category : (t?.categoryId ?? ""),
-                    typeId: manager ? undefined : typeId,
-                    file,
-                  });
-              }}
-            />
-          </div>
-        </details>
-      </Panel>
+            </div>
+          </details>
+        </Panel>
+      )}
+      {!compact && !folder && !search && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {categories
+            .filter((c) => c.id !== "invoices")
+            .map((c) => (
+              <button
+                type="button"
+                key={c.id}
+                onClick={() => setFolder(c.id)}
+                className="rounded-2xl border bg-white p-5 text-left transition hover:border-orange-300 hover:shadow-sm"
+              >
+                <Folder className="mb-5 text-orange-500" size={34} />
+                <h3 className="font-semibold">{c.name}</h3>
+                <p className="mt-2 text-xs">
+                  {restricted(c.id, settings)
+                    ? "Acesso restrito"
+                    : `${person.documents.filter((d) => d.categoryId === c.id && !d.archivedAt && visibleDocument(d, person, settings, scope)).filter((d) => d.versions.length).length} arquivos`}
+                </p>
+              </button>
+            ))}
+        </div>
+      )}
+      {folder && !compact && (
+        <Button type="button" variant="ghost" onClick={() => setFolder("")}>
+          <ArrowLeft size={16} />
+          Todas as pastas
+        </Button>
+      )}
       {categories
-        .filter((c) => c.id !== "invoices")
+        .filter(
+          (c) => c.id !== "invoices" && (compact || search || c.id === folder),
+        )
         .map((c) => {
           const locked = restricted(c.id, settings);
           const docs = locked
@@ -196,6 +300,10 @@ export function PersonDocuments({
             : person.documents.filter(
                 (d) =>
                   d.categoryId === c.id &&
+                  (!search ||
+                    d.name
+                      .toLocaleLowerCase()
+                      .includes(search.toLocaleLowerCase())) &&
                   (showArchived || !d.archivedAt) &&
                   visibleDocument(d, person, settings, scope),
               );
@@ -204,6 +312,10 @@ export function PersonDocuments({
             : allowedTypes.filter(
                 (t) =>
                   t.categoryId === c.id &&
+                  (!search ||
+                    t.name
+                      .toLocaleLowerCase()
+                      .includes(search.toLocaleLowerCase())) &&
                   !person.documents.some(
                     (d) => d.requirementId === t.id && !d.archivedAt,
                   ),
@@ -211,7 +323,7 @@ export function PersonDocuments({
           if (!manager && !docs.length && !missing.length) return null;
           return (
             <section key={c.id} className="rounded-2xl border bg-white">
-              <details open={c.id === "personal"}>
+              <details open>
                 <summary className="cursor-pointer list-inside px-5 py-4 text-sm font-semibold">
                   {c.name}
                   {locked
@@ -255,15 +367,41 @@ export function PersonDocuments({
                           />
                         </div>
                       ))}
-                      {docs.map((d) => (
-                        <DocumentCard
-                          key={d.id}
-                          document={d}
-                          settings={settings}
-                          scope={scope}
-                          onAction={run}
-                        />
-                      ))}
+                      {docs.map((d) =>
+                        compact ? (
+                          <div
+                            key={d.id}
+                            className="flex flex-wrap justify-between gap-4 rounded-xl border p-4"
+                          >
+                            <div>
+                              <p className="text-sm font-medium">{d.name}</p>
+                              <p className="text-xs">
+                                {d.versions.length
+                                  ? "Arquivo recebido"
+                                  : "Pendente"}
+                              </p>
+                            </div>
+                            <Upload
+                              label={
+                                d.versions.length
+                                  ? "Substituir arquivo"
+                                  : "Enviar arquivo"
+                              }
+                              onFile={(file) =>
+                                run({ kind: "upload", id: d.id, file })
+                              }
+                            />
+                          </div>
+                        ) : (
+                          <DocumentCard
+                            key={d.id}
+                            document={d}
+                            settings={settings}
+                            scope={scope}
+                            onAction={run}
+                          />
+                        ),
+                      )}
                       {!missing.length && !docs.length && (
                         <p className="text-sm">
                           Nenhum documento nesta categoria.
@@ -276,14 +414,6 @@ export function PersonDocuments({
             </section>
           );
         })}
-      {type === "pj" && (
-        <Invoices
-          person={person}
-          settings={settings}
-          scope={scope}
-          onAction={run}
-        />
-      )}
     </div>
   );
 }
@@ -432,7 +562,10 @@ function DocumentCard({
         </div>
       )}
       {manager && !d.archivedAt && d.versions.length > 0 && (
-        <div className="mt-5 rounded-xl border border-orange-100 p-4">
+        <details className="mt-5 rounded-xl border border-orange-100 p-4">
+          <summary className="cursor-pointer text-sm font-medium">
+            Conferir documento
+          </summary>
           <Field
             label="Comentário da conferência"
             type="textarea"
@@ -474,7 +607,7 @@ function DocumentCard({
               Solicitar correção
             </Button>
           </div>
-        </div>
+        </details>
       )}
       <details className="mt-4">
         <summary className="cursor-pointer text-xs font-medium">
@@ -500,7 +633,7 @@ function DocumentCard({
     </article>
   );
 }
-function Invoices({
+export function Invoices({
   person: p,
   settings,
   scope,

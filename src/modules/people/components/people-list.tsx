@@ -158,7 +158,11 @@ export function PeopleList() {
                   <h2 className="font-semibold group-hover:text-orange-600">
                     {p.displayName || p.name}
                   </h2>
-                  <p className="mt-1 text-sm">{latest(p)?.position}</p>
+                  <p className="mt-1 text-sm">
+                    {latest(p)?.type === "clt"
+                      ? latest(p)?.position
+                      : types[latest(p)!.type]}
+                  </p>
                   <p className="mt-2 text-xs">
                     {latest(p)?.department} · {types[latest(p)!.type]}
                   </p>
@@ -203,7 +207,11 @@ function OrgChart() {
           <Photo person={p} />
           <div>
             <p className="font-semibold">{p.displayName || p.name}</p>
-            <p className="text-sm">{latest(p)?.position}</p>
+            <p className="text-sm">
+              {latest(p)?.type === "clt"
+                ? latest(p)?.position
+                : types[latest(p)!.type]}
+            </p>
             <span className="text-xs text-orange-700">
               {latest(p)?.department} · {children.length} na equipe
             </span>

@@ -236,8 +236,8 @@ export function validateRecord(
       return "Confira o início e o término dos contratos.";
     if (hasOverlap(p.engagements, e))
       return "Os contratos não podem ter períodos sobrepostos. Encerre o anterior antes de um novo ingresso.";
-    if (!e.department || !e.position || !e.unit)
-      return "Informe setor, cargo e unidade.";
+    if (!e.department || (e.type === "clt" && !e.position))
+      return "Informe o setor e, para CLT, o cargo.";
     for (const key of ["amount", "hours"]) {
       if (
         e.terms[key] &&
@@ -249,12 +249,12 @@ export function validateRecord(
     const visited = new Set([p.id]);
     while (id) {
       if (visited.has(id))
-        return "O responsável não pode gerar uma hierarquia circular.";
+        return "O supervisor não pode gerar uma hierarquia circular.";
       visited.add(id);
       const leader = state.people.find(
         (x) => x.id === id && x.organizationId === org,
       );
-      if (!leader) return "Selecione um responsável desta organização.";
+      if (!leader) return "Selecione um supervisor desta organização.";
       id = latest(leader)?.leaderId ?? "";
     }
   }
