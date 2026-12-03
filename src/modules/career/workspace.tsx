@@ -1,17 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Search,
-  Plus,
-  Pencil,
-  ArrowUpRight,
-  Route,
-  Users,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, ArrowUpRight, Route, Users, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "../onboarding/components";
@@ -39,6 +30,7 @@ import {
   implementEvolution,
   monthlyDifference,
 } from "./path-model";
+import { LevelSalary } from "./level-salary";
 import { CareerOverview, AscendingPath } from "./path-visuals";
 import {
   LevelForm,
@@ -69,17 +61,17 @@ export function CareerWorkspace({
 }) {
   const management = admin(scope),
     key = planKey(scope);
-  const [data, setData] = useState<{ registry: Registry; plan: Plan } | null>(
-      null,
-    ),
+  const [data, setData] = useState<{
+      registry: Registry;
+      plan: Plan;
+      ownLevel?: string;
+    } | null>(null),
     [loadingError, setLoadingError] = useState("");
   const [tab, setTab] = useState("Visão Geral"),
     [path, setPath] = useState<Level["path"]>("technical"),
     [sectorId, setSector] = useState(""),
     [requestedSector, setRequestedSector] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null),
-    [query, setQuery] = useState(""),
-    [salarySector, setSalarySector] = useState(""),
     [status, setStatus] = useState(""),
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
@@ -105,6 +97,23 @@ export function CareerWorkspace({
             ? registry
             : { ...registry, people: [], settingsHistory: [] },
           plan,
+          ownLevel:
+            peopleContext.mode === "self"
+              ? registry.people
+                  .find((p) => p.id === peopleContext.ownPersonId)
+                  ?.engagements.find(
+                    (e) =>
+                      e.start <=
+                        new Date().toLocaleDateString("en-CA", {
+                          timeZone: "America/Sao_Paulo",
+                        }) &&
+                      (!e.end ||
+                        e.end >=
+                          new Date().toLocaleDateString("en-CA", {
+                            timeZone: "America/Sao_Paulo",
+                          })),
+                  )?.terms.careerLevelId
+              : undefined,
         });
         setLoadingError("");
       }
@@ -114,7 +123,15 @@ export function CareerWorkspace({
           "Não foi possível abrir os dados locais. Recarregue a página para tentar novamente.",
         );
     }
-  }, [key, peopleContext.storageKey, peopleContext.org, scope.org, management]);
+  }, [
+    key,
+    peopleContext.storageKey,
+    peopleContext.org,
+    scope.org,
+    management,
+    peopleContext.ownPersonId,
+    peopleContext.mode,
+  ]);
   useEffect(() => {
     alive.current = true;
     void Promise.resolve().then(reload);
@@ -191,12 +208,7 @@ export function CareerWorkspace({
       (path === "leadership" || l.sectorId === activeSector?.id),
   );
   const tabs = management
-    ? [
-        "Visão Geral",
-        "Trilhas de Carreira",
-        "Cargos e Salários",
-        "Evoluções e Reajustes",
-      ]
+    ? ["Visão Geral", "Trilhas de Carreira", "Evoluções e Reajustes"]
     : ["Visão Geral", "Trilhas de Carreira"];
   const selectedEvolution =
     dialog && "id" in dialog
@@ -255,18 +267,6 @@ export function CareerWorkspace({
       ];
     }, "Ordem dos níveis atualizada.");
   }
-  const filteredRanges = plan.ranges.filter(
-    (range) =>
-      (!salarySector || range.sectorId === salarySector) &&
-      normalize(
-        [
-          registry.settings.sectors.find((s) => s.id === range.sectorId)?.name,
-          registry.settings.positions.find((p) => p.id === range.positionId)
-            ?.name,
-          plan.levels.find((l) => l.id === range.levelId)?.name,
-        ].join(" "),
-      ).includes(normalize(query)),
-  );
   return (
     <div data-career-workspace className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -398,6 +398,7 @@ export function CareerWorkspace({
           ) : (
             <AscendingPath
               levels={trackLevels}
+              currentLevel={data.ownLevel}
               management={management}
               select={(value) => open({ kind: "level", value, editing: false })}
               edit={(value) => open({ kind: "level", value, editing: true })}
@@ -406,156 +407,6 @@ export function CareerWorkspace({
               newLevel={newLevel}
             />
           )}
-        </>
-      )}
-      {management && tab === "Cargos e Salários" && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-44 flex-1">
-              <Search
-                size={15}
-                className="absolute left-3 top-3 text-muted-foreground"
-              />
-              <Input
-                aria-label="Buscar cargos e níveis"
-                className="h-9 pl-9"
-                placeholder="Buscar cargo ou nível…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <Select
-              aria-label="Setor dos salários"
-              className="h-9 w-auto"
-              value={salarySector}
-              onChange={(e) => setSalarySector(e.target.value)}
-            >
-              <option value="">Todos os setores</option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-            <Button
-              size="sm"
-              disabled={!sectors.length}
-              onClick={() =>
-                open({
-                  kind: "range",
-                  value: {
-                    id: crypto.randomUUID(),
-                    sectorId: salarySector || sectors[0]?.id || "",
-                    positionId: "",
-                    levelId: "",
-                    min: 0,
-                    reference: 0,
-                    max: 0,
-                  },
-                })
-              }
-            >
-              <Plus />
-              Nova faixa
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Valores fictícios e editáveis. Carreiras técnica e de liderança têm
-            remunerações independentes.
-          </p>
-          <div className="overflow-x-auto rounded-xl border bg-card">
-            <table className="w-full whitespace-nowrap text-left text-sm">
-              <thead className="bg-muted/50 text-xs">
-                <tr>
-                  {[
-                    "Setor",
-                    "Cargo ou posição",
-                    "Nível",
-                    "Valor mínimo",
-                    "Valor de referência",
-                    "Valor máximo",
-                    "Ações",
-                  ].map((h) => (
-                    <th key={h} className="px-3 py-2.5 font-medium">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRanges.map((range) => {
-                  const level = plan.levels.find((l) => l.id === range.levelId),
-                    sector = registry.settings.sectors.find(
-                      (s) => s.id === range.sectorId,
-                    );
-                  return (
-                    <tr key={range.id} className="border-t">
-                      <td className="px-3 py-2">
-                        {sector?.name ?? "Setor anterior"}
-                        {sector && !sector.active && (
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            (inativo)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        {level?.intern
-                          ? `Estágio · ${range.hours ?? "—"}h`
-                          : (registry.settings.positions.find(
-                              (p) => p.id === range.positionId,
-                            )?.name ?? "Cargo anterior")}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="font-medium">
-                          {level?.name ?? "Nível anterior"}
-                        </span>
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          {level?.path === "leadership"
-                            ? "Liderança"
-                            : "Técnica"}
-                        </span>
-                      </td>
-                      {[range.min, range.reference, range.max].map((n, i) => (
-                        <td key={i} className="px-3 py-2 tabular-nums">
-                          {brl(n)}
-                        </td>
-                      ))}
-                      <td className="px-3 py-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`Editar faixa ${level?.name} ${range.hours ?? ""}`}
-                          onClick={() => open({ kind: "range", value: range })}
-                        >
-                          <Pencil />
-                          Editar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            open({ kind: "delete-range", id: range.id })
-                          }
-                        >
-                          Excluir
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!filteredRanges.length && (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      className="p-8 text-center text-muted-foreground"
-                    >
-                      Nenhuma faixa encontrada.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
         </>
       )}
       {management && tab === "Evoluções e Reajustes" && (
@@ -650,6 +501,28 @@ export function CareerWorkspace({
           ) : (
             <>
               <LevelContent level={dialog.value} />
+              {management && (
+                <LevelSalary
+                  level={dialog.value}
+                  plan={plan}
+                  registry={registry}
+                  save={async (value) => {
+                    await persist(
+                      (p, r) => [saveRange(p, r, scope, value), r],
+                      "Faixa salva.",
+                    );
+                  }}
+                  remove={async (id) => {
+                    await persist(
+                      (p, r) => [
+                        { ...p, ranges: p.ranges.filter((x) => x.id !== id) },
+                        r,
+                      ],
+                      "Faixa excluída.",
+                    );
+                  }}
+                />
+              )}
               {management && (
                 <Button
                   className="mt-4"

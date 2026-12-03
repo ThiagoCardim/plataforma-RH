@@ -1,6 +1,6 @@
 # Plano de Carreira — trajetórias e evoluções locais
 
-A interface conserva as quatro abas: Visão Geral, Trilhas de Carreira, Cargos e Salários e Evoluções e Reajustes. Os guardas reais de servidor e o isolamento do simulador foram preservados. Profissionais CLT/Estágio têm apenas as duas abas públicas; PJ permanece fora do módulo. RH conduz análises, Diretoria decide sem autoaprovação e RH efetiva por ação expressa.
+A interface usa três abas gerenciais: Visão Geral, Trilhas de Carreira e Evoluções e Reajustes. As faixas salariais são gerenciadas dentro do modal de cada nível, exclusivamente por RH/Diretoria; a identidade da faixa (setor, cargo, nível, trilha e jornada de estágio) permanece preservada. Os guardas reais de servidor e o isolamento do simulador foram preservados. Profissionais CLT/Estágio têm apenas as duas abas públicas; PJ permanece fora do módulo. RH conduz análises, Diretoria decide sem autoaprovação e RH efetiva por ação expressa.
 
 ## Fontes e compatibilidade
 
@@ -23,3 +23,5 @@ Aprovação não altera o cadastro. O RH pode reabrir uma aprovação para revis
 ## Validação proporcional
 
 Lint dos arquivos alterados, TypeScript e compilação. Verificações pontuais, com dados sintéticos locais: independência das aprovações, vínculo CLT na efetivação de estágio, preservação do histórico, bloqueio de repetição/organização indevida, valores nominais, edição/ordenação/exclusão de nível, faixas independentes, persistência conjunta no cadastro, abas públicas sem finanças e tela pequena. Nenhuma suíte ampla ou teste com serviço remoto foi necessário.
+
+As trilhas e o banner têm refinamentos visuais com movimento reduzido via CSS. “Você está aqui” usa somente o enquadramento do próprio cadastro no contexto pessoal; não se presume associação com o primeiro registro administrativo.

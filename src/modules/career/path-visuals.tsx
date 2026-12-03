@@ -10,6 +10,10 @@ import {
   Route,
   MoreHorizontal,
   Plus,
+  Sprout,
+  Layers,
+  Gem,
+  Award,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -71,6 +75,8 @@ export function CareerOverview({
               opacity=".25"
             />
             <path
+              className="career-route career-route-a"
+              pathLength="1"
               d="M64 246c23-92 74-61 119-101 38-33 37-79 73-93"
               fill="none"
               stroke="#f97316"
@@ -78,11 +84,23 @@ export function CareerOverview({
               strokeLinecap="round"
             />
             <path
+              className="career-route career-route-b"
+              pathLength="1"
               d="M427 246c-15-54-46-50-61-88-22-53-18-89-55-110"
               fill="none"
               stroke="#ffcf99"
               strokeWidth="4"
               strokeLinecap="round"
+            />
+            <circle
+              className="career-traveler career-traveler-a"
+              r="5"
+              fill="#ffb369"
+            />
+            <circle
+              className="career-traveler career-traveler-b"
+              r="5"
+              fill="#ffe3bd"
             />
             <circle cx="255" cy="52" r="5" fill="#f97316" />
             <circle cx="311" cy="48" r="5" fill="#ffcf99" />
@@ -113,7 +131,7 @@ export function CareerOverview({
         ].map(({ name, icon: Icon, text, items }) => (
           <article
             key={name}
-            className="relative rounded-xl border bg-card p-5"
+            className="relative career-overview-card rounded-xl border bg-card p-5"
           >
             <div className="mb-3 flex items-center gap-3">
               <span className="rounded-xl bg-orange-50 p-2.5 text-primary">
@@ -144,7 +162,7 @@ export function CareerOverview({
             <button
               key={name}
               onClick={() => explore(name)}
-              className="group flex items-center gap-3 rounded-xl border bg-card p-4 text-left transition hover:border-orange-300 hover:shadow-sm motion-reduce:transition-none"
+              className="career-overview-card group flex items-center gap-3 rounded-xl border bg-card p-4 text-left transition hover:border-orange-300 hover:shadow-sm motion-reduce:transition-none"
             >
               <Icon size={21} className="shrink-0 text-primary" />
               <span className="flex-1 text-sm font-semibold">{name}</span>
@@ -161,6 +179,7 @@ export function CareerOverview({
 }
 export function AscendingPath({
   levels,
+  currentLevel,
   management,
   select,
   edit,
@@ -169,6 +188,7 @@ export function AscendingPath({
   newLevel,
 }: {
   levels: Level[];
+  currentLevel?: string;
   management: boolean;
   select: (l: Level) => void;
   edit: (l: Level) => void;
@@ -216,7 +236,19 @@ export function AscendingPath({
               {group.map((l) => (
                 <article
                   key={l.id}
-                  className="group relative rounded-xl border border-orange-100 bg-white shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
+                  data-stage={
+                    l.intern
+                      ? "intern"
+                      : l.path === "leadership"
+                        ? "leader"
+                        : l.name.startsWith("Sênior")
+                          ? "senior"
+                          : l.name.startsWith("Pleno")
+                            ? "mid"
+                            : "junior"
+                  }
+                  data-current={l.id === currentLevel}
+                  className="career-level group relative rounded-xl border bg-white shadow-sm"
                 >
                   <button
                     onClick={() => select(l)}
@@ -229,6 +261,24 @@ export function AscendingPath({
                           ? "Liderança"
                           : "Desenvolvimento técnico"}
                     </p>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="career-level-icon rounded-lg p-2">
+                        {l.intern ? (
+                          <Sprout size={18} />
+                        ) : l.path === "leadership" ? (
+                          <Award size={18} />
+                        ) : l.name.startsWith("Sênior") ? (
+                          <Gem size={18} />
+                        ) : (
+                          <Layers size={18} />
+                        )}
+                      </span>
+                      {l.id === currentLevel && (
+                        <span className="rounded-full bg-stone-900 px-2 py-1 text-[10px] font-semibold text-white">
+                          Você está aqui
+                        </span>
+                      )}
+                    </div>
                     <h3 className="text-lg font-semibold">{l.name}</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {l.intern
