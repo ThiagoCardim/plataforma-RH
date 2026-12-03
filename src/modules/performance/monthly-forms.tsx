@@ -1,4 +1,5 @@
 "use client";
+import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
 import { useState } from "react";
 import { Plus, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,8 @@ export function MonthlyEvaluationForm({
       improvements: e.improvements ?? "",
       feedback: e.feedback ?? "",
     }),
-    [internal, setInternal] = useState("");
+    [internal, setInternal] = useState(""),
+    [reference, setReference] = useState(e.cycle.start.slice(0, 7));
   const p = state.people.find((p) => p.id === e.person)!,
     editable =
       !!e.monthly &&
@@ -197,7 +199,7 @@ export function MonthlyEvaluationForm({
       <header className="flex items-center justify-between rounded-2xl bg-stone-900 p-5 text-white">
         <div>
           <p className="text-xs">
-            {e.cycle.name} · {e.status}
+            {periodLabel(e.cycle.start.slice(0, 7))} · {e.status}
           </p>
           <h3 className="mt-1 text-xl font-semibold">{p.name}</h3>
           <p className="text-sm text-orange-200">
@@ -215,6 +217,14 @@ export function MonthlyEvaluationForm({
           <span className="text-sm font-normal"> / 10</span>
         </strong>
       </header>
+      {editable && (
+        <PeriodSelect
+          required
+          value={reference}
+          onChange={setReference}
+          label="Mês e ano de referência"
+        />
+      )}
       {(e.cycle as { due?: string }).due && (
         <p className="text-xs">Prazo: {(e.cycle as { due?: string }).due}</p>
       )}
@@ -307,7 +317,15 @@ export function MonthlyEvaluationForm({
             onClick={() =>
               act(
                 (s) =>
-                  saveMonthlyEvaluation(s, scope, e.id, answers, text, false),
+                  saveMonthlyEvaluation(
+                    s,
+                    scope,
+                    e.id,
+                    answers,
+                    text,
+                    false,
+                    reference,
+                  ),
                 "Rascunho salvo.",
               )
             }
@@ -318,7 +336,15 @@ export function MonthlyEvaluationForm({
             onClick={() =>
               act(
                 (s) =>
-                  saveMonthlyEvaluation(s, scope, e.id, answers, text, true),
+                  saveMonthlyEvaluation(
+                    s,
+                    scope,
+                    e.id,
+                    answers,
+                    text,
+                    true,
+                    reference,
+                  ),
                 "Avaliação disponibilizada ao profissional.",
               )
             }
@@ -469,6 +495,7 @@ export function LeaderGoalForm({
           >
             <option>Quantitativo</option>
             <option>Qualitativo</option>
+            <option>Percentual</option>
           </Select>
         </label>
         <label className="text-sm">

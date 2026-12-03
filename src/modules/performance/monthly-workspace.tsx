@@ -35,6 +35,7 @@ import {
   saveMonthlyModel,
   goalScore,
   linkParticipant,
+  createMonthlyEvaluation,
 } from "./monthly-model";
 import { EvolutionChart, average, grade } from "./monthly-charts";
 import {
@@ -222,16 +223,38 @@ export function MonthlyWorkspace({
             Filtros
           </Button>
           <label className="relative flex min-w-0 items-center rounded-xl border bg-white shadow-sm">
-            <CalendarDays size={18} className="pointer-events-none absolute left-3 text-primary" />
+            <CalendarDays
+              size={18}
+              className="pointer-events-none absolute left-3 text-primary"
+            />
             <select
               aria-label="Mês de análise"
               className="h-10 w-[235px] max-w-full rounded-xl bg-transparent pl-10 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={tab === "Visão Geral" ? analysisMonth : m}
-              onChange={(event) => { if (tab === "Visão Geral") setAnalysisMonth(event.target.value); else setMonth(event.target.value); }}
+              onChange={(event) => {
+                if (tab === "Visão Geral") setAnalysisMonth(event.target.value);
+                else setMonth(event.target.value);
+              }}
             >
-              {Array.from(new Set([tab === "Visão Geral" ? analysisMonth : m, ...Array.from({ length: 49 }, (_, i) => month(i - 36))])).sort().reverse().map((value) => (
-                <option key={value} value={value}>{new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value + "-01T12:00:00Z")).replace(/^./, (letter) => letter.toUpperCase())}</option>
-              ))}
+              {Array.from(
+                new Set([
+                  tab === "Visão Geral" ? analysisMonth : m,
+                  ...Array.from({ length: 49 }, (_, i) => month(i - 36)),
+                ]),
+              )
+                .sort()
+                .reverse()
+                .map((value) => (
+                  <option key={value} value={value}>
+                    {new Intl.DateTimeFormat("pt-BR", {
+                      month: "long",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    })
+                      .format(new Date(value + "-01T12:00:00Z"))
+                      .replace(/^./, (letter) => letter.toUpperCase())}
+                  </option>
+                ))}
             </select>
           </label>
         </div>
@@ -724,6 +747,11 @@ export function MonthlyWorkspace({
             person={p}
             state={state}
             initialMonth={m}
+            create={(kind, reference) => {
+              void act((s) =>
+                createMonthlyEvaluation(s, scope, p.id, reference, kind),
+              );
+            }}
             scope={scope}
             open={(id) => setEvaluation(id)}
           />

@@ -1,4 +1,5 @@
 "use client";
+import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
 import { useState } from "react";
 import {
   ArrowDownRight,
@@ -183,12 +184,14 @@ export function ProfessionalDossier({
   initialMonth,
   scope,
   open,
+  create,
 }: {
   person: Member;
   state: MonthlyState;
   initialMonth: string;
   scope: Scope;
   open: (id: string) => void;
+  create?: (kind: string, reference: string) => void;
 }) {
   const [m, setMonth] = useState(initialMonth),
     [kind, setKind] = useState("Operacional");
@@ -199,23 +202,15 @@ export function ProfessionalDossier({
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-4">
-        <WallPhoto person={p} className="size-24" />
+        <WallPhoto person={p} className="size-14" />
         <div className="flex-1">
-          <h3 className="text-xl font-semibold">{p.name}</h3>
+          <h3 className="text-lg font-semibold">{p.name}</h3>
           <p className="text-sm">
             {p.sector} · {p.contract}
           </p>
           {p.functionId && <p className="mt-1 text-xs">{p.functionId}</p>}
         </div>
-        <Input
-          aria-label="Mês da ficha"
-          type="month"
-          className="w-40"
-          value={m}
-          onChange={(e) => {
-            if (/^\d{4}-\d{2}$/.test(e.target.value)) setMonth(e.target.value);
-          }}
-        />
+        <PeriodSelect value={m} onChange={setMonth} label="Competência" />
       </header>
       <div
         className={`grid gap-3 ${p.contract === "PJ" ? "" : "sm:grid-cols-2"}`}
@@ -240,14 +235,14 @@ export function ProfessionalDossier({
               key={k}
               onClick={() => setKind(k)}
               aria-pressed={kind === k}
-              className={`rounded-2xl border p-4 text-left ${kind === k ? "border-orange-300 bg-orange-50/40" : "bg-white"}`}
+              className={`rounded-2xl border p-3 text-left ${kind === k ? "border-orange-300 bg-orange-50/40" : "bg-white"}`}
             >
               <p className="text-sm font-semibold">
                 {k === "Operacional"
                   ? "Avaliação técnica"
                   : "Avaliação comportamental"}
               </p>
-              <strong className="my-2 block text-4xl tracking-tight">
+              <strong className="my-1 block text-2xl tracking-tight">
                 {grade(n)}
                 <span className="text-sm font-normal"> / 10</span>
               </strong>
@@ -267,6 +262,7 @@ export function ProfessionalDossier({
         })}
       </div>
       <EvolutionChart
+        compact
         rows={all.filter(
           (e) => e.status === "Publicada" && e.cycle.start.slice(0, 7) <= m,
         )}
@@ -322,30 +318,53 @@ export function ProfessionalDossier({
             </div>
           </>
         ) : (
-          <p className="text-sm">Nenhum resultado disponível neste período.</p>
+          <div className="space-y-2">
+            <p className="text-sm">
+              Nenhum resultado disponível neste período.
+            </p>
+            {create && monthlyMayEdit(state, scope, p) && (
+              <Button size="sm" onClick={() => create(kind, m)}>
+                Criar avaliação nesta competência
+              </Button>
+            )}
+          </div>
         )}
       </section>
       <section>
         <h4 className="mb-3 font-semibold">Histórico de avaliações</h4>
-        <div className="space-y-2">
-          {all
-            .slice()
-            .sort((a, b) => b.cycle.start.localeCompare(a.cycle.start))
-            .map((e) => (
-              <button
-                key={e.id}
-                onClick={() => open(e.id)}
-                className="flex w-full items-center justify-between gap-2 rounded-xl border bg-white p-3 text-left hover:border-orange-300"
-              >
-                <span className="text-sm">
-                  {e.cycle.name} · {kindLabel(e)}
-                  <span className="block text-xs">
-                    {e.status} · {e.template.name} v{e.template.version}
-                  </span>
-                </span>
-                <strong>{grade(monthlyScore(e))}</strong>
-              </button>
-            ))}
+        <div className="grid gap-2 sm:grid-cols-3">
+          {[...new Set(all.map((e) => e.cycle.start.slice(0, 7)))]
+            .sort()
+            .reverse()
+            .map((reference) => {
+              const monthly = all.filter((e) =>
+                e.cycle.start.startsWith(reference),
+              );
+              return (
+                <article
+                  key={reference}
+                  className="rounded-xl border bg-white p-3"
+                >
+                  <h5 className="mb-2 text-sm font-semibold">
+                    {periodLabel(reference)}
+                  </h5>
+                  {monthly.map((e) => (
+                    <button
+                      key={e.id}
+                      onClick={() => open(e.id)}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left hover:bg-orange-50"
+                    >
+                      <span className="text-xs">
+                        {kindLabel(e)}
+                        <span className="block text-stone-500">{e.status}</span>
+                      </span>
+                      <strong>{grade(monthlyScore(e))}</strong>
+                      <ArrowUpRight size={16} />
+                    </button>
+                  ))}
+                </article>
+              );
+            })}
         </div>
       </section>
     </div>

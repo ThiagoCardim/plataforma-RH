@@ -8,7 +8,7 @@ import {
 } from "../career/model";
 import { type PerformanceState } from "./model";
 export type LeaderGoal = {
-  measure?: "Quantitativo" | "Qualitativo";
+  measure?: "Quantitativo" | "Qualitativo" | "Percentual";
   id: string;
   name: string;
   description: string;
@@ -100,12 +100,17 @@ export function saveLeaderGoal(
     "Selecione líderes válidos da organização.",
   );
   assert(
-    !g.measure || ["Quantitativo", "Qualitativo"].includes(g.measure),
+    !g.measure ||
+      ["Quantitativo", "Qualitativo", "Percentual"].includes(g.measure),
     "Tipo de indicador inválido.",
   );
   assert(
     g.measure !== "Qualitativo" || g.quantity <= 10,
     "O indicador qualitativo usa escala de 0 a 10.",
+  );
+  assert(
+    g.measure !== "Percentual" || g.quantity <= 100,
+    "Use percentuais entre 0 e 100.",
   );
   return {
     ...s,

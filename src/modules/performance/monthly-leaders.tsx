@@ -1,5 +1,7 @@
 "use client";
-import Image from "next/image";
+import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
+import { WeeklyMatrix } from "./weekly-matrix";
+import { WallPhoto } from "./wall-components";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,26 +57,25 @@ export function LeadershipPanel({
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-stone-900 p-5 text-white">
-        <div>
-          <p className="text-xs text-orange-200">Desempenho da liderança</p>
-          <h3 className="text-xl font-semibold">{p.name}</h3>
-          <p className="text-xs">{p.sector}</p>
+        <div className="flex items-center gap-3">
+          <WallPhoto
+            person={p}
+            photo={state.leaderPhotos?.[person]}
+            className="size-14"
+          />
+          <div>
+            <p className="text-xs text-orange-200">Desempenho da liderança</p>
+            <h3 className="text-xl font-semibold">{p.name}</h3>
+            <p className="text-xs">
+              {p.sector} · {periodLabel(m)}
+            </p>
+          </div>
         </div>
         <div className="text-right">
           <strong className="text-3xl">{grade(goalScore(records))}%</strong>
           <p className="text-xs">Cumprimento das metas registradas</p>
         </div>
       </header>
-      {state.leaderPhotos?.[person] && (
-        <Image
-          unoptimized
-          src={state.leaderPhotos[person]}
-          alt={`Foto de ${p.name}`}
-          width={64}
-          height={64}
-          className="size-16 rounded-xl object-cover"
-        />
-      )}
       {admin(scope) && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs">
@@ -131,16 +132,10 @@ export function LeadershipPanel({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <Input
-          aria-label="Mês da liderança"
-          className="w-40"
-          type="month"
-          value={m}
-          onChange={(e) => setMonth(e.target.value)}
-        />
+        <PeriodSelect value={m} onChange={setMonth} />
         <Select
           aria-label="Frequência das metas"
-          className="w-48"
+          className="w-60 min-w-60"
           value={frequency}
           onChange={(e) => setFrequency(e.target.value)}
         >
@@ -150,6 +145,13 @@ export function LeadershipPanel({
           <option>Mensal</option>
         </Select>
       </div>
+      <WeeklyMatrix
+        state={state}
+        scope={scope}
+        person={person}
+        month={m}
+        act={act}
+      />
       <section className="rounded-xl border bg-white p-4">
         <h4 className="mb-4 text-sm font-semibold">Evolução dos resultados</h4>
         {!months.length ? (
@@ -182,53 +184,60 @@ export function LeadershipPanel({
         )}
       </section>
       <div className="space-y-2">
-        {records.map((r) => (
-          <article
-            key={r.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3"
-          >
-            <div className="min-w-40 flex-1">
-              <h4 className="text-sm font-semibold">{r.goal.name}</h4>
-              <p className="text-xs">
-                {r.start} a {r.end} · {r.goal.frequency} · Peso {r.goal.weight}
-              </p>
-              <p className="mt-1 text-xs">
-                Previsto: {r.goal.quantity} · Realizado: {r.actual ?? "—"}
-                {r.goal.measure === "Qualitativo" ? " · escala 0 a 10" : ""}
-              </p>
-              {r.note && <p className="mt-2 text-sm">{r.note}</p>}
-              {r.evidence && (
-                <p className="mt-1 text-xs">
-                  Evidência:{" "}
-                  {r.evidence.startsWith("blob:") ? (
-                    <a
-                      href={r.evidence}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline"
-                    >
-                      Visualizar arquivo
-                    </a>
-                  ) : (
-                    r.evidence
-                  )}
-                </p>
-              )}
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setEdit(r);
-                setActual(r.actual === null ? "" : String(r.actual));
-                setEvidence(r.evidence);
-                setNote(r.note);
-              }}
+        {records
+          .filter(
+            (r) =>
+              !r.matrix &&
+              !records.some((x) => x.matrix && x.goal.id === r.goal.id),
+          )
+          .map((r) => (
+            <article
+              key={r.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3"
             >
-              Registrar resultado
-            </Button>
-          </article>
-        ))}
+              <div className="min-w-40 flex-1">
+                <h4 className="text-sm font-semibold">{r.goal.name}</h4>
+                <p className="text-xs">
+                  {r.start} a {r.end} · {r.goal.frequency} · Peso{" "}
+                  {r.goal.weight}
+                </p>
+                <p className="mt-1 text-xs">
+                  Previsto: {r.goal.quantity} · Realizado: {r.actual ?? "—"}
+                  {r.goal.measure === "Qualitativo" ? " · escala 0 a 10" : ""}
+                </p>
+                {r.note && <p className="mt-2 text-sm">{r.note}</p>}
+                {r.evidence && (
+                  <p className="mt-1 text-xs">
+                    Evidência:{" "}
+                    {r.evidence.startsWith("blob:") ? (
+                      <a
+                        href={r.evidence}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline"
+                      >
+                        Visualizar arquivo
+                      </a>
+                    ) : (
+                      r.evidence
+                    )}
+                  </p>
+                )}
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setEdit(r);
+                  setActual(r.actual === null ? "" : String(r.actual));
+                  setEvidence(r.evidence);
+                  setNote(r.note);
+                }}
+              >
+                Registrar resultado
+              </Button>
+            </article>
+          ))}
         {!records.length && (
           <p className="rounded-xl border border-dashed p-6 text-center text-sm">
             Nenhuma meta neste período.

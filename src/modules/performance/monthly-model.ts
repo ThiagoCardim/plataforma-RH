@@ -22,7 +22,9 @@ export type MonthlyEvaluation = Evaluation & {
 export type GoalResult = {
   id: string;
   person: string;
-  goal: LeaderGoal & { measure?: "Quantitativo" | "Qualitativo" };
+  goal: LeaderGoal & {
+    measure?: "Quantitativo" | "Qualitativo" | "Percentual";
+  };
   start: string;
   end: string;
   actual: number | null;
@@ -30,6 +32,18 @@ export type GoalResult = {
   note: string;
   at?: string;
   by?: string;
+  matrix?: boolean;
+  expected?: number;
+  validation?: { at: string; by: string };
+  changes?: {
+    at: string;
+    by: string;
+    actual: number | null;
+    expected: number;
+    evidence: string;
+    note: string;
+    validated?: boolean;
+  }[];
 };
 export type MonthlyState = PerformanceState & {
   monthly?: { version: 1; deadline: number; models: MonthlyTemplate[] };
@@ -462,6 +476,62 @@ export function saveMonthlyModel(
     },
   } as MonthlyState;
 }
+export function createMonthlyEvaluation(
+  s: MonthlyState,
+  c: Scope,
+  person: string,
+  reference: string,
+  kind: string,
+): MonthlyState {
+  const p = s.people.find((p) => p.id === person);
+  assert(p && monthlyMayEdit(s, c, p), "Avaliação fora do seu escopo.");
+  assert(
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(reference),
+    "Informe mês e ano de referência.",
+  );
+  assert(
+    !s.evaluations.some(
+      (e) =>
+        e.person === person &&
+        e.template.kind === kind &&
+        e.cycle.start.startsWith(reference),
+    ),
+    "Já existe uma avaliação deste tipo para este profissional e competência.",
+  );
+  const template = s.monthly?.models.find(
+    (t) => t.kind === kind && t.contracts.includes(p.contract),
+  );
+  assert(
+    template && (p.contract !== "PJ" || kind === "Operacional"),
+    "Modelo não aplicável ao vínculo.",
+  );
+  const cycle = cycleFor(reference, s.monthly?.deadline ?? 10);
+  const evaluation: MonthlyEvaluation = {
+    id: `monthly:${person}:${reference}:${kind}`,
+    monthly: true,
+    person,
+    sectorSnapshot: p.sector,
+    cycle,
+    template: structuredClone(template),
+    answers: template.criteria.map((cr) => ({
+      criterion: cr.id,
+      value: null,
+      justification: "",
+      evidence: "",
+    })),
+    status: "Rascunho",
+    author: c.user,
+    events: [
+      {
+        id: uid(),
+        at: new Date().toISOString(),
+        by: c.name,
+        text: "Avaliação criada para a competência selecionada.",
+      },
+    ],
+  };
+  return { ...s, evaluations: [...s.evaluations, evaluation] };
+}
 export function saveMonthlyEvaluation(
   s: MonthlyState,
   c: Scope,
@@ -474,6 +544,7 @@ export function saveMonthlyEvaluation(
     feedback: string;
   },
   publish: boolean,
+  reference?: string,
 ): MonthlyState {
   const e = s.evaluations.find((e) => e.id === id) as
       MonthlyEvaluation | undefined,
@@ -481,6 +552,21 @@ export function saveMonthlyEvaluation(
   assert(
     e?.monthly && p && monthlyMayEdit(s, c, p) && e.status !== "Publicada",
     "Avaliação não editável neste perfil.",
+  );
+  const competence = reference ?? e.cycle.start.slice(0, 7);
+  assert(
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(competence),
+    "Informe mês e ano de referência.",
+  );
+  assert(
+    !s.evaluations.some(
+      (x) =>
+        x.id !== id &&
+        x.person === e.person &&
+        x.template.kind === e.template.kind &&
+        x.cycle.start.startsWith(competence),
+    ),
+    "Já existe uma avaliação deste tipo para este profissional e competência. Abra o registro existente no histórico.",
   );
   assert(
     answers.length === e.template.criteria.length &&
@@ -504,6 +590,11 @@ export function saveMonthlyEvaluation(
   const next = {
     ...e,
     ...text,
+    cycle: { ...e.cycle, ...cycleFor(competence, s.monthly?.deadline ?? 10) },
+    id:
+      competence === e.cycle.start.slice(0, 7)
+        ? e.id
+        : `monthly:${e.person}:${competence}:${e.template.kind}`,
     answers: structuredClone(answers),
     author: c.user,
     status: publish ? "Publicada" : "Rascunho",
@@ -607,24 +698,41 @@ export function saveGoalResult(
   s: MonthlyState,
   c: Scope,
   id: string,
-  actual: number,
+  actual: number | null,
   evidence: string,
   note: string,
+  expected?: number,
+  validate = false,
 ) {
   const r = s.goalResults?.find((r) => r.id === id),
     p = s.people.find((p) => p.id === r?.person);
   assert(
-    r && p && s.org === c.org && (admin(c) || (c.leader && p.user === c.user)),
+    r &&
+      p &&
+      s.org === c.org &&
+      (admin(c) || (c.leader && c.contract !== "PJ" && p.user === c.user)),
     "Resultado fora do seu escopo.",
   );
   assert(
-    Number.isFinite(actual) &&
-      actual >= 0 &&
-      (r.goal.measure !== "Qualitativo" || actual <= 10),
+    !validate || (admin(c) && actual !== null),
+    "Somente RH e Diretoria validam resultados.",
+  );
+  assert(
+    expected === undefined ||
+      (admin(c) && Number.isFinite(expected) && expected >= 0),
+    "Distribuição de metas restrita ao RH e Diretoria.",
+  );
+  assert(
+    (actual === null && admin(c) && expected !== undefined) ||
+      (actual !== null &&
+        Number.isFinite(actual) &&
+        actual >= 0 &&
+        (r.goal.measure !== "Qualitativo" || actual <= 10) &&
+        (r.goal.measure !== "Percentual" || actual <= 100)),
     "Informe um resultado válido.",
   );
   assert(
-    !r.goal.evidence || evidence.trim(),
+    actual === null || !r.goal.evidence || evidence.trim(),
     "Inclua a evidência exigida por esta meta.",
   );
   return {
@@ -633,6 +741,22 @@ export function saveGoalResult(
       x.id === id
         ? {
             ...x,
+            changes: [
+              ...(x.changes ?? []),
+              {
+                at: new Date().toISOString(),
+                by: c.name,
+                actual: x.actual,
+                expected: x.expected ?? x.goal.quantity,
+                evidence: x.evidence,
+                note: x.note,
+                validated: !!x.validation,
+              },
+            ],
+            expected: expected ?? x.expected,
+            validation: validate
+              ? { at: new Date().toISOString(), by: c.name }
+              : undefined,
             actual,
             evidence,
             note,
@@ -645,15 +769,31 @@ export function saveGoalResult(
 }
 export function goalScore(records: GoalResult[]) {
   const groups = new Map<string, GoalResult[]>();
-  for (const r of records.filter((r) => r.actual !== null))
+  const matrix = records.filter((r) => r.matrix);
+  const selected = records.filter(
+    (r) =>
+      r.matrix ||
+      !matrix.some(
+        (x) =>
+          x.goal.id === r.goal.id &&
+          x.person === r.person &&
+          x.start.slice(0, 7) === r.start.slice(0, 7),
+      ),
+  );
+  for (const r of selected.filter(
+    (r) =>
+      (r.expected ?? r.goal.quantity) > 0 &&
+      (r.actual !== null || (r.matrix && r.end < dateNow())),
+  ))
     groups.set(r.goal.id, [...(groups.get(r.goal.id) ?? []), r]);
   const scores = [...groups.values()].map((rows) => ({
     weight: rows.reduce((n, r) => n + r.goal.weight, 0) / rows.length,
-    value:
-      rows.reduce(
-        (n, r) => n + Math.min(100, (r.actual! / r.goal.quantity) * 100),
-        0,
-      ) / rows.length,
+    value: Math.min(
+      100,
+      (rows.reduce((n, r) => n + (r.actual ?? 0), 0) /
+        rows.reduce((n, r) => n + (r.expected ?? r.goal.quantity), 0)) *
+        100,
+    ),
   }));
   const weight = scores.reduce((n, x) => n + x.weight, 0);
   return weight
