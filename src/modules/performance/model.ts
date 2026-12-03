@@ -29,6 +29,7 @@ export type Area = {
   functions: { id: string; name: string }[];
 };
 export type Member = {
+  archived?: boolean;
   id: string;
   user: string;
   org: string;

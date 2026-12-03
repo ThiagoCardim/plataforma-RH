@@ -1,22 +1,30 @@
 import { redirectSimulation } from "@/modules/profile-simulation/server";
-import { redirect } from "next/navigation";
 import { careerScope } from "@/modules/career/access";
 import { admin } from "@/modules/career/model";
 import { demoCareer } from "@/modules/career/fixtures";
 import { demoPdi } from "@/modules/pdi/fixtures";
 import { demoPerformance } from "@/modules/performance/fixtures";
-import { EvaluationWorkspace } from "@/modules/performance/evaluation";
+import { MonthlyWorkspace } from "@/modules/performance/monthly-workspace";
+import { realDocumentsContext } from "@/modules/people/document-scope";
+import { getAccess } from "@/modules/access/server";
 export const metadata = { title: "Avaliação de Desempenho" };
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ aba?: string }>;
+}) {
   await redirectSimulation(`/avaliacao-de-desempenho`);
 
   const scope = await careerScope();
-  if (!admin(scope) && scope.contract === "PJ") redirect("/acesso-negado");
+  const access = await getAccess();
+  const params = await searchParams;
   const p = admin(scope) || scope.leader ? demoPdi(scope) : null;
   return (
-    <EvaluationWorkspace
+    <MonthlyWorkspace
       key={scope.key}
       scope={scope}
+      context={{ people: realDocumentsContext(access) }}
+      initialTab={params.aba === "liderancas" ? "Lideranças" : undefined}
       initial={demoPerformance(scope)}
       bridgeTargets={{
         plans:

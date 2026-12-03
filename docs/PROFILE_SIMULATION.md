@@ -39,3 +39,7 @@ A publicação continua limitada ao alias fixo de Preview, após confirmar READY
 ## Exceção específica: jornada de Home Office (03/12/2026)
 
 Para permitir o fluxo completo solicitado, somente Home Office compartilha um cenário **fictício** entre perfis do mesmo usuário de homologação, organização e setor do simulador. Identidades e supervisores usam os cadastros demonstrativos de Colaboradores; o seletor continua validado no servidor pelas regras existentes. Cada renderização projeta apenas seu escopo, e as mutações conferem o papel e a pessoa responsável. O namespace real e os namespaces dos demais módulos continuam separados. Ver [Home Office](home-office/SOLICITACOES.md) para a base de referência, preservação de registros, limitações locais e exigências futuras de servidor/RLS. Esta exceção não autoriza compartilhar dados reais, contas diferentes ou outros ambientes.
+
+## Avaliação mensal integrada (03/12/2026)
+
+Avaliação de Desempenho também utiliza cenário fictício compartilhado entre perfis do mesmo usuário de teste, organização e setor, para demonstrar rascunho do líder, acompanhamento interno do RH, publicação pelo líder e consulta do titular. O cadastro/supervisor de referência é o de Colaboradores no perfil RH/CLT desse setor. Projeções individuais não contêm rascunhos próprios, notas internas ou dados de terceiros; PJ consulta exclusivamente o próprio resultado técnico. Os demais namespaces, autenticação e permissões reais não mudam. Ver [especificação mensal](performance/MENSAL.md).

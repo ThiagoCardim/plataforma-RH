@@ -1,3 +1,4 @@
+import { simulationMonthlyContext } from "@/modules/performance/monthly-context";
 import Link from "next/link";
 import {
   realDocumentsContext,
@@ -69,7 +70,7 @@ export async function Shell({
         leader: realLeader,
         career: realManagement || employee,
         pdi: realManagement || realLeader || employee,
-        performance: realManagement || employee,
+        performance: true,
         offboarding: realManagement || realLeader,
         recruitment: realManagement
           ? access.roles.includes("hr")
@@ -180,6 +181,29 @@ export async function Shell({
                 key={view?.key ?? `${access.organization.id}:${access.user.id}`}
                 items={demoNotifications(notificationDestinations)}
                 documentScope={documentScope}
+                performanceFeed={
+                  view
+                    ? {
+                        scope: simulationMonthlyContext(view).scope,
+                        key: simulationMonthlyContext(view).context.sharedKey,
+                      }
+                    : {
+                        scope: {
+                          user: access.user.id,
+                          name: access.displayName,
+                          org: access.organization.id,
+                          rh: realManagement && access.roles.includes("hr"),
+                          director:
+                            realManagement && access.roles.includes("director"),
+                          leader: realLeader,
+                          contract: (
+                            { clt: "CLT", intern: "Estágio", pj: "PJ" } as const
+                          )[access.membership.contract_type],
+                          key: `${access.organization.id}:${access.user.id}:${[...access.roles].sort().join(",")}:${access.membership.contract_type}`,
+                        },
+                        key: `performance-hall-v1:${access.organization.id}:${access.user.id}:${[...access.roles].sort().join(",")}:${access.membership.contract_type}`,
+                      }
+                }
                 homeScope={view ? simulationHomeContext(view).scope : undefined}
                 destinations={notificationDestinations}
                 persistenceKey={

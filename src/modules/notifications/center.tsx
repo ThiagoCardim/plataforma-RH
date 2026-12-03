@@ -1,4 +1,6 @@
 "use client";
+import { useMonthlyNotifications } from "../performance/monthly-notifications";
+import type { Scope as PerformanceScope } from "../career/model";
 import type { Scope as HomeScope } from "../home-office/model";
 import { useHomeNotifications } from "../home-office/use-notifications";
 import { useDocumentNotifications } from "../people/use-document-notifications";
@@ -30,6 +32,7 @@ export function NotificationCenter({
   items: baseItems,
   documentScope,
   homeScope,
+  performanceFeed,
   destinations,
   persistenceKey,
   simulation = false,
@@ -37,13 +40,16 @@ export function NotificationCenter({
   items: NotificationItem[];
   documentScope?: DocumentsContext;
   homeScope?: HomeScope;
+  performanceFeed?: { key: string; scope: PerformanceScope };
   destinations: Shortcut[];
   persistenceKey: string;
   simulation?: boolean;
 }) {
   const documents = useDocumentNotifications(documentScope);
   const home = useHomeNotifications(documentScope?.storageKey, homeScope);
+  const monthly = useMonthlyNotifications(performanceFeed);
   const items = [
+    ...monthly,
     ...home,
     ...documents,
     ...baseItems.filter(

@@ -51,7 +51,9 @@ export function Navigation({
             ...moduleEntries
               .filter(
                 ([id, module]) =>
-                  module.group === title && id !== "offboarding",
+                  module.group === title &&
+                  id !== "offboarding" &&
+                  id !== "metas-dos-lideres",
               )
               .map(([id, module]) => ({
                 href: `/${id}`,

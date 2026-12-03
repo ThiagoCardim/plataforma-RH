@@ -129,7 +129,7 @@ export function previewCapabilities(s: Selection) {
         : null,
     career: employee,
     pdi: employee,
-    performance: employee,
+    performance: true,
     offboarding: management || leader,
   };
 }

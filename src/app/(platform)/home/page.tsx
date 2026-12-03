@@ -18,7 +18,7 @@ export default async function Home() {
     leader,
     career: management || employee,
     pdi: management || leader || employee,
-    performance: management || employee,
+    performance: true,
     offboarding: management || leader,
     recruitment: management
       ? a.roles.includes("hr")

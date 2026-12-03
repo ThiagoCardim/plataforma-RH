@@ -476,3 +476,5 @@ body:has(.mobile-navigation[open]) {
 .home-calendar-event.home-period-morning { background:#f7f0dd; border-color:#ad7d27; color:#65470e; }
 .home-calendar-event.home-period-afternoon { background:#f0edf6; border-color:#837095; color:#57436e; }
 @media (prefers-reduced-motion:reduce) { .home-calendar-event,.home-request-row { transition:none; } }
+
+#main-content:has([data-monthly-performance]) { max-width:none; padding:1rem; }

@@ -150,9 +150,9 @@ export function availableShortcuts(a: HomeAccess): Shortcut[] {
       ? [
           {
             id: "leader-goals",
-            title: "Metas dos Líderes",
+            title: "Desempenho das lideranças",
             description: "Metas e acompanhamento",
-            href: "/metas-dos-lideres",
+            href: "/avaliacao-de-desempenho?aba=liderancas",
             icon: "goals" as const,
           },
         ]

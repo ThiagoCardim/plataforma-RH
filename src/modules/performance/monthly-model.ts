@@ -1,0 +1,616 @@
+import { admin, assert, uid, dateNow, type Scope } from "../career/model";
+import { type Registry, current } from "../people/registry";
+import {
+  type PerformanceState,
+  type Member,
+  type Template,
+  type Evaluation,
+  type Answer,
+  score,
+} from "./model";
+import { initialLeaderGoals, type LeaderGoal } from "./leader-goals-model";
+export type MonthlyTemplate = Template & { monthly: true };
+export type MonthlyEvaluation = Evaluation & {
+  monthly?: true;
+  strengths?: string;
+  improvements?: string;
+  feedback?: string;
+  observations?: string;
+  internalNotes?: { at: string; by: string; text: string }[];
+};
+export type GoalResult = {
+  id: string;
+  person: string;
+  goal: LeaderGoal & { measure?: "Quantitativo" | "Qualitativo" };
+  start: string;
+  end: string;
+  actual: number | null;
+  evidence: string;
+  note: string;
+  at?: string;
+  by?: string;
+};
+export type MonthlyState = PerformanceState & {
+  monthly?: { version: 1; deadline: number; models: MonthlyTemplate[] };
+  goalResults?: GoalResult[];
+  monthlySeeded?: boolean;
+  importedMonthlyKeys?: string[];
+  people: (Member & { archived?: boolean })[];
+};
+export const month = (offset = 0) => {
+  const d = new Date(dateNow() + "T12:00:00Z");
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + offset);
+  return d.toISOString().slice(0, 7);
+};
+export const kindLabel = (e: Evaluation) =>
+  e.template.kind === "Comportamental" ? "Comportamental" : "Técnica";
+export function monthlyScore(e: Evaluation): number | null {
+  if (!(e as MonthlyEvaluation).monthly)
+    return score(e) === null ? null : score(e)! / 10;
+  const rows = e.template.criteria
+    .map((c) => ({ c, a: e.answers.find((a) => a.criterion === c.id) }))
+    .filter((x) => x.a?.value !== null && x.a?.value !== undefined);
+  const weights = rows.reduce((n, x) => n + x.c.weight, 0);
+  return weights
+    ? rows.reduce((n, x) => n + x.a!.value! * x.c.weight, 0) / weights
+    : null;
+}
+export function monthlyMayEdit(s: MonthlyState, c: Scope, p: Member) {
+  return (
+    s.org === c.org &&
+    p.org === c.org &&
+    p.user !== c.user &&
+    (admin(c) || (c.leader && c.contract !== "PJ" && p.leader === c.user))
+  );
+}
+export function monthlyProjection(s: MonthlyState, c: Scope): MonthlyState {
+  assert(s.org === c.org, "Organização não autorizada.");
+  if (admin(c)) return s;
+  const people = s.people.filter(
+    (p) =>
+      p.org === c.org &&
+      (p.user === c.user ||
+        (c.leader && c.contract !== "PJ" && p.leader === c.user)),
+  );
+  const own = people.find((p) => p.user === c.user);
+  return {
+    ...s,
+    people,
+    areas: s.areas.filter((a) => people.some((p) => p.sector === a.id)),
+    evaluations: s.evaluations
+      .filter((e) => {
+        const p = people.find((p) => p.id === e.person);
+        return (
+          p &&
+          (p.user !== c.user || e.status === "Publicada") &&
+          (p.contract !== "PJ" || e.template.kind === "Operacional")
+        );
+      })
+      .map((e) => ({
+        ...e,
+        internalNotes: undefined,
+        reviewComment: undefined,
+        consolidation: undefined,
+        events:
+          e.person === own?.id
+            ? e.events.filter((v) => v.text.startsWith("Publicação"))
+            : e.events,
+      })),
+    templates:
+      c.leader && c.contract !== "PJ"
+        ? s.templates.filter((t) => t.kind !== "Liderança")
+        : [],
+    monthly: s.monthly
+      ? {
+          ...s.monthly,
+          models: c.leader && c.contract !== "PJ" ? s.monthly.models : [],
+        }
+      : undefined,
+    leaderGoals:
+      c.contract === "PJ"
+        ? []
+        : initialLeaderGoals(s)
+            .filter((g) => !!own && g.leaders.includes(own.id))
+            .map((g) => ({
+              ...g,
+              leaders: g.leaders.filter((id) => id === own?.id),
+            })),
+    goalResults:
+      c.contract === "PJ"
+        ? []
+        : s.goalResults
+            ?.filter((r) => r.person === own?.id)
+            .map((r) => ({
+              ...r,
+              goal: {
+                ...r.goal,
+                leaders: r.goal.leaders.filter((id) => id === own?.id),
+              },
+            })),
+    leaderPhotos:
+      own && s.leaderPhotos?.[own.id]
+        ? { [own.id]: s.leaderPhotos[own.id] }
+        : {},
+    responsibilities: s.responsibilities.filter((r) => r.person === own?.id),
+    occurrences: s.occurrences.filter((r) => r.person === own?.id),
+    diary: [],
+    awards: [],
+    categories: [],
+    campaigns: [],
+    regulations: [],
+  };
+}
+function defaultModels(): MonthlyTemplate[] {
+  return ["Operacional", "Comportamental"].map((kind, i) => ({
+    id: "monthly-model-" + i,
+    name: i ? "Avaliação comportamental" : "Avaliação técnica",
+    monthly: true,
+    kind: kind as Template["kind"],
+    sector: "",
+    functionId: "",
+    contracts: i ? ["CLT", "Estágio"] : ["CLT", "Estágio", "PJ"],
+    leaderPerson: "",
+    version: 1,
+    min: 0,
+    max: 10,
+    periodicity: "Mensal",
+    updatedAt: new Date().toISOString(),
+    criteria: (i
+      ? [
+          "Postura de dono",
+          "Sede de crescimento",
+          "Melhoria contínua",
+          "Lealdade",
+          "Atitude",
+          "Comprometimento",
+        ]
+      : [
+          "Qualidade das entregas",
+          "Cumprimento de prazos",
+          "Comunicação",
+          "Assertividade",
+        ]
+    ).map((name, j) => ({
+      id: `monthly-${i}-${j}`,
+      name,
+      dimension: name,
+      question: name,
+      weight: 1,
+      target: 10,
+      direction: "Maior é melhor",
+      unit: "Nota",
+    })),
+  }));
+}
+function cycleFor(m: string, deadline: number) {
+  const d = new Date(m + "-01T12:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  const last = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const due =
+    d.toISOString().slice(0, 7) +
+    "-" +
+    String(Math.min(deadline, last)).padStart(2, "0");
+  d.setUTCDate(0);
+  return {
+    id: "monthly:" + m,
+    name: m,
+    start: m + "-01",
+    end: d.toISOString().slice(0, 10),
+    state: "Aberto" as const,
+    due,
+  };
+}
+export function prepareMonthly(
+  old: MonthlyState,
+  registry: Registry,
+  c: Scope,
+  synthetic = false,
+): MonthlyState {
+  assert(old.org === c.org, "Organização não autorizada.");
+  const own =
+    registry.people.find(
+      (p) =>
+        current(p)?.type ===
+          ({ CLT: "clt", Estágio: "intern", PJ: "pj" } as const)[c.contract] &&
+        (admin(c) ||
+          !c.leader ||
+          registry.people.some((x) => current(x)?.leaderId === p.id)),
+    ) ??
+    registry.people.find(
+      (p) =>
+        current(p)?.type ===
+        ({ CLT: "clt", Estágio: "intern", PJ: "pj" } as const)[c.contract],
+    );
+  const canonical = registry.people
+    .filter((p) => p.organizationId === c.org)
+    .flatMap((p) => {
+      const e = current(p);
+      if (!e) return [];
+      return [
+        {
+          id: p.id,
+          user: synthetic
+            ? `demo-account:${p.id}`
+            : p.id === own?.id
+              ? c.user
+              : `demo-account:${p.id}`,
+          org: c.org,
+          name: p.name,
+          sector: e.department,
+          functionId: e.position,
+          contract: ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+            e.type
+          ],
+          leader: synthetic
+            ? e.leaderId
+              ? `demo-account:${e.leaderId}`
+              : ""
+            : e.leaderId === own?.id
+              ? c.user
+              : e.leaderId
+                ? `demo-account:${e.leaderId}`
+                : "",
+          isLeader: registry.people.some((x) => current(x)?.leaderId === p.id),
+        },
+      ];
+    });
+  let s: MonthlyState = {
+    ...old,
+    monthly: old.monthly ?? {
+      version: 1,
+      deadline: 10,
+      models: defaultModels(),
+    },
+    people: [
+      ...canonical,
+      ...old.people
+        .filter((p) => !canonical.some((x) => x.id === p.id))
+        .map((p) => ({ ...p, archived: true })),
+    ],
+    areas: [
+      ...registry.settings.sectors
+        .filter((x) => x.active)
+        .map((x) => ({
+          id: x.name,
+          name: x.name,
+          functions: registry.settings.positions
+            .filter((p) => p.active)
+            .map((p) => ({ id: p.name, name: p.name })),
+        })),
+      ...old.areas.filter(
+        (a) => !registry.settings.sectors.some((x) => x.name === a.id),
+      ),
+    ],
+  };
+  const evaluations = [...s.evaluations],
+    cycles = [...s.cycles];
+  for (const m of s.monthlySeeded
+    ? [month()]
+    : [month(-3), month(-2), month(-1), month()]) {
+    const proposed = cycleFor(m, s.monthly!.deadline);
+    const cy = cycles.find((x) => x.id === proposed.id) ?? proposed;
+    if (!cycles.some((x) => x.id === cy.id)) cycles.push(cy);
+    const models = s.monthly!.models.map(
+      (t) =>
+        evaluations.find(
+          (e) =>
+            (e as MonthlyEvaluation).monthly &&
+            e.cycle.id === cy.id &&
+            e.template.kind === t.kind,
+        )?.template ?? t,
+    );
+    for (const p of canonical) {
+      const record = registry.people.find((x) => x.id === p.id)!,
+        contract = current(record)!;
+      if (contract.start > cy.end) continue;
+      for (const t of models.filter((t) => t.contracts.includes(p.contract))) {
+        if (
+          evaluations.some(
+            (e) =>
+              e.person === p.id &&
+              e.cycle.id === cy.id &&
+              e.template.kind === t.kind,
+          )
+        )
+          continue;
+        const past = m < month(),
+          id = `monthly:${p.id}:${m}:${t.kind}`;
+        evaluations.push({
+          id,
+          monthly: true,
+          person: p.id,
+          cycle: structuredClone(cy),
+          template: structuredClone(t),
+          answers: t.criteria.map((cr, j) => ({
+            criterion: cr.id,
+            value: past
+              ? Number(
+                  (
+                    6.5 +
+                    (j % 3) * 0.6 +
+                    (Number(m.slice(-2)) % 3) * 0.3
+                  ).toFixed(1),
+                )
+              : null,
+            justification: "",
+            evidence: "",
+          })),
+          status: past ? "Publicada" : "Rascunho",
+          author: p.leader || "RH demonstrativo",
+          releasedAt: past ? cy.end + "T18:00:00-03:00" : undefined,
+          feedback: past
+            ? "Feedback demonstrativo: manter a qualidade e aprimorar a comunicação das entregas."
+            : "",
+          events: past
+            ? [
+                {
+                  id: uid(),
+                  at: cy.end + "T18:00:00-03:00",
+                  by: "Liderança demonstrativa",
+                  text: "Publicação de exemplo fictício.",
+                },
+              ]
+            : [],
+        } as MonthlyEvaluation);
+      }
+    }
+  }
+  s = {
+    ...s,
+    evaluations,
+    cycles,
+    monthlySeeded: true,
+    leaderGoals:
+      old.leaderGoals ?? initialLeaderGoals({ ...s, people: canonical }),
+  };
+  return materializeGoals(s);
+}
+export function saveMonthlyModel(
+  s: MonthlyState,
+  c: Scope,
+  t: MonthlyTemplate,
+) {
+  assert(
+    s.org === c.org && admin(c),
+    "Configuração exclusiva de RH e Diretoria.",
+  );
+  assert(
+    t.name.trim() && t.criteria.length,
+    "Informe o modelo e seus critérios.",
+  );
+  assert(
+    new Set(t.criteria.map((x) => x.id)).size === t.criteria.length,
+    "Critérios duplicados.",
+  );
+  assert(
+    Number.isFinite(t.criteria.reduce((sum, c) => sum + c.weight, 0)),
+    "A soma dos pesos deve ser finita.",
+  );
+  for (const cr of t.criteria)
+    assert(
+      cr.name.trim() && Number.isFinite(cr.weight) && cr.weight > 0,
+      "Informe nome e peso positivo para cada critério.",
+    );
+  assert(
+    t.kind === "Operacional" || t.kind === "Comportamental",
+    "Tipo inválido.",
+  );
+  const models = s.monthly!.models,
+    old = models.find((x) => x.id === t.id);
+  return {
+    ...s,
+    monthly: {
+      ...s.monthly!,
+      models: models.map((x) =>
+        x.id === t.id
+          ? {
+              ...structuredClone(t),
+              min: 0,
+              max: 10,
+              periodicity: "Mensal",
+              version: (old?.version ?? 0) + 1,
+              contracts:
+                t.kind === "Operacional"
+                  ? ["CLT", "Estágio", "PJ"]
+                  : ["CLT", "Estágio"],
+              updatedAt: new Date().toISOString(),
+            }
+          : x,
+      ),
+    },
+  } as MonthlyState;
+}
+export function saveMonthlyEvaluation(
+  s: MonthlyState,
+  c: Scope,
+  id: string,
+  answers: Answer[],
+  text: {
+    observations: string;
+    strengths: string;
+    improvements: string;
+    feedback: string;
+  },
+  publish: boolean,
+): MonthlyState {
+  const e = s.evaluations.find((e) => e.id === id) as
+      MonthlyEvaluation | undefined,
+    p = s.people.find((p) => p.id === e?.person);
+  assert(
+    e?.monthly && p && monthlyMayEdit(s, c, p) && e.status !== "Publicada",
+    "Avaliação não editável neste perfil.",
+  );
+  assert(
+    answers.length === e.template.criteria.length &&
+      new Set(answers.map((a) => a.criterion)).size === answers.length,
+    "Responda aos critérios originais.",
+  );
+  for (const cr of e.template.criteria) {
+    const a = answers.find((a) => a.criterion === cr.id);
+    assert(
+      a &&
+        (a.value === null ||
+          (Number.isFinite(a.value) && a.value >= 0 && a.value <= 10)),
+      "Use notas de 0 a 10.",
+    );
+    if (publish)
+      assert(
+        a.value !== null,
+        "Preencha todas as notas antes de disponibilizar.",
+      );
+  }
+  const next = {
+    ...e,
+    ...text,
+    answers: structuredClone(answers),
+    author: c.user,
+    status: publish ? "Publicada" : "Rascunho",
+    releasedAt: publish ? new Date().toISOString() : undefined,
+    events: [
+      ...e.events,
+      {
+        id: uid(),
+        at: new Date().toISOString(),
+        by: c.name,
+        text: publish
+          ? "Publicação disponibilizada ao profissional pelo responsável."
+          : "Rascunho atualizado.",
+      },
+    ],
+  } as MonthlyEvaluation;
+  return {
+    ...s,
+    evaluations: s.evaluations.map((x) => (x.id === id ? next : x)),
+  };
+}
+export function addInternalNote(
+  s: MonthlyState,
+  c: Scope,
+  id: string,
+  text: string,
+) {
+  assert(
+    s.org === c.org && admin(c),
+    "Observações internas restritas ao RH e Diretoria.",
+  );
+  assert(text.trim(), "Informe a observação.");
+  return {
+    ...s,
+    evaluations: s.evaluations.map((e) =>
+      e.id === id
+        ? {
+            ...e,
+            internalNotes: [
+              ...((e as MonthlyEvaluation).internalNotes ?? []),
+              { by: c.name, at: new Date().toISOString(), text: text.trim() },
+            ],
+          }
+        : e,
+    ),
+  };
+}
+export function materializeGoals(s: MonthlyState): MonthlyState {
+  const records = [...(s.goalResults ?? [])];
+  for (const g of initialLeaderGoals(s)) {
+    let start = g.start;
+    for (let n = 0; start <= g.end && start <= dateNow() && n < 400; n++) {
+      const d = new Date(start + "T12:00:00Z");
+      if (g.frequency === "Mensal") {
+        const originalDay = Number(g.start.slice(-2));
+        d.setUTCDate(1);
+        d.setUTCMonth(d.getUTCMonth() + 1);
+        const last = new Date(
+          Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
+        ).getUTCDate();
+        d.setUTCDate(Math.min(originalDay, last));
+      } else
+        d.setUTCDate(d.getUTCDate() + (g.frequency === "Semanal" ? 7 : 14));
+      const next = d.toISOString().slice(0, 10),
+        endDate = new Date(next + "T12:00:00Z");
+      endDate.setUTCDate(endDate.getUTCDate() - 1);
+      const end = [endDate.toISOString().slice(0, 10), g.end].sort()[0];
+      const ids =
+        g.kind === "Geral"
+          ? s.people
+              .filter((p) => p.isLeader && !p.archived && p.contract !== "PJ")
+              .map((p) => p.id)
+          : g.leaders;
+      for (const person of ids) {
+        const id = `${g.id}:${person}:${start}`;
+        if (!records.some((r) => r.id === id))
+          records.push({
+            id,
+            person,
+            goal: structuredClone(g),
+            start,
+            end,
+            actual: null,
+            evidence: "",
+            note: "",
+          });
+      }
+      start = next;
+    }
+  }
+  return { ...s, goalResults: records };
+}
+export function saveGoalResult(
+  s: MonthlyState,
+  c: Scope,
+  id: string,
+  actual: number,
+  evidence: string,
+  note: string,
+) {
+  const r = s.goalResults?.find((r) => r.id === id),
+    p = s.people.find((p) => p.id === r?.person);
+  assert(
+    r && p && s.org === c.org && (admin(c) || (c.leader && p.user === c.user)),
+    "Resultado fora do seu escopo.",
+  );
+  assert(
+    Number.isFinite(actual) &&
+      actual >= 0 &&
+      (r.goal.measure !== "Qualitativo" || actual <= 10),
+    "Informe um resultado válido.",
+  );
+  assert(
+    !r.goal.evidence || evidence.trim(),
+    "Inclua a evidência exigida por esta meta.",
+  );
+  return {
+    ...s,
+    goalResults: s.goalResults?.map((x) =>
+      x.id === id
+        ? {
+            ...x,
+            actual,
+            evidence,
+            note,
+            by: c.name,
+            at: new Date().toISOString(),
+          }
+        : x,
+    ),
+  };
+}
+export function goalScore(records: GoalResult[]) {
+  const groups = new Map<string, GoalResult[]>();
+  for (const r of records.filter((r) => r.actual !== null))
+    groups.set(r.goal.id, [...(groups.get(r.goal.id) ?? []), r]);
+  const scores = [...groups.values()].map((rows) => ({
+    weight: rows.reduce((n, r) => n + r.goal.weight, 0) / rows.length,
+    value:
+      rows.reduce(
+        (n, r) => n + Math.min(100, (r.actual! / r.goal.quantity) * 100),
+        0,
+      ) / rows.length,
+  }));
+  const weight = scores.reduce((n, x) => n + x.weight, 0);
+  return weight
+    ? scores.reduce((n, x) => n + x.value * x.weight, 0) / weight
+    : null;
+}

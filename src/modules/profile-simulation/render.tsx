@@ -1,9 +1,9 @@
+import { simulationMonthlyContext } from "../performance/monthly-context";
 import "server-only";
 import { simulatedDocumentsContext } from "../people/document-scope";
 import Link from "next/link";
 import { previewCapabilities, type SimulationView } from "./model";
 import {
-  simulationCareer,
   simulationPdi,
   simulationPerformance,
   simulationJourney,
@@ -153,39 +153,21 @@ export async function renderSimulation(
     const { PdiWorkspace } = await import("../pdi/workspace");
     return <PdiWorkspace key={v.key} scope={c} initial={simulationPdi(v)} />;
   }
-  if (path === "/avaliacao-de-desempenho") {
-    if (!cap.performance) return <Unavailable />;
-    const { EvaluationWorkspace } = await import("../performance/evaluation");
-    const pdi = simulationPdi(v),
-      career = cap.management ? simulationCareer(v) : null;
+  if (path === "/avaliacao-de-desempenho" || path === "/metas-dos-lideres") {
+    const { MonthlyWorkspace } =
+      await import("../performance/monthly-workspace");
+    const monthly = simulationMonthlyContext(v);
     return (
-      <EvaluationWorkspace
+      <MonthlyWorkspace
         key={v.key}
-        scope={c}
+        scope={monthly.scope}
+        context={monthly.context}
         initial={simulationPerformance(v)}
-        bridgeTargets={{
-          plans: pdi.plans.map((p) => ({
-            id: p.id,
-            person: p.person,
-            name: p.draft?.title || p.cycle.name,
-          })),
-          cycles:
-            career?.finance?.cycles
-              .filter((x) => x.status === "Aberto")
-              .map((x) => ({ id: x.id, name: x.name })) ?? [],
-        }}
-      />
-    );
-  }
-  if (path === "/metas-dos-lideres") {
-    if (!cap.management && (!c.leader || !cap.employee)) return <Unavailable />;
-    const { LeaderGoalsWorkspace } =
-      await import("../performance/leader-goals");
-    return (
-      <LeaderGoalsWorkspace
-        key={v.key}
-        scope={c}
-        initial={simulationPerformance(v)}
+        initialTab={
+          path === "/metas-dos-lideres" || q("aba") === "liderancas"
+            ? "Lideranças"
+            : undefined
+        }
       />
     );
   }
