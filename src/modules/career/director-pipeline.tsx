@@ -315,27 +315,59 @@ function PrivatePipeline({
                         )}
                       </button>
                       {!i.implemented && (
-                        <Select
-                          aria-label={`Mover análise de ${i.personName}`}
-                          className="mt-2 h-8 text-xs"
-                          value={i.phase}
-                          onChange={(e) =>
-                            action((p, r) => [
-                              moveIndication(p, scope, i.id, e.target.value),
-                              r,
-                            ])
-                          }
-                        >
-                          {state.phases.map((p) => (
-                            <option
-                              key={p.id}
-                              value={p.id}
-                              disabled={p.id === "implemented"}
+                        <details className="relative mt-2 border-t pt-2">
+                          <summary
+                            aria-label={`Ações da análise de ${i.personName}`}
+                            className="cursor-pointer list-none text-xs font-medium"
+                          >
+                            ··· Ações
+                          </summary>
+                          <div className="relative z-10 mt-2 grid gap-1 rounded-lg border bg-card p-1 shadow-sm">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="justify-start"
+                              onClick={(e) => {
+                                e.currentTarget
+                                  .closest("details")
+                                  ?.removeAttribute("open");
+                                open(i);
+                              }}
                             >
-                              {p.name}
-                            </option>
-                          ))}
-                        </Select>
+                              Abrir análise
+                            </Button>
+                            {state.phases
+                              .filter((f) => f.id !== "implemented")
+                              .map((f) => (
+                                <Button
+                                  key={f.id}
+                                  size="sm"
+                                  variant="ghost"
+                                  className="justify-start"
+                                  disabled={f.id === i.phase}
+                                  onClick={(e) => {
+                                    e.currentTarget
+                                      .closest("details")
+                                      ?.removeAttribute("open");
+                                    action((p, r) => [
+                                      moveIndication(p, scope, i.id, f.id),
+                                      r,
+                                    ]);
+                                  }}
+                                >
+                                  Mover para {f.name}
+                                </Button>
+                              ))}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="justify-start"
+                              onClick={() => setArchive(i.id)}
+                            >
+                              Arquivar análise
+                            </Button>
+                          </div>
+                        </details>
                       )}
                     </article>
                   ))}

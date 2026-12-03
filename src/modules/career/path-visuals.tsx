@@ -14,6 +14,12 @@ import {
   Layers,
   Gem,
   Award,
+  BookOpen,
+  Target,
+  Compass,
+  Brain,
+  Zap,
+  HeartHandshake,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +40,7 @@ export function CareerOverview({
             </p>
             <h2 className="max-w-xl text-3xl font-semibold leading-tight tracking-tight lg:text-4xl">
               Existem diferentes caminhos para chegar ao topo
-              <span className="text-orange-500">.</span>
+              <span className="text-white">.</span>
             </h2>
             <p className="mt-4 max-w-xl text-sm leading-6 text-stone-300">
               Na YouCon, crescer não significa necessariamente liderar pessoas.
@@ -174,6 +180,61 @@ export function CareerOverview({
           ))}
         </div>
       </section>
+      <section aria-labelledby="career-drivers">
+        <h2 id="career-drivers" className="mb-3 text-lg font-semibold">
+          O que impulsiona sua evolução?
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              name: "Conhecimento",
+              icon: BookOpen,
+              text: "Aprofundar o que você sabe e aplicar novos aprendizados no trabalho.",
+            },
+            {
+              name: "Performance",
+              icon: Target,
+              text: "Entregar com qualidade, consistência e atenção aos resultados.",
+            },
+            {
+              name: "Autonomia",
+              icon: Compass,
+              text: "Tomar decisões responsáveis e conduzir suas entregas com segurança.",
+            },
+            {
+              name: "Maturidade profissional",
+              icon: Brain,
+              text: "Lidar com desafios, ouvir feedbacks e agir com responsabilidade.",
+            },
+            {
+              name: "Iniciativa",
+              icon: Zap,
+              text: "Identificar oportunidades, propor melhorias e transformar ideias em ações.",
+            },
+            {
+              name: "Cultura e colaboração",
+              icon: HeartHandshake,
+              text: "Compartilhar conhecimento, apoiar o time e praticar os valores da YouCon.",
+            },
+          ].map(({ name, icon: Icon, text }) => (
+            <article
+              key={name}
+              className="career-overview-card rounded-xl border bg-card p-4"
+            >
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <Icon size={18} className="shrink-0 text-primary" />
+                {name}
+              </h3>
+              <p className="text-sm leading-6 text-muted-foreground">{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+      <p className="mx-auto max-w-3xl py-3 text-center text-sm leading-7 text-muted-foreground">
+        O crescimento é uma construção, não uma contagem de tempo. Cada
+        trajetória é única. Evoluir significa ampliar suas competências, assumir
+        novos desafios e gerar cada vez mais valor.
+      </p>
     </div>
   );
 }

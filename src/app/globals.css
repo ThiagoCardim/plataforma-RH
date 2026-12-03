@@ -402,3 +402,24 @@ body:has(.mobile-navigation[open]) {
 .career-topography .career-level { border-color:#e7c9ae; box-shadow:0 2px 8px #2925240c; }
 .career-topography .career-level::after { height:12px; width:2px; bottom:-13px; background:linear-gradient(#f97316,#fdba7466); }
 .career-topography .career-level::before { content:''; position:absolute; right:-15px; top:50%; width:15px; height:2px; background:#ea580c55; transform:rotate(-22deg); transform-origin:left; pointer-events:none; }
+
+/* Career map only: level contrast remains independent from the overview. */
+.career-topography { background-color:#171513; background-image:repeating-radial-gradient(ellipse at 15% 90%,transparent 0 22px,#ffb36920 23px 24px,transparent 25px 40px),repeating-radial-gradient(ellipse at 85% 5%,transparent 0 28px,#ffffff10 29px 30px,transparent 31px 48px),radial-gradient(ellipse at 85% 90%,#7c2d12 0,transparent 62%),linear-gradient(135deg,#0c0a09,#292524 65%,#431407); }
+.career-topography .career-level { border-color:#d6bda5; box-shadow:0 6px 15px #0004; }
+.career-topography .career-level[data-stage="intern"] { background:linear-gradient(135deg,#fffaf5,#ffedd5); color:#292524; }
+.career-topography .career-level[data-stage="junior"] { background:linear-gradient(135deg,#ffedd5,#fed7aa); color:#431407; border-color:#fb923c; }
+.career-topography .career-level[data-stage="mid"] { background:linear-gradient(135deg,#c2410c,#9a3412); color:#fff7ed; border-color:#fb923c; }
+.career-topography .career-level[data-stage="senior"] { background:linear-gradient(135deg,#44403c,#1c1917); color:#fafaf9; border-color:#a8a29e; }
+.career-topography .career-level[data-stage="leader"] { background:linear-gradient(135deg,#37332c,#171614); color:#fff5dc; border-color:#c2a164; }
+.career-topography .career-level[data-stage="mid"] > button .text-muted-foreground, .career-topography .career-level[data-stage="mid"] > button .text-primary { color:#ffedd5; }
+.career-topography .career-level[data-stage="senior"] > button .text-muted-foreground, .career-topography .career-level[data-stage="senior"] > button .text-primary { color:#e7e5e4; }
+.career-topography .career-level[data-stage="leader"] > button .text-muted-foreground, .career-topography .career-level[data-stage="leader"] > button .text-primary { color:#edcf92; }
+.career-topography .career-level[data-stage="leader"] .career-level-icon { background:#c2a164; color:#1c1917; }
+.career-topography .career-level details > div { color:#1c1917; }
+.career-topography .career-level::before { background:#fb923c; box-shadow:0 0 7px #f9731670; }
+.career-topography .career-level::after { background:linear-gradient(#fdba74,#f9731688); }
+.career-topography .career-level:hover, .career-topography .career-level:focus-within { box-shadow:0 10px 25px #0006,0 0 0 1px #fb923c66; }
+.career-route { animation:career-route-draw 2.4s ease-out both,career-route-glow 6s ease-in-out infinite; }
+.career-route-b { animation-delay:.3s,1.5s; }
+@keyframes career-route-glow { 0%,100% { filter:drop-shadow(0 0 2px #f9731633); stroke-opacity:.8; } 50% { filter:drop-shadow(0 0 7px #ffb36988); stroke-opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .career-route { animation:none; stroke-opacity:1; } }
