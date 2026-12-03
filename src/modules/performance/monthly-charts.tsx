@@ -29,7 +29,7 @@ export function EvolutionChart({
             viewBox="0 0 560 170"
             role="img"
             aria-label={title}
-            className="w-full"
+            className="w-full min-h-44"
           >
             <g stroke="#e7e5e4" strokeDasharray="4 5">
               {[15, 75, 135].map((y) => (
@@ -111,7 +111,7 @@ export function EvolutionChart({
                 fill="#57534e"
                 fontSize="12"
               >
-                {m.slice(5)}/{m.slice(2, 4)}
+                {new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" }).format(new Date(m + "-01T12:00:00Z")).replace(".", "")}
               </text>
             ))}
           </svg>
@@ -120,6 +120,15 @@ export function EvolutionChart({
             {rows.some((e) => e.template.kind === "Comportamental") && (
               <span>● Comportamental</span>
             )}
+          </div>
+          <div className="mt-4 grid gap-1.5 border-t pt-3" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }}>
+            {months.map((m) => (
+              <div key={m} className="min-w-0 rounded-lg bg-stone-50 px-1 py-2 text-center">
+                <p className="text-xs font-medium">{m.slice(5)}/{m.slice(2, 4)}</p>
+                <p className="mt-1 text-base font-semibold text-primary" aria-label="Nota técnica">{grade(average(rows.filter((e) => e.template.kind === "Operacional" && e.cycle.start.startsWith(m))))}</p>
+                {rows.some((e) => e.template.kind === "Comportamental") && <p className="text-sm font-semibold" aria-label="Nota comportamental">{grade(average(rows.filter((e) => e.template.kind === "Comportamental" && e.cycle.start.startsWith(m))))}</p>}
+              </div>
+            ))}
           </div>
         </>
       )}

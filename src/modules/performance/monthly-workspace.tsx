@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import {
+  CalendarDays,
   TrendingUp,
   Users,
   FileCheck2,
@@ -209,7 +210,7 @@ export function MonthlyWorkspace({
         !linking &&
         feedback}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="outline"
@@ -220,9 +221,19 @@ export function MonthlyWorkspace({
             <SlidersHorizontal />
             Filtros
           </Button>
-          <span className="text-sm font-medium">
-            {tab === "Visão Geral" ? analysisMonth : m}
-          </span>
+          <label className="relative flex min-w-0 items-center rounded-xl border bg-white shadow-sm">
+            <CalendarDays size={18} className="pointer-events-none absolute left-3 text-primary" />
+            <select
+              aria-label="Mês de análise"
+              className="h-10 w-[235px] max-w-full rounded-xl bg-transparent pl-10 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={tab === "Visão Geral" ? analysisMonth : m}
+              onChange={(event) => { if (tab === "Visão Geral") setAnalysisMonth(event.target.value); else setMonth(event.target.value); }}
+            >
+              {Array.from(new Set([tab === "Visão Geral" ? analysisMonth : m, ...Array.from({ length: 49 }, (_, i) => month(i - 36))])).sort().reverse().map((value) => (
+                <option key={value} value={value}>{new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(value + "-01T12:00:00Z")).replace(/^./, (letter) => letter.toUpperCase())}</option>
+              ))}
+            </select>
+          </label>
         </div>
         {management && tab !== "Visão Geral" && (
           <div className="flex gap-2">
@@ -261,18 +272,6 @@ export function MonthlyWorkspace({
           id="performance-filters"
           className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-3"
         >
-          <Input
-            type="month"
-            aria-label="Mês de análise"
-            className="w-40"
-            value={tab === "Visão Geral" ? analysisMonth : m}
-            onChange={(e) => {
-              if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-                if (tab === "Visão Geral") setAnalysisMonth(e.target.value);
-                else setMonth(e.target.value);
-              }
-            }}
-          />
           {tab !== "Visão Geral" && (management || scope.leader) && (
             <Input
               type="search"
@@ -287,7 +286,7 @@ export function MonthlyWorkspace({
             <>
               <Select
                 aria-label="Setor"
-                className="w-48"
+                className="h-11 w-full min-w-48 pr-8 sm:w-56"
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
               >
@@ -408,7 +407,7 @@ export function MonthlyWorkspace({
               </button>
             ))}
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,1fr)]">
+          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,1fr)]">
             <EvolutionChart
               rows={published.filter(
                 (e) => e.cycle.start.slice(0, 7) <= analysisMonth,

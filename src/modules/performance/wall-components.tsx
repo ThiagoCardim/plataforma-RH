@@ -49,21 +49,21 @@ export function SectorRanking({
     published = rows.filter((r) => r.score !== null);
   return (
     <section className="rounded-2xl border bg-white p-4 shadow-sm">
-      <header className="mb-4 flex items-center gap-2">
+      <header className="mb-3 flex items-center gap-2">
         <Medal className="text-primary" size={22} />
         <div>
           <h3 className="font-semibold">Ranking dos setores</h3>
-          <p className="text-xs">Média técnica publicada · {period}</p>
+          <p className="text-xs">Média técnica publicada</p>
         </div>
       </header>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         {rows.map((r) => (
           <div
             key={r.sector}
-            className={`flex items-center gap-3 rounded-xl border p-3 ${r.score === null ? "border-stone-100 bg-stone-50/70" : "border-orange-100 bg-gradient-to-r from-orange-50 to-white"}`}
+            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${r.score === null ? "border-stone-100 bg-stone-50/70" : "border-orange-100 bg-gradient-to-r from-orange-50/70 to-white"}`}
           >
             <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${r.score === null ? "bg-stone-100 text-stone-500" : "bg-stone-900 text-orange-200"}`}
+              className={`flex size-8 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${r.score === null ? "bg-stone-100 text-stone-500" : published.filter((p) => p.score! > r.score!).length < 3 ? "bg-orange-100 text-orange-900 ring-1 ring-orange-200" : "bg-stone-100 text-stone-700"}`}
             >
               {r.score === null ? (
                 <LockKeyhole size={15} />
@@ -74,7 +74,7 @@ export function SectorRanking({
             <span className="min-w-0 flex-1">
               <strong className="block truncate text-sm">{r.sector}</strong>
               {r.score !== null && (
-                <div className="mt-2 h-1 rounded-full bg-orange-100">
+                <div className="mt-1.5 h-1.5 rounded-full bg-orange-100">
                   <div
                     className="h-full rounded-full bg-primary"
                     style={{ width: `${r.score * 10}%` }}
@@ -85,7 +85,7 @@ export function SectorRanking({
             {r.score === null ? (
               <span className="text-xs text-stone-500">{r.status}</span>
             ) : (
-              <strong className="text-xl">
+              <strong className="whitespace-nowrap text-lg">
                 {grade(r.score)}
                 <span className="text-xs font-normal"> / 10</span>
               </strong>
