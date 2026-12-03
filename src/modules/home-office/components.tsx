@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, Textarea } from "@/components/ui/fields";
+import { Textarea } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
 import {
   Plus,
@@ -12,22 +12,14 @@ import {
   MessageSquare,
 } from "lucide-react";
 import {
-  type State,
   type Scope,
   type Occurrence,
   type Payload,
-  type Period,
   type Report,
-  type Agreement,
   type Person,
-  periods,
-  weekdays,
   day,
-  shift,
   blank,
   requiredPeriods,
-  canRegister,
-  occurrence,
   canReview,
   submissionStatus,
   reviewStatus,
@@ -56,9 +48,9 @@ export function StatusBadge({ text }: { text: string }) {
   return (
     <Badge
       className={
-        text === "Validado" || text === "Autorizado"
+        text === "Validado" || text === "Autorizado" || text === "Aprovada"
           ? "border-emerald-100 bg-emerald-50 text-emerald-800"
-          : text === "Não entregue no prazo"
+          : text === "Não entregue no prazo" || text === "Recusada"
             ? "border-rose-100 bg-rose-50 text-rose-800"
             : text === "Em esclarecimento" || text === "Pendente"
               ? "border-amber-100 bg-amber-50 text-amber-800"
@@ -67,269 +59,6 @@ export function StatusBadge({ text }: { text: string }) {
     >
       {text}
     </Badge>
-  );
-}
-export function ScheduleForm({
-  kind,
-  state,
-  scope,
-  date,
-  save,
-  close,
-}: {
-  kind: "agreement" | "combined" | "signal";
-  state: State;
-  scope: Scope;
-  date: string;
-  save: (input: {
-    person: string;
-    date: string;
-    period: Period;
-    reason: string;
-    mode: Agreement["mode"];
-    start: string;
-    end: string;
-    weekdays: number[];
-  }) => boolean;
-  close: () => void;
-}) {
-  const options = state.people.filter((p) =>
-    kind === "signal"
-      ? p.user === scope.user
-      : kind === "agreement"
-        ? scope.mode === "rh"
-        : canRegister(scope, p),
-  );
-  options.sort(
-    (a, b) =>
-      Number(
-        kind === "agreement"
-          ? state.agreements.some((x) => x.person === a.id && x.end >= day())
-          : !!occurrence(state, a.id, date),
-      ) -
-      Number(
-        kind === "agreement"
-          ? state.agreements.some((x) => x.person === b.id && x.end >= day())
-          : !!occurrence(state, b.id, date),
-      ),
-  );
-  const [person, setPerson] = useState(options[0]?.id ?? "");
-  const [selected, setSelected] = useState(date < day() ? day() : date);
-  const [period, setPeriod] = useState<Period>("Dia completo");
-  const [reason, setReason] = useState("");
-  const [mode, setMode] = useState<Agreement["mode"]>("Híbrido fixo");
-  const [end, setEnd] = useState(shift(day(), 90));
-  const [days, setDays] = useState<number[]>([1, 3]);
-  return (
-    <form
-      className="space-y-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save({
-          person,
-          date: selected,
-          period,
-          reason,
-          mode,
-          start: selected,
-          end,
-          weekdays: days,
-        });
-      }}
-    >
-      <p className="rounded-xl bg-accent p-4 text-xs leading-5">
-        {kind === "signal"
-          ? "Sinalize sua necessidade. A data aparecerá como pendente até a confirmação da liderança ou do RH."
-          : kind === "combined"
-            ? "Registre o combinado já autorizado. O responsável pela autorização será sua conta autenticada; não há envio ou integração com WhatsApp."
-            : "Defina a vigência e os dias habituais. Remoto permanente fica dispensado do relatório; híbrido fixo gera obrigação em cada ocorrência autorizada."}
-      </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-xs sm:col-span-2">
-          Profissional
-          <Select
-            aria-label="Profissional da escala"
-            value={person}
-            onChange={(e) => setPerson(e.target.value)}
-            required
-          >
-            {options.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.contract} · {p.sector}
-              </option>
-            ))}
-          </Select>
-        </label>
-        {kind === "agreement" && (
-          <label className="text-xs sm:col-span-2">
-            Modalidade
-            <Select
-              aria-label="Modalidade do acordo"
-              value={mode}
-              onChange={(e) => {
-                const m = e.target.value as Agreement["mode"];
-                setMode(m);
-                if (m === "Remoto permanente") setDays([1, 2, 3, 4, 5]);
-              }}
-            >
-              <option>Híbrido fixo</option>
-              <option>Remoto permanente</option>
-            </Select>
-          </label>
-        )}
-        <label className="text-xs">
-          {kind === "agreement" ? "Início da vigência" : "Data do home office"}
-          <Input
-            aria-label="Data da escala"
-            type="date"
-            required
-            min={day()}
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-          />
-        </label>
-        <label className="text-xs">
-          Período
-          <Select
-            aria-label="Período da escala"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as Period)}
-          >
-            {periods.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </Select>
-        </label>
-        {kind === "agreement" && (
-          <label className="text-xs">
-            Fim da vigência
-            <Input
-              aria-label="Fim da vigência"
-              type="date"
-              required
-              min={selected}
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
-        )}
-      </div>
-      {kind === "agreement" ? (
-        <fieldset className="rounded-xl border bg-card p-4">
-          <legend className="px-1 text-xs font-semibold">
-            Dias habituais da semana
-          </legend>
-          <div className="flex flex-wrap gap-4">
-            {weekdays.map((w, i) => (
-              <label key={w} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={days.includes(i)}
-                  onChange={(e) =>
-                    setDays(
-                      e.target.checked
-                        ? [...days, i]
-                        : days.filter((d) => d !== i),
-                    )
-                  }
-                />
-                {w}
-              </label>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            A vigência considera apenas estes dias. Trocas e cancelamentos de
-            datas específicas preservam as próximas semanas.
-          </p>
-        </fieldset>
-      ) : (
-        <label className="block text-xs">
-          Justificativa resumida / referência do combinado
-          <Textarea
-            aria-label="Justificativa do combinado"
-            required
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Ex.: combinado com a liderança para concentrar uma revisão de projeto."
-          />
-        </label>
-      )}
-      <p className="text-xs text-muted-foreground">
-        {kind === "signal" ? "Sinalizado" : "Registrado"} por {scope.name}.
-        Apenas pessoas do seu escopo estão disponíveis.
-      </p>
-      <footer className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" onClick={close}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={!options.length}>
-          {kind === "signal"
-            ? "Sinalizar data"
-            : kind === "agreement"
-              ? "Cadastrar acordo"
-              : "Registrar combinado"}
-        </Button>
-      </footer>
-    </form>
-  );
-}
-export function OccurrenceChange({
-  occ,
-  save,
-}: {
-  occ: Occurrence;
-  save: (reason: string, target?: string) => boolean;
-}) {
-  const [swap, setSwap] = useState(false),
-    [reason, setReason] = useState(""),
-    [target, setTarget] = useState(shift(occ.date, 1));
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(reason, swap ? target : undefined);
-      }}
-    >
-      <p className="rounded-xl bg-accent p-4 text-sm">
-        {dateLabel(occ.date)} · {occ.period}. A alteração vale somente para esta
-        ocorrência. Um rascunho existente permanece no histórico, com a
-        obrigação dispensada.
-      </p>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={swap}
-          onChange={(e) => setSwap(e.target.checked)}
-        />
-        Trocar por outra data
-      </label>
-      {swap && (
-        <label className="block text-xs">
-          Nova data
-          <Input
-            aria-label="Nova data da troca"
-            type="date"
-            min={day()}
-            required
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-          />
-        </label>
-      )}
-      <label className="block text-xs">
-        Motivo
-        <Textarea
-          aria-label="Motivo da alteração"
-          required
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </label>
-      <Button type="submit">
-        {swap ? "Confirmar troca" : "Cancelar ocorrência"}
-      </Button>
-    </form>
   );
 }
 export function ReportPanel({
@@ -342,7 +71,6 @@ export function ReportPanel({
   save,
   note,
   review,
-  rules,
 }: {
   scope: Scope;
   person: Person;
@@ -353,7 +81,6 @@ export function ReportPanel({
   save: (payload: Payload, submit: boolean) => boolean;
   note: (text: string) => boolean;
   review: (action: "approve" | "clarify" | "comment", text: string) => boolean;
-  rules: () => void;
 }) {
   const [payload, set] = useState<Payload>(() =>
     structuredClone(report?.draft ?? blank(occ.period)),
@@ -391,7 +118,17 @@ export function ReportPanel({
         </div>
         <div className="flex flex-wrap gap-2">
           <StatusBadge text={submissionStatus(occ, report, now, active)} />
-          {report?.original && <StatusBadge text={reviewStatus(report)} />}
+          {report?.original && (
+            <StatusBadge
+              text={
+                person.isLeader &&
+                report.review !== "validated" &&
+                !report.clarification
+                  ? "Aguardando Diretoria"
+                  : reviewStatus(report)
+              }
+            />
+          )}
         </div>
       </header>
       <div className="rounded-xl border bg-card p-4 text-xs leading-5">
@@ -406,9 +143,6 @@ export function ReportPanel({
                   ? "O prazo do envio original encerrou. Uma justificativa posterior não apaga o atraso."
                   : "O preenchimento fica disponível no próprio dia do home office autorizado."}
         </p>
-        <Button size="sm" variant="ghost" onClick={rules}>
-          Ler regras aplicáveis
-        </Button>
       </div>
       {requiredPeriods(occ.period).map((period) => (
         <section
@@ -578,6 +312,66 @@ export function ReportPanel({
           </p>
         )}
       </section>
+      <section className="space-y-2 rounded-xl border p-4">
+        <h4 className="font-semibold">Anexos</h4>
+        {writable && (
+          <label className="inline-flex cursor-pointer rounded-lg border px-3 py-2 text-sm">
+            Adicionar arquivo
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.some((f) => f.size > 10 * 1024 * 1024)) {
+                  e.target.setCustomValidity("Use arquivos de até 10 MB.");
+                  e.target.reportValidity();
+                  return;
+                }
+                e.target.setCustomValidity("");
+                set({
+                  ...payload,
+                  attachments: [
+                    ...(payload.attachments ?? []),
+                    ...files.map((f) => ({
+                      id: crypto.randomUUID(),
+                      name: f.name,
+                      url: URL.createObjectURL(f),
+                      size: f.size,
+                    })),
+                  ],
+                });
+              }}
+            />
+          </label>
+        )}
+        {(displayed.attachments ?? []).map((f) => (
+          <div
+            key={f.id}
+            className="flex items-center justify-between gap-2 text-sm"
+          >
+            <a href={f.url} download={f.name} className="underline">
+              {f.name}
+            </a>
+            {writable && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  set({
+                    ...payload,
+                    attachments: payload.attachments?.filter(
+                      (x) => x.id !== f.id,
+                    ),
+                  })
+                }
+              >
+                Remover
+              </Button>
+            )}
+          </div>
+        ))}
+      </section>
       {writable && (
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => save(payload, false)}>
@@ -593,8 +387,10 @@ export function ReportPanel({
         <section className="space-y-3 rounded-xl border border-orange-200 bg-accent p-4">
           <h4 className="font-semibold">
             {report?.review === "leader"
-              ? "Revisão da liderança"
-              : "Validação do RH"}
+              ? person.isLeader
+                ? "Validação da Diretoria"
+                : "Revisão da liderança"
+              : "Validação da Diretoria"}
           </h4>
           <label className="block text-xs">
             Comentário de revisão
@@ -627,8 +423,8 @@ export function ReportPanel({
               }}
             >
               {report?.review === "leader"
-                ? "Conferir e encaminhar ao RH"
-                : "Validar relatório pelo RH"}
+                ? "Validar relatório"
+                : "Validar relatório"}
             </Button>
           </div>
         </section>

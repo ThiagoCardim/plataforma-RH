@@ -1,3 +1,4 @@
+import { realDocumentsContext } from "@/modules/people/document-scope";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { requirePermission } from "@/modules/access/server";
 import { type Scope } from "@/modules/home-office/model";
@@ -11,7 +12,9 @@ export default async function Page() {
   const mode: Scope["mode"] =
     access.permissions.includes("people.management.view") &&
     access.roles.some((r) => r === "hr" || r === "director")
-      ? "rh"
+      ? access.roles.includes("hr")
+        ? "rh"
+        : "director"
       : access.roles.includes("leadership")
         ? "leader"
         : "professional";
@@ -20,13 +23,14 @@ export default async function Page() {
     name: access.displayName,
     org: access.organization.id,
     mode,
-    key: `home-office-v1:${access.organization.id}:${access.user.id}:${mode}`,
+    key: `home-office-v1:${access.organization.id}:${access.user.id}:${mode === "director" ? "rh" : mode}`,
   };
   return (
     <HomeOfficeWorkspace
       key={scope.key}
       scope={scope}
-      initial={demoHomeOffice(scope)}
+      peopleContext={realDocumentsContext(access)}
+      initial={demoHomeOffice(scope, new Date(), realDocumentsContext(access))}
     />
   );
 }

@@ -1,4 +1,4 @@
-export type Mode = "rh" | "leader" | "professional";
+export type Mode = "rh" | "director" | "leader" | "professional";
 export type Scope = {
   user: string;
   name: string;
@@ -16,6 +16,8 @@ export type Person = {
   contract: "CLT" | "Estágio" | "PJ";
   leader: string;
   leaderName: string;
+  isLeader?: boolean;
+  archived?: boolean;
 };
 export type Rules = {
   id: string;
@@ -43,7 +45,7 @@ export type Exception = {
   person: string;
   date: string;
   period: Period;
-  status: "Pendente" | "Autorizado" | "Cancelado";
+  status: "Pendente" | "Autorizado" | "Recusada" | "Cancelado";
   reason: string;
   rule: string;
   by: string;
@@ -74,6 +76,7 @@ export type Activity = {
   reference: string;
 };
 export type Payload = {
+  attachments?: { id: string; name: string; url: string; size: number }[];
   activities: Activity[];
   hasBlocker: boolean;
   blocker: string;
@@ -90,7 +93,8 @@ export type Note = {
     | "Complementação"
     | "Justificativa de atraso"
     | "Validação liderança"
-    | "Validação RH";
+    | "Validação RH"
+    | "Validação Diretoria";
 };
 export type Report = {
   id: string;
@@ -110,6 +114,7 @@ export type Event = {
   text: string;
 };
 export type State = {
+  cutoff?: string;
   version: 1;
   org: string;
   people: Person[];
@@ -171,18 +176,13 @@ export function visible(scope: Scope, p: Person) {
   return (
     p.org === scope.org &&
     (scope.mode === "rh" ||
+      scope.mode === "director" ||
       p.user === scope.user ||
       (scope.mode === "leader" && p.leader === scope.user))
   );
 }
 export function canRegister(scope: Scope, p: Person) {
-  return (
-    p.org === scope.org &&
-    (scope.mode === "rh" ||
-      (scope.mode === "leader" &&
-        p.leader === scope.user &&
-        p.user !== scope.user))
-  );
+  return p.org === scope.org && scope.mode === "rh";
 }
 export function project(state: State, scope: Scope): State {
   requireRule(state.org === scope.org, "Organização diferente da sessão.");
@@ -221,6 +221,7 @@ export function occurrence(
       approvedBy: e.approvedBy,
       approvedName: e.approvedName,
     };
+  if (date >= (state.cutoff ?? day())) return undefined;
   const a = state.agreements.find(
     (x) =>
       x.person === person &&
@@ -277,6 +278,7 @@ export function submissionStatus(
   if (!active || o.status === "Cancelado") return "Ocorrência cancelada";
   if (o.status !== "Autorizado") return "Aguardando autorização";
   if (!o.requiresReport) return "Dispensado";
+  if (o.date > day(now)) return "Programado";
   if (o.date < day(now)) return "Não entregue no prazo";
   return r ? "Rascunho" : "Pendente de envio";
 }
@@ -297,9 +299,9 @@ export function canReview(scope: Scope, p: Person, r: Report) {
     !!r.original &&
     !r.clarification &&
     r.review !== "validated" &&
-    (r.review === "leader"
-      ? scope.mode === "leader" && p.leader === scope.user
-      : scope.mode === "rh")
+    (p.isLeader
+      ? scope.mode === "director"
+      : scope.mode === "leader" && p.leader === scope.user)
   );
 }
 export function reportRows(state: State, from: string, to: string) {
@@ -352,7 +354,7 @@ function fresh(
 function available(s: State, person: string, date: string) {
   const o = occurrence(s, person, date);
   requireRule(
-    !o || o.status === "Cancelado",
+    !o || o.status === "Cancelado" || o.status === "Recusada",
     "Já existe escala ou sinalização nesta data.",
   );
   requireRule(
@@ -382,7 +384,7 @@ export function registerDay(
     "Informe período e justificativa resumida.",
   );
   requireRule(
-    input.signal ? p.user === ctx.user : canRegister(ctx, p),
+    input.signal && p.user === ctx.user && !p.archived,
     "Você não pode autorizar esta pessoa.",
   );
   available(s, p.id, input.date);
@@ -392,15 +394,9 @@ export function registerDay(
     date: input.date,
     period: input.period,
     reason: input.reason.trim(),
-    rule: s.rules.at(-1)!.id,
+    rule: s.rules.at(-1)?.id ?? "",
     status: input.signal ? "Pendente" : "Autorizado",
-    requiresReport: !s.agreements.some(
-      (a) =>
-        a.person === p.id &&
-        a.mode === "Remoto permanente" &&
-        input.date >= a.start &&
-        input.date <= a.end,
-    ),
+    requiresReport: true,
     source: input.signal ? "Sinalização" : "Combinado",
     by: ctx.user,
     at: now.toISOString(),
@@ -440,13 +436,7 @@ export function approveDay(
           ? {
               ...x,
               status: "Autorizado",
-              requiresReport: !s.agreements.some(
-                (a) =>
-                  a.person === p.id &&
-                  a.mode === "Remoto permanente" &&
-                  e.date >= a.start &&
-                  e.date <= a.end,
-              ),
+              requiresReport: true,
               approvedBy: ctx.user,
               approvedName: ctx.name,
               approvedAt: now.toISOString(),
@@ -538,55 +528,10 @@ export function addAgreement(
   input: Omit<Agreement, "id" | "rule" | "by" | "at" | "authorName">,
   now = new Date(),
 ): State {
-  const p = personFor(s, ctx, input.person);
-  requireRule(ctx.mode === "rh", "Somente RH/Diretoria cadastram acordos.");
-  requireRule(
-    validDay(input.start) &&
-      validDay(input.end) &&
-      input.start >= day(now) &&
-      input.end >= input.start &&
-      input.end <= shift(input.start, 366),
-    "Defina uma vigência entre hoje e até um ano.",
-  );
-  requireRule(
-    input.weekdays.length &&
-      input.weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) &&
-      new Set(input.weekdays).size === input.weekdays.length,
-    "Selecione dias da semana válidos.",
-  );
-  requireRule(
-    periods.includes(input.period) &&
-      ["Híbrido fixo", "Remoto permanente"].includes(input.mode),
-    "Modalidade ou período inválido.",
-  );
-  requireRule(
-    !s.agreements.some(
-      (a) =>
-        a.person === p.id &&
-        a.start <= a.end &&
-        a.start <= input.end &&
-        a.end >= input.start,
-    ),
-    "Já existe acordo com vigência sobreposta para esta pessoa.",
-  );
-  for (let d = input.start; d <= input.end; d = shift(d, 1))
-    if (input.weekdays.includes(weekday(d))) available(s, p.id, d);
-  const a: Agreement = {
-    ...structuredClone(input),
-    authorName: ctx.name,
-    id: crypto.randomUUID(),
-    rule: s.rules.at(-1)!.id,
-    by: ctx.user,
-    at: now.toISOString(),
-  };
-  return fresh(
-    { ...s, agreements: [...s.agreements, a] },
-    ctx,
-    p.id,
-    `${a.mode} cadastrado de ${a.start} a ${a.end}. Dias: ${a.weekdays.map((d) => weekdays[d]).join(", ")}.`,
-    now,
-  );
+  void [s, ctx, input, now];
+  throw new Error("Acordos recorrentes não estão disponíveis.");
 }
+
 export function endAgreement(
   s: State,
   ctx: Scope,
@@ -752,18 +697,13 @@ export function reviewReport(
         ? "Esclarecimento solicitado"
         : action === "comment"
           ? "Comentário"
-          : r.review === "leader"
-            ? "Validação liderança"
-            : "Validação RH",
+          : p.isLeader
+            ? "Validação Diretoria"
+            : "Validação liderança",
   };
   const next: Report = {
     ...r,
-    review:
-      action === "approve"
-        ? r.review === "leader"
-          ? "rh"
-          : "validated"
-        : r.review,
+    review: action === "approve" ? "validated" : r.review,
     clarification:
       action === "clarify" ? (r.review as "leader" | "rh") : undefined,
     notes: [...r.notes, note],
@@ -853,4 +793,54 @@ export function editRules(
       ...s.events,
     ],
   };
+}
+
+/** Keeps legacy agreements for consultation, never generates new recurring dates. */
+export function upgradeHome(s: State): State {
+  return { ...s, cutoff: s.cutoff ?? day() };
+}
+export function decideRequest(
+  s: State,
+  ctx: Scope,
+  id: string,
+  status: "Recusada" | "Cancelado",
+  now = new Date(),
+): State {
+  const e = s.exceptions.find((e) => e.id === id);
+  requireRule(e, "Solicitação não encontrada.");
+  const p = personFor(s, ctx, e.person);
+  requireRule(
+    ctx.mode === "rh" || (status === "Cancelado" && p.user === ctx.user),
+    "Ação não autorizada.",
+  );
+  requireRule(
+    status === "Recusada"
+      ? e.status === "Pendente"
+      : ["Pendente", "Autorizado"].includes(e.status),
+    "Solicitação já encerrada.",
+  );
+  requireRule(
+    !s.reports.find((r) => r.id === key(p.id, e.date))?.original,
+    "Preserve o relatório enviado.",
+  );
+  return fresh(
+    {
+      ...s,
+      exceptions: s.exceptions.map((x) =>
+        x.id === id
+          ? {
+              ...x,
+              status,
+              approvedBy: ctx.user,
+              approvedName: ctx.name,
+              approvedAt: now.toISOString(),
+            }
+          : x,
+      ),
+    },
+    ctx,
+    p.id,
+    `Solicitação ${status.toLowerCase()}: ${e.date}.`,
+    now,
+  );
 }

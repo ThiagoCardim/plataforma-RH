@@ -1,4 +1,5 @@
 "use client";
+import { useHomeNotifications } from "../home-office/use-notifications";
 import { useDocumentNotifications } from "../people/use-document-notifications";
 import type { DocumentsContext } from "../people/document-scope";
 import { useEffect, useId, useRef, useState } from "react";
@@ -38,7 +39,8 @@ export function NotificationCenter({
   simulation?: boolean;
 }) {
   const documents = useDocumentNotifications(documentScope);
-  const items = [...documents, ...baseItems];
+  const home = useHomeNotifications(documentScope?.storageKey);
+  const items = [...home, ...documents, ...baseItems];
   const initial: ReadPreferences = { version: 1, readAt: {} },
     local = useLocalDemo(persistenceKey, initial),
     preferences = sanitizeReadPreferences(local.value, items);

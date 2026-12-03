@@ -7,7 +7,7 @@ import { projection as performanceProjection } from "../performance/model";
 import { demoPdi } from "../pdi/fixtures";
 import { pdiProjection } from "../pdi/model";
 import { demoHomeOffice } from "../home-office/fixtures";
-import { project as homeProjection } from "../home-office/model";
+import { simulatedDocumentsContext } from "../people/document-scope";
 import { demoOnboarding } from "../onboarding/fixtures";
 import { demoOffboarding } from "../offboarding/fixtures";
 import {
@@ -154,28 +154,17 @@ export function simulationHomeOffice(v: SimulationView) {
       org: c.org,
       user: c.user,
       name: c.name,
-      mode:
-        c.rh || c.director
-          ? ("rh" as const)
+      mode: c.rh
+        ? ("rh" as const)
+        : c.director
+          ? ("director" as const)
           : c.leader
             ? ("leader" as const)
             : ("professional" as const),
       key: "home-office-v1:" + v.key,
     };
-  const s = demoHomeOffice({ ...scope, mode: "rh" });
-  s.people = s.people.map((p, i) => {
-    const own = p.user === c.user,
-      team = c.leader && i > 0 && i < 6;
-    return own || team
-      ? {
-          ...p,
-          name: own ? c.name : p.name,
-          sector: v.sectorLabel,
-          contract: own ? v.contract : p.contract,
-          leader: team ? c.user : p.leader,
-          leaderName: team ? c.name : p.leaderName,
-        }
-      : p;
-  });
-  return { scope, state: homeProjection(s, scope) };
+  return {
+    scope,
+    state: demoHomeOffice(scope, new Date(), simulatedDocumentsContext(v)),
+  };
 }

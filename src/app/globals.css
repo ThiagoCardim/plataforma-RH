@@ -454,3 +454,14 @@ body:has(.mobile-navigation[open]) {
 .career-explore { border-color:#ded5c5; transition:transform 220ms ease,box-shadow 220ms ease,border-color 220ms ease; }
 .career-explore:hover,.career-explore:focus-visible { transform:translateY(-2px); border-color:#c2a164; box-shadow:0 5px 16px #2925240b; }
 @media (prefers-reduced-motion:reduce) { .career-landing-choice,.career-explore { transition:none; } .career-landing-choice:hover,.career-landing-choice:focus-visible,.career-explore:hover,.career-explore:focus-visible { transform:none; } }
+
+/* Neutral accents on both career maps; surfaces and positioning preserved. */
+.career-topography .career-level { border-color:#050505 !important; }
+.career-topography .career-level .career-level-icon { background:#e7e5e4 !important; color:#050505 !important; }
+.career-topography .career-level::before { background:#050505 !important; box-shadow:none !important; }
+.career-topography .career-level::after { background:#050505 !important; }
+.career-topography .career-level[data-current="true"] { outline-color:#050505 !important; }
+
+.career-topography .career-level > button .text-primary svg { color:#050505; }
+
+#main-content:has([data-home-workspace]) { max-width:none; padding:1rem; }

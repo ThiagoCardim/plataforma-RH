@@ -8,28 +8,28 @@ import {
   FileCheck2,
   Clock3,
   Users,
-  BookOpen,
-  RotateCcw,
-  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
-import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/modules/onboarding/components";
-import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
+import {
+  useLocalDemo,
+  loadLocalDemo,
+} from "@/modules/local-demo/use-local-demo";
+import type { DocumentsContext } from "../people/document-scope";
+import { initialRegistry, type Registry } from "../people/registry";
+import { homePeople } from "./directory";
 import {
   type State,
   type Scope,
-  type Occurrence,
+  type Period,
   day,
   shift,
   weekday,
-  validDay,
-  key,
   weekdays,
+  key,
   project,
-  canRegister,
   occurrence,
   occurrences,
   reportRows,
@@ -37,83 +37,165 @@ import {
   reviewStatus,
   registerDay,
   approveDay,
-  cancelOrSwap,
-  addAgreement,
-  endAgreement,
+  decideRequest,
   saveReport,
   reviewReport,
   appendOwnNote,
-  editRules,
   activeReport,
+  upgradeHome,
 } from "./model";
-import {
-  ScheduleForm,
-  OccurrenceChange,
-  ReportPanel,
-  Avatar,
-  StatusBadge,
-  dateLabel,
-  stamp,
-} from "./components";
+import { ReportPanel, StatusBadge, dateLabel, stamp } from "./components";
+import { homeNotifications } from "./notifications";
 export function HomeOfficeWorkspace({
   initial,
   scope,
+  peopleContext,
 }: {
   initial: State;
   scope: Scope;
+  peopleContext: DocumentsContext;
 }) {
-  const {
-    value: state,
-    setValue: set,
-    ready,
-    error: storageError,
-  } = useLocalDemo(scope.key, initial, (s) => project(s, scope));
-  const [now, setNow] = useState(
-    () => new Date(initial.events[0]?.at ?? "2026-01-01T12:00:00Z"),
+  const local = useLocalDemo(scope.key, initial, (s) =>
+    project(upgradeHome(s), scope),
   );
+  const [directory, setDirectory] = useState<{
+    people: State["people"];
+    sectors: string[];
+  } | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    let alive = true;
+    const refresh = () =>
+      loadLocalDemo<Registry>(peopleContext.storageKey)
+        .then((saved) => {
+          if (!alive) return;
+          const registry = saved ?? initialRegistry(scope.org);
+          setDirectory({
+            people: homePeople(registry, peopleContext, scope),
+            sectors: registry.settings.sectors
+              .filter((s) => s.active)
+              .map((s) => s.name),
+          });
+        })
+        .catch(() => {
+          if (alive) setError("Não foi possível abrir Colaboradores.");
+        });
+    refresh();
+    const change = (e: Event) => {
+      if ((e as CustomEvent).detail?.key === peopleContext.storageKey)
+        refresh();
+    };
+    window.addEventListener("youcon-local-demo-saved", change);
+    window.addEventListener("focus", refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener("youcon-local-demo-saved", change);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [peopleContext, scope]);
+  const base = upgradeHome(local.value);
+  const state = project(
+    {
+      ...base,
+      people: [
+        ...(directory?.people ?? base.people),
+        ...base.people
+          .filter((p) => !directory?.people.some((x) => x.id === p.id))
+          .map((p) => ({ ...p, archived: true })),
+      ],
+    },
+    scope,
+  );
+  const feed = useLocalDemo(
+    peopleContext.storageKey + ":home-office-feed",
+    [] as ReturnType<typeof homeNotifications>,
+  );
+  useEffect(() => {
+    if (local.ready && directory)
+      feed.setValue(homeNotifications(state, scope, new Date()));
+    // Persist only the already scoped demonstration feed; no network delivery.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local.value, directory, local.ready, now]);
   const today = day(now),
-    rh = scope.mode === "rh",
-    manage = rh || scope.mode === "leader";
-  const [tab, setTab] = useState("Escalas"),
-    [month, setMonth] = useState(today.slice(0, 7)),
-    [selectedDay, setSelectedDay] = useState(today);
+    rh = scope.mode === "rh";
+  const [tab, setTab] = useState("Calendário"),
+    [month, setMonth] = useState(today.slice(0, 7));
   const [sector, setSector] = useState(""),
-    [leader, setLeader] = useState(""),
-    [personFilter, setPersonFilter] = useState("");
-  const [from, setFrom] = useState(shift(today, -14)),
-    [to, setTo] = useState(shift(today, 7)),
-    [sendFilter, setSendFilter] = useState(""),
-    [reviewFilter, setReviewFilter] = useState("");
-  const [schedule, setSchedule] = useState<
-      "agreement" | "combined" | "signal" | null
-    >(null),
-    [changing, setChanging] = useState<Occurrence | null>(null),
-    [ending, setEnding] = useState<string | null>(null),
-    [stop, setStop] = useState(today);
-  const [selectedReport, setSelectedReport] = useState<{
-      person: string;
-      date: string;
-    } | null>(null),
-    [ruleId, setRuleId] = useState<string | null>(null),
-    [editingRules, setEditingRules] = useState(false),
-    [rulesText, setRulesText] = useState("");
-  const [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
-  const modal = !!(schedule || changing || ending || selectedReport || ruleId);
-  function clear() {
-    setError("");
-    setNotice("");
-  }
-  function act(fn: (s: State) => State, message: string) {
+    [person, setPerson] = useState(""),
+    [status, setStatus] = useState("");
+  const [from, setFrom] = useState(shift(today, -30)),
+    [to, setTo] = useState(shift(today, 30));
+  const [request, setRequest] = useState(false),
+    [selected, setSelected] = useState<{ person: string; date: string } | null>(
+      null,
+    );
+  const [date, setDate] = useState(today),
+    [period, setPeriod] = useState<Period>("Dia completo"),
+    [reason, setReason] = useState("");
+  const [cancel, setCancel] = useState<string | null>(null);
+  const own = state.people.find((p) => p.user === scope.user && !p.archived);
+  const filtered = state.people.filter(
+    (p) => (!sector || p.sector === sector) && (!person || p.id === person),
+  );
+  const ids = new Set(filtered.map((p) => p.id));
+  const first = month + "-01",
+    start = shift(first, -weekday(first));
+  const grid = Array.from({ length: 42 }, (_, i) => shift(start, i));
+  const authorized = occurrences(state, grid[0], grid[41]).filter(
+    (o) => o.status === "Autorizado" && ids.has(o.person),
+  );
+  const requests = state.exceptions
+    .filter(
+      (e) =>
+        ids.has(e.person) &&
+        (!status ||
+          (e.status === "Autorizado"
+            ? "Aprovada"
+            : e.status === "Cancelado"
+              ? "Cancelada"
+              : e.status) === status),
+    )
+    .slice()
+    .reverse();
+  const rangeValid =
+    !!from &&
+    !!to &&
+    from <= to &&
+    (Date.parse(to) - Date.parse(from)) / 86400000 <= 400;
+  const rows = rangeValid
+    ? reportRows(state, from, to).filter((r) => ids.has(r.o.person))
+    : [];
+  const displayed = rows.filter(
+    (r) =>
+      !status ||
+      submissionStatus(r.o, r.r, now, r.active) === status ||
+      (r.r?.original &&
+      r.r.review !== "validated" &&
+      !r.r.clarification &&
+      state.people.find((p) => p.id === r.o.person)?.isLeader
+        ? "Aguardando Diretoria"
+        : reviewStatus(r.r)) === status,
+  );
+  const o = selected
+    ? occurrence(state, selected.person, selected.date)
+    : undefined;
+  const record = selected
+    ? state.reports.find((r) => r.id === key(selected.person, selected.date))
+    : undefined;
+  const target = selected
+    ? state.people.find((p) => p.id === selected.person)
+    : undefined;
+  function act(fn: (s: State) => State) {
     try {
-      const next = fn(state);
-      set(next);
+      local.setValue(fn(state));
       setError("");
-      setNotice(message);
+      setNotice("Alteração salva.");
       setNow(new Date());
       return true;
     } catch (e) {
@@ -121,1075 +203,595 @@ export function HomeOfficeWorkspace({
       return false;
     }
   }
-  function openReport(person: string, date: string) {
-    clear();
-    setSelectedReport({ person, date });
-  }
-  const filteredPeople = state.people.filter(
-    (p) =>
-      (!sector || p.sector === sector) &&
-      (!leader || p.leader === leader) &&
-      (!personFilter || p.id === personFilter),
-  );
-  const allowed = new Set(filteredPeople.map((p) => p.id));
-  const own = state.people.find((p) => p.user === scope.user),
-    ownToday = own ? occurrence(state, own.id, today) : undefined;
-  const first = month + "-01",
-    gridStart = shift(first, -weekday(first));
-  const grid = Array.from({ length: 42 }, (_, i) => shift(gridStart, i));
-  const monthOccurrences = occurrences(state, grid[0], grid.at(-1)!).filter(
-    (o) => allowed.has(o.person),
-  );
-  const selectedOccurrences = monthOccurrences.filter(
-    (o) => o.date === selectedDay,
-  );
-  const validRange =
-    validDay(from) &&
-    validDay(to) &&
-    from <= to &&
-    (Date.parse(to) - Date.parse(from)) / 86400000 <= 400;
-  const rows = validRange
-    ? reportRows(state, from, to).filter((row) => allowed.has(row.o.person))
-    : [];
-  const displayed = rows.filter(
-    (row) =>
-      (!sendFilter ||
-        submissionStatus(row.o, row.r, now, row.active) === sendFilter) &&
-      (!reviewFilter || reviewStatus(row.r) === reviewFilter),
-  );
-  const todayRows = reportRows(state, today, today).filter((row) =>
-    allowed.has(row.o.person),
-  );
-  const todayRemote = occurrences(state, today, today).filter(
-    (o) => allowed.has(o.person) && o.status === "Autorizado",
-  );
   const stats = [
-    ["Remotos hoje", todayRemote.length, Users],
     [
-      "Para enviar hoje",
-      todayRows.filter((row) => row.active && !row.r?.original).length,
-      Clock3,
+      "Home Offices hoje",
+      occurrences(state, today, today).filter(
+        (o) => o.status === "Autorizado" && ids.has(o.person),
+      ).length,
+      Users,
     ],
     [
-      "Não entregues no prazo",
-      rows.filter(
-        (row) =>
-          submissionStatus(row.o, row.r, now, row.active) ===
-          "Não entregue no prazo",
+      "Autorizações no mês",
+      authorized.filter((o) => o.date.startsWith(month)).length,
+      CalendarDays,
+    ],
+    [
+      "Solicitações pendentes",
+      state.exceptions.filter(
+        (e) => ids.has(e.person) && e.status === "Pendente",
       ).length,
       Clock3,
     ],
     [
-      "Aguardando liderança",
-      rows.filter(
-        (row) => reviewStatus(row.r) === "Enviado e aguardando liderança",
+      "Relatórios pendentes",
+      reportRows(state, shift(today, -365), today).filter(
+        (r) =>
+          ids.has(r.o.person) &&
+          r.active &&
+          (!r.r?.original || r.r.review !== "validated"),
       ).length,
       FileCheck2,
-    ],
-    [
-      "Aguardando RH",
-      rows.filter((row) => reviewStatus(row.r) === "Aguardando RH").length,
-      FileCheck2,
-    ],
-    [
-      "Em esclarecimento",
-      rows.filter((row) => reviewStatus(row.r) === "Em esclarecimento").length,
-      BookOpen,
     ],
   ] as const;
-  const record = selectedReport
-    ? state.reports.find(
-        (r) => r.id === key(selectedReport.person, selectedReport.date),
-      )
-    : undefined;
-  const reportOccurrence =
-    record?.occurrence ??
-    (selectedReport
-      ? occurrence(state, selectedReport.person, selectedReport.date)
-      : undefined);
-  const reportPerson = selectedReport
-    ? state.people.find((p) => p.id === selectedReport.person)
-    : undefined;
-  const shownRule = state.rules.find((r) => r.id === ruleId),
-    currentRules = state.rules.at(-1);
+  function moveMonth(n: number) {
+    const d = new Date(first + "T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() + n);
+    setMonth(d.toISOString().slice(0, 7));
+  }
+  if (!local.ready || !directory)
+    return <p role="status">Carregando Home Office…</p>;
   const feedback = (
     <>
-      {error && (
+      {(error || local.error || feed.error) && (
         <p
           role="alert"
-          className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-destructive"
+          className="rounded-lg bg-rose-50 p-3 text-sm text-destructive"
         >
-          {error}
+          {error || local.error || feed.error}
         </p>
       )}
       {notice && (
-        <p role="status" className="mb-4 text-xs text-emerald-800">
+        <p role="status" className="text-sm text-emerald-800">
           {notice}
         </p>
       )}
     </>
   );
-  if (!ready) return <p role="status">Carregando Home Office demonstrativo…</p>;
   return (
-    <div className="relative w-full min-w-0 max-w-full space-y-6 overflow-x-clip">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-accent p-4 text-xs leading-5 text-accent-foreground">
-        <div>
-          <strong>Demonstração local · dados fictícios</strong>
-          <p>
-            Salvo apenas neste navegador, conta e organização. Sem mensagens,
-            ponto, folha ou integração com WhatsApp.
-          </p>
-          <p>
-            Prazo demonstrativo pelo relógio local. A garantia definitiva
-            dependerá de validação no servidor.
-          </p>
-        </div>
-        <Badge>
-          {rh
-            ? "RH / Diretoria"
-            : scope.mode === "leader"
-              ? "Minha equipe"
-              : "Minha escala"}
-        </Badge>
-      </div>
-      {storageError && (
-        <p role="alert" className="text-sm text-destructive">
-          {storageError}
-        </p>
-      )}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="section-kicker mb-3">
-            Pessoas / Acordos e acompanhamento
-          </p>
-          <h1 className="page-title">Home Office</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Escalas claras. Combinados visíveis. Entregas com contexto.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            if (
-              window.confirm(
-                "Restaurar somente a demonstração de Home Office e descartar alterações locais?",
-              )
-            ) {
-              set(initial);
-              clear();
-            }
-          }}
-        >
-          <RotateCcw />
-          Restaurar demonstração
-        </Button>
+    <div data-home-workspace className="w-full min-w-0 space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">Home Office</h1>
+        {own && (
+          <Button
+            onClick={() => {
+              setRequest(true);
+              setError("");
+              setDate(today);
+            }}
+          >
+            <Plus />
+            Solicitar Home Office
+          </Button>
+        )}
       </header>
+      <p className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs">
+        Demonstração local · dados fictícios neste navegador, sem sincronização
+        ou avisos reais. Prazo pelo relógio local, sem garantia de servidor.
+      </p>
       <nav
-        aria-label="Abas do Home Office"
         className="flex gap-1 border-b pb-2"
+        aria-label="Abas do Home Office"
       >
-        {["Escalas", "Relatórios", "Regras"].map((t) => (
+        {["Calendário", "Solicitações", "Relatórios"].map((t) => (
           <Button
             key={t}
+            size="sm"
             variant={tab === t ? "secondary" : "ghost"}
             aria-pressed={tab === t}
             onClick={() => {
               setTab(t);
-              clear();
+              setStatus("");
+              setNotice("");
             }}
           >
             {t}
           </Button>
         ))}
       </nav>
-      {!modal && feedback}
-      {tab !== "Regras" && (
-        <>
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-            {stats.map(([label, n, Icon]) => (
-              <article key={label} className="rounded-xl border bg-card p-4">
-                <div className="mb-3 flex justify-between gap-2 text-muted-foreground">
-                  <span className="text-[11px] leading-4">{label}</span>
-                  <Icon size={16} className="shrink-0 text-primary" />
-                </div>
-                <p className="text-2xl font-semibold">{n}</p>
-              </article>
-            ))}
-          </section>
-          <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-3">
-            <label className="text-xs">
-              Setor
-              <Select
-                aria-label="Filtrar setor"
-                value={sector}
-                onChange={(e) => {
-                  setSector(e.target.value);
-                  setPersonFilter("");
-                }}
-              >
-                <option value="">Todos os setores</option>
-                {[...new Set(state.people.map((p) => p.sector))].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </Select>
-            </label>
-            <label className="text-xs">
-              Liderança
-              <Select
-                aria-label="Filtrar liderança"
-                value={leader}
-                onChange={(e) => {
-                  setLeader(e.target.value);
-                  setPersonFilter("");
-                }}
-              >
-                <option value="">Todas as lideranças</option>
-                {[
-                  ...new Map(
-                    state.people.map((p) => [p.leader, p.leaderName]),
-                  ).entries(),
-                ].map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label className="text-xs">
-              Profissional
-              <Select
-                aria-label="Filtrar profissional"
-                value={personFilter}
-                onChange={(e) => setPersonFilter(e.target.value)}
-              >
-                <option value="">Todos do meu escopo</option>
-                {state.people
-                  .filter(
-                    (p) =>
-                      (!sector || p.sector === sector) &&
-                      (!leader || p.leader === leader),
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </Select>
-            </label>
-          </div>
-        </>
-      )}
-      {tab === "Escalas" && (
-        <>
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-gradient-to-r from-orange-50 to-white p-5">
+      {!request && !selected && !cancel && feedback}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(([title, n, Icon]) => (
+          <article
+            key={title}
+            className="flex items-center gap-3 rounded-xl border bg-card p-3"
+          >
+            <Icon size={19} className="text-primary" />
             <div>
-              <p className="text-sm font-semibold">
-                {ownToday?.status === "Autorizado"
-                  ? ownToday.requiresReport
-                    ? "Seu relatório de hoje já está disponível"
-                    : "Sua escala de hoje é remoto permanente"
-                  : "Seu dia, com clareza"}
-              </p>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                {ownToday?.status === "Autorizado" && !ownToday.requiresReport
-                  ? "Você está dispensado do relatório diário."
-                  : ownToday?.status === "Pendente"
-                    ? "Sua data está sinalizada e aguarda confirmação."
-                    : "Híbrido e eventual autorizado exigem envio no próprio dia até 23h59 de Brasília."}
-              </p>
+              <p className="text-xs">{title}</p>
+              <p className="text-xl font-semibold">{n}</p>
             </div>
-            {ownToday?.status === "Autorizado" &&
-              ownToday.requiresReport &&
-              own && (
-                <Button onClick={() => openReport(own.id, today)}>
-                  <FileCheck2 />
-                  Meu relatório de hoje
-                </Button>
-              )}
-            {own && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  clear();
-                  setSchedule("signal");
-                }}
-              >
-                Sinalizar data
-              </Button>
-            )}
-          </section>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Mês anterior"
-                onClick={() => {
-                  const d = new Date(first + "T12:00:00Z");
-                  d.setUTCMonth(d.getUTCMonth() - 1);
-                  const m = d.toISOString().slice(0, 7);
-                  setMonth(m);
-                  setSelectedDay(m + "-01");
-                }}
-              >
-                <ChevronLeft />
-              </Button>
-              <label className="sr-only" htmlFor="home-month">
-                Mês do calendário
-              </label>
-              <Input
-                id="home-month"
-                aria-label="Mês do calendário"
-                type="month"
-                value={month}
-                className="w-44"
-                onChange={(e) => {
-                  if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-                    setMonth(e.target.value);
-                    setSelectedDay(e.target.value + "-01");
-                  }
-                }}
-              />
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Próximo mês"
-                onClick={() => {
-                  const d = new Date(first + "T12:00:00Z");
-                  d.setUTCMonth(d.getUTCMonth() + 1);
-                  const m = d.toISOString().slice(0, 7);
-                  setMonth(m);
-                  setSelectedDay(m + "-01");
-                }}
-              >
-                <ChevronRight />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setMonth(today.slice(0, 7));
-                  setSelectedDay(today);
-                }}
-              >
-                Hoje
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {rh && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    clear();
-                    setSchedule("agreement");
-                  }}
-                >
-                  <Plus />
-                  Cadastrar acordo
-                </Button>
-              )}
-              {manage && (
-                <Button
-                  onClick={() => {
-                    clear();
-                    setSchedule("combined");
-                  }}
-                >
-                  <Plus />
-                  Registrar home office combinado
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_310px]">
-            <section
-              aria-label="Calendário de home office"
-              className="min-w-0 overflow-hidden rounded-xl border bg-card"
+          </article>
+        ))}
+      </section>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          className="w-52"
+          aria-label="Setor"
+          value={sector}
+          onChange={(e) => {
+            setSector(e.target.value);
+            setPerson("");
+          }}
+        >
+          <option value="">Todos os setores</option>
+          {directory.sectors.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </Select>
+        <Select
+          className="w-60"
+          aria-label="Colaborador"
+          value={person}
+          onChange={(e) => setPerson(e.target.value)}
+        >
+          <option value="">Todos os colaboradores</option>
+          {state.people
+            .filter((p) => !p.archived && (!sector || p.sector === sector))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+        </Select>
+        {own && occurrence(state, own.id, today)?.status === "Autorizado" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setSelected({ person: own.id, date: today })}
+          >
+            Meu relatório de hoje
+          </Button>
+        )}
+      </div>
+      {tab === "Calendário" && (
+        <section className="overflow-hidden rounded-xl border bg-card">
+          <div className="flex items-center gap-2 border-b p-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Mês anterior"
+              onClick={() => moveMonth(-1)}
             >
-              <div className="grid grid-cols-7 border-b bg-muted/70">
+              <ChevronLeft />
+            </Button>
+            <Input
+              type="month"
+              aria-label="Mês"
+              value={month}
+              className="w-44"
+              onChange={(e) => {
+                if (/^\d{4}-\d{2}$/.test(e.target.value))
+                  setMonth(e.target.value);
+              }}
+            />
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Próximo mês"
+              onClick={() => moveMonth(1)}
+            >
+              <ChevronRight />
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setMonth(today.slice(0, 7))}
+            >
+              Hoje
+            </Button>
+          </div>
+          <div className="overflow-x-auto">
+            <div className="min-w-[660px]">
+              <div className="grid grid-cols-7 border-b">
                 {weekdays.map((w) => (
-                  <p
-                    className="p-2 text-center text-[11px] font-semibold text-muted-foreground"
-                    key={w}
-                  >
+                  <span key={w} className="p-2 text-center text-xs font-medium">
                     {w}
-                  </p>
+                  </span>
                 ))}
               </div>
               <div className="grid grid-cols-7">
-                {grid.map((d) => {
-                  const items = monthOccurrences.filter(
-                    (o) => o.date === d && o.status !== "Cancelado",
-                  );
-                  return (
-                    <button
-                      key={d}
-                      aria-label={`Selecionar dia ${d}`}
-                      aria-pressed={selectedDay === d}
-                      onClick={() => setSelectedDay(d)}
-                      className={`min-h-24 min-w-0 border-b border-r p-1.5 text-left align-top transition-colors hover:bg-orange-50 sm:min-h-28 ${selectedDay === d ? "bg-orange-50 ring-1 ring-inset ring-orange-300" : ""} ${d.slice(0, 7) !== month ? "opacity-40" : ""}`}
+                {grid.map((d) => (
+                  <div
+                    key={d}
+                    className={`min-h-24 border-b border-r p-1.5 ${d.startsWith(month) ? "" : "bg-muted/40"}`}
+                  >
+                    <span
+                      className={`inline-flex size-6 items-center justify-center rounded-full text-xs ${d === today ? "bg-primary text-white" : ""}`}
                     >
-                      <span
-                        className={`mb-2 inline-flex size-6 items-center justify-center rounded-full text-xs ${d === today ? "bg-primary font-semibold text-white" : "text-muted-foreground"}`}
-                      >
-                        {Number(d.slice(-2))}
-                      </span>
-                      <span className="hidden space-y-1 sm:block">
-                        {items.slice(0, 2).map((o) => (
-                          <span
-                            key={o.person}
-                            className={`block truncate rounded px-1 py-1 text-[10px] ${o.status === "Pendente" ? "border border-dashed border-amber-300 bg-amber-50 text-amber-800" : o.source === "Remoto permanente" ? "bg-violet-50 text-violet-700" : "bg-orange-100/70 text-orange-800"}`}
+                      {Number(d.slice(-2))}
+                    </span>
+                    <div className="mt-1 space-y-1">
+                      {authorized
+                        .filter((o) => o.date === d)
+                        .map((o) => (
+                          <button
+                            key={key(o.person, o.date)}
+                            className="block w-full truncate rounded border-l-2 border-primary bg-orange-50 px-1.5 py-1 text-left text-xs text-orange-950 hover:bg-orange-100 focus-visible:ring-2 focus-visible:ring-primary"
+                            onClick={() => {
+                              setError("");
+                              setSelected({ person: o.person, date: o.date });
+                            }}
+                            title={`${state.people.find((p) => p.id === o.person)?.name} · ${o.period}`}
                           >
                             {state.people.find((p) => p.id === o.person)?.name}
-                          </span>
+                            <span className="block text-[11px]">
+                              {o.period === "Dia completo"
+                                ? "Integral"
+                                : o.period}
+                            </span>
+                          </button>
                         ))}
-                        {items.length > 2 && (
-                          <span className="block text-[10px] text-muted-foreground">
-                            +{items.length - 2} pessoas
-                          </span>
-                        )}
-                      </span>
-                      {items.length > 0 && (
-                        <span className="block text-[10px] text-primary sm:hidden">
-                          {items.length} remoto{items.length > 1 ? "s" : ""}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex flex-wrap gap-3 p-3 text-[10px] text-muted-foreground">
-                <span>🟠 Híbrido / eventual autorizado</span>
-                <span>🟣 Permanente · sem relatório</span>
-                <span>◌ Pendente de confirmação</span>
-              </div>
-            </section>
-            <aside
-              tabIndex={0}
-              aria-label="Escala do dia"
-              className="max-h-[780px] space-y-3 overflow-y-auto rounded-xl border bg-card p-4"
-            >
-              <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                <CalendarDays size={16} className="text-primary" />
-                {dateLabel(selectedDay)}
-              </h2>
-              {selectedOccurrences.length ? (
-                selectedOccurrences.map((o) => {
-                  const p = state.people.find((p) => p.id === o.person)!;
-                  const r = state.reports.find(
-                    (r) => r.id === key(p.id, o.date),
-                  );
-                  return (
-                    <article
-                      className="space-y-3 rounded-xl border bg-background p-3"
-                      key={o.person}
-                    >
-                      <div className="flex gap-2">
-                        <Avatar name={p.name} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold">{p.name}</p>
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            {p.contract} · {p.sector}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        <StatusBadge text={o.status} />
-                        <Badge>{o.period}</Badge>
-                      </div>
-                      <p className="text-[11px] leading-5 text-muted-foreground">
-                        {o.source} ·{" "}
-                        {o.status === "Autorizado"
-                          ? o.requiresReport
-                            ? "Relatório obrigatório"
-                            : "Dispensado de relatório"
-                          : "Sem obrigação de relatório"}
-                        {o.approvedBy &&
-                          ` · autorização: ${o.approvedName ? o.approvedName : o.approvedBy === scope.user ? scope.name : "aprovador demonstrativo"}`}
-                      </p>
-                      {o.status === "Autorizado" && o.requiresReport && (
-                        <div className="flex flex-wrap gap-1">
-                          <StatusBadge text={submissionStatus(o, r, now)} />
-                          {r?.original && (
-                            <StatusBadge text={reviewStatus(r)} />
-                          )}
-                        </div>
-                      )}
-                      <div className="flex flex-wrap gap-1">
-                        {o.status === "Autorizado" && o.requiresReport && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openReport(p.id, o.date)}
-                          >
-                            {p.user === scope.user &&
-                            o.date === today &&
-                            !r?.original
-                              ? "Preencher relatório"
-                              : "Ver relatório"}
-                          </Button>
-                        )}
-                        {o.status === "Pendente" &&
-                          canRegister(scope, p) &&
-                          o.date >= today && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                act(
-                                  (s) => approveDay(s, scope, o.sourceId),
-                                  "Data confirmada e incluída nas obrigações de relatório.",
-                                )
-                              }
-                            >
-                              Confirmar data
-                            </Button>
-                          )}
-                        {canRegister(scope, p) &&
-                          o.status !== "Cancelado" &&
-                          o.date >= today &&
-                          !r?.original && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                clear();
-                                setChanging(o);
-                              }}
-                            >
-                              Trocar / cancelar
-                            </Button>
-                          )}
-                      </div>
-                    </article>
-                  );
-                })
-              ) : (
-                <p className="rounded-lg border border-dashed p-5 text-xs leading-5 text-muted-foreground">
-                  Nenhum registro para esta data e os filtros selecionados.
-                </p>
-              )}
-            </aside>
-          </div>
-          <details className="rounded-xl border bg-card p-5">
-            <summary className="cursor-pointer text-sm font-semibold">
-              Acordos e vigências ·{" "}
-              {state.agreements.filter((a) => allowed.has(a.person)).length}{" "}
-              registros
-            </summary>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {state.agreements
-                .filter((a) => allowed.has(a.person))
-                .map((a) => (
-                  <article className="rounded-xl border p-4" key={a.id}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-semibold">
-                          {state.people.find((p) => p.id === a.person)?.name}
-                        </h3>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {a.mode} · {a.period}
-                        </p>
-                      </div>
-                      <Badge>
-                        {a.end < today ? "Encerrado" : "Vigente / programado"}
-                      </Badge>
                     </div>
-                    <p className="mt-3 text-xs">
-                      {dateLabel(a.start)} a {dateLabel(a.end)}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {a.weekdays.map((d) => weekdays[d]).join(" · ")} · regras
-                      v{state.rules.find((r) => r.id === a.rule)?.number}
-                    </p>
-                    <div className="mt-3 flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          clear();
-                          setRuleId(a.rule);
-                        }}
-                      >
-                        Ler regras do acordo
-                      </Button>
-                      {rh && a.end >= today && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            clear();
-                            setEnding(a.id);
-                            setStop(a.start > today ? a.start : today);
-                          }}
-                        >
-                          Encerrar vigência
-                        </Button>
-                      )}
-                    </div>
-                  </article>
+                  </div>
                 ))}
+              </div>
             </div>
-          </details>
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="section-title mb-4">Histórico de combinados</h2>
-            <div className="max-h-72 space-y-4 overflow-y-auto">
-              {state.events.slice(0, 20).map((e) => (
-                <article
-                  key={e.id}
-                  className="border-l-2 border-orange-200 pl-3"
-                >
-                  <p className="text-sm leading-5">
-                    {e.person && (
-                      <strong>
-                        {state.people.find((p) => p.id === e.person)?.name}{" "}
-                        ·{" "}
-                      </strong>
-                    )}
-                    {e.text}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {e.name} · {stamp(e.at)}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </section>
-        </>
+          </div>
+        </section>
       )}
-      {tab === "Relatórios" && (
+      {tab === "Solicitações" && (
         <>
-          <div>
-            <h2 className="section-title">Acompanhamentos e validações</h2>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              Conteúdo objetivo por período. O envio e a revisão possuem estados
-              separados; complementações não substituem o original.
-            </p>
-          </div>
-          <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
-            <label className="text-xs">
-              De
-              <Input
-                aria-label="Relatórios de"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-              />
-            </label>
-            <label className="text-xs">
-              Até
-              <Input
-                aria-label="Relatórios até"
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-              />
-            </label>
-            <label className="text-xs">
-              Envio
-              <Select
-                aria-label="Filtrar estado do envio"
-                value={sendFilter}
-                onChange={(e) => setSendFilter(e.target.value)}
-              >
-                <option value="">Todos os envios</option>
-                {[
-                  "Rascunho",
-                  "Pendente de envio",
-                  "Não entregue no prazo",
-                  "Enviado",
-                  "Ocorrência cancelada",
-                ].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </Select>
-            </label>
-            <label className="text-xs">
-              Revisão
-              <Select
-                aria-label="Filtrar revisão"
-                value={reviewFilter}
-                onChange={(e) => setReviewFilter(e.target.value)}
-              >
-                <option value="">Todas as revisões</option>
-                {[
-                  "Enviado e aguardando liderança",
-                  "Aguardando RH",
-                  "Em esclarecimento",
-                  "Validado",
-                  "Sem envio original",
-                ].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          {!validRange && (
-            <p role="alert" className="text-sm text-destructive">
-              Selecione um intervalo válido de até 400 dias.
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            {displayed.length} registros encontrados · estados calculados no
-            horário de Brasília
-          </p>
-          <div
-            className="overflow-x-auto rounded-xl border bg-card"
-            role="region"
-            aria-label="Tabela de relatórios"
-            tabIndex={0}
+          <Select
+            aria-label="Situação da solicitação"
+            className="w-52"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
           >
-            <table className="w-full text-left text-xs">
-              <caption className="sr-only">Relatórios de home office</caption>
-              <thead className="bg-muted text-muted-foreground">
+            <option value="">Todas as situações</option>
+            {["Pendente", "Aprovada", "Recusada", "Cancelada"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </Select>
+          <div className="overflow-x-auto rounded-xl border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted">
                 <tr>
                   {[
-                    "Profissional",
-                    "Data / período",
-                    "Envio",
-                    "Revisão",
-                    "",
-                  ].map((v, i) => (
-                    <th className="p-4" key={i}>
+                    "Colaborador",
+                    "Data e período",
+                    "Motivo",
+                    "Situação",
+                    "Ações",
+                  ].map((v) => (
+                    <th key={v} className="p-3">
                       {v}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {displayed.map(({ o, r, active }) => {
-                  const p = state.people.find((p) => p.id === o.person)!;
+                {requests.map((e) => {
+                  const p = state.people.find((p) => p.id === e.person)!;
                   return (
-                    <tr key={key(o.person, o.date)} className="border-t">
-                      <td className="min-w-44 p-4">
-                        <p className="font-semibold">{p.name}</p>
-                        <p className="mt-1 text-muted-foreground">
-                          {p.sector} · {p.contract}
-                        </p>
+                    <tr key={e.id} className="border-t">
+                      <td className="p-3">
+                        {p.name}
+                        <span className="block text-xs">{p.sector}</span>
                       </td>
-                      <td className="min-w-36 p-4">
-                        {dateLabel(o.date)}
-                        <p className="mt-1 text-muted-foreground">{o.period}</p>
+                      <td className="p-3 whitespace-nowrap">
+                        {dateLabel(e.date)}
+                        <span className="block text-xs">{e.period}</span>
                       </td>
-                      <td className="p-4">
-                        <StatusBadge
-                          text={submissionStatus(o, r, now, active)}
-                        />
-                      </td>
-                      <td className="p-4">
-                        <StatusBadge text={reviewStatus(r)} />
-                        {!active && (
-                          <p className="mt-1 text-muted-foreground">
-                            Obrigação dispensada; histórico preservado.
-                          </p>
+                      <td className="max-w-72 p-3">
+                        {e.reason}
+                        {e.approvedName && (
+                          <span className="block text-xs">
+                            {e.approvedName}
+                            {e.approvedAt ? ` · ${stamp(e.approvedAt)}` : ""}
+                          </span>
                         )}
                       </td>
-                      <td className="p-4">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Abrir relatório ${p.name} ${o.date}`}
-                          onClick={() => openReport(p.id, o.date)}
-                        >
-                          Abrir
-                          <ArrowRight />
-                        </Button>
+                      <td className="p-3">
+                        <StatusBadge
+                          text={
+                            e.status === "Autorizado"
+                              ? "Aprovada"
+                              : e.status === "Cancelado"
+                                ? "Cancelada"
+                                : e.status
+                          }
+                        />
+                      </td>
+                      <td className="p-3">
+                        <div className="flex gap-1">
+                          {rh && e.status === "Pendente" && (
+                            <>
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  act((s) => approveDay(s, scope, e.id))
+                                }
+                                disabled={e.date < today}
+                              >
+                                Aprovar
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  act((s) =>
+                                    decideRequest(s, scope, e.id, "Recusada"),
+                                  )
+                                }
+                              >
+                                Recusar
+                              </Button>
+                            </>
+                          )}
+                          {(rh || p.user === scope.user) &&
+                            ["Pendente", "Autorizado"].includes(e.status) &&
+                            !state.reports.find(
+                              (r) => r.id === key(p.id, e.date),
+                            )?.original && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setCancel(e.id)}
+                              >
+                                Cancelar
+                              </Button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-            {!displayed.length && (
-              <p className="p-8 text-center text-sm text-muted-foreground">
-                Nenhum relatório para os filtros selecionados.
-              </p>
+            {!requests.length && (
+              <p className="p-6 text-sm">Nenhuma solicitação encontrada.</p>
             )}
           </div>
         </>
       )}
-      {tab === "Regras" && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_270px]">
-          <section className="rounded-xl border bg-card p-5 md:p-7">
-            <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="section-title">Regras de Home Office</h2>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Versão {currentRules?.number} ·{" "}
-                  {currentRules && stamp(currentRules.at)}
-                </p>
-              </div>
-              {rh && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setEditingRules(!editingRules);
-                    setRulesText(currentRules?.text ?? "");
-                    clear();
-                  }}
-                >
-                  {editingRules ? "Cancelar edição" : "Editar regras"}
-                </Button>
-              )}
-            </div>
-            {editingRules && rh ? (
-              <div className="space-y-4">
-                <p className="rounded-lg bg-accent p-3 text-xs leading-5">
-                  A nova versão será aplicada a novos registros. Acordos e
-                  relatórios anteriores preservam as regras de origem. Os
-                  critérios operacionais desta demonstração, inclusive o prazo,
-                  continuam os mesmos.
-                </p>
-                <Textarea
-                  aria-label="Texto das regras"
-                  className="min-h-[440px]"
-                  value={rulesText}
-                  onChange={(e) => setRulesText(e.target.value)}
-                />
-                <Button
-                  onClick={() => {
-                    if (
-                      act(
-                        (s) => editRules(s, scope, rulesText),
-                        "Nova versão de regras publicada; histórico anterior preservado.",
-                      )
-                    )
-                      setEditingRules(false);
-                  }}
-                >
-                  Publicar nova versão
-                </Button>
-              </div>
-            ) : (
-              <p className="whitespace-pre-wrap text-sm leading-7">
-                {currentRules?.text}
-              </p>
-            )}
-          </section>
-          <aside className="space-y-3 rounded-xl border bg-card p-5">
-            <h3 className="font-semibold">Versões preservadas</h3>
-            {[...state.rules].reverse().map((r) => (
-              <button
-                className="block w-full rounded-lg border p-3 text-left hover:border-primary"
-                key={r.id}
-                onClick={() => {
-                  clear();
-                  setRuleId(r.id);
-                }}
-              >
-                <p className="text-sm font-semibold">Regras v{r.number}</p>
-                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  {r.by} · {stamp(r.at)}
-                </p>
-              </button>
-            ))}
-          </aside>
-        </div>
-      )}
-      {schedule && (
-        <Modal
-          title={
-            schedule === "agreement"
-              ? "Cadastrar acordo de Home Office"
-              : schedule === "signal"
-                ? "Sinalizar data de Home Office"
-                : "Registrar home office combinado"
-          }
-          close={() => {
-            setSchedule(null);
-            clear();
-          }}
-        >
-          {feedback}
-          <ScheduleForm
-            kind={schedule}
-            state={state}
-            scope={scope}
-            date={selectedDay}
-            close={() => {
-              setSchedule(null);
-              clear();
-            }}
-            save={(input) => {
-              const success = act(
-                (s) =>
-                  schedule === "agreement"
-                    ? addAgreement(s, scope, {
-                        person: input.person,
-                        mode: input.mode,
-                        start: input.start,
-                        end: input.end,
-                        period: input.period,
-                        weekdays: input.weekdays,
-                      })
-                    : registerDay(s, scope, {
-                        person: input.person,
-                        date: input.date,
-                        period: input.period,
-                        reason: input.reason,
-                        signal: schedule === "signal",
-                      }),
-                "Registro salvo neste navegador.",
-              );
-              if (success) {
-                setSelectedDay(input.date);
-                setMonth(input.date.slice(0, 7));
-                setSchedule(null);
-              }
-              return success;
-            }}
-          />
-        </Modal>
-      )}
-      {changing && (
-        <Modal
-          title="Trocar ou cancelar ocorrência"
-          close={() => {
-            setChanging(null);
-            clear();
-          }}
-        >
-          {feedback}
-          <OccurrenceChange
-            occ={changing}
-            save={(reason, target) => {
-              const success = act(
-                (s) =>
-                  cancelOrSwap(
-                    s,
-                    scope,
-                    changing.person,
-                    changing.date,
-                    reason,
-                    target,
-                  ),
-                "Ocorrência atualizada; as próximas semanas foram preservadas.",
-              );
-              if (success) setChanging(null);
-              return success;
-            }}
-          />
-        </Modal>
-      )}
-      {ending && (
-        <Modal
-          title="Encerrar vigência do acordo"
-          close={() => {
-            setEnding(null);
-            clear();
-          }}
-        >
-          {feedback}
-          <p className="mb-4 text-sm leading-6">
-            As datas anteriores permanecem no histórico. Não é possível encerrar
-            retroativamente ou apagar um envio original.
-          </p>
-          <label className="block text-xs">
-            Encerrar a partir de
+      {tab === "Relatórios" && (
+        <>
+          <div className="flex flex-wrap gap-2">
             <Input
-              aria-label="Encerrar a partir de"
               type="date"
-              min={today}
-              value={stop}
-              onChange={(e) => setStop(e.target.value)}
+              aria-label="Relatórios de"
+              className="w-40"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
             />
-          </label>
-          <Button
-            className="mt-4"
-            onClick={() => {
+            <Input
+              type="date"
+              aria-label="Relatórios até"
+              className="w-40"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+            <Select
+              aria-label="Situação do relatório"
+              className="w-64"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todas as situações</option>
+              {[
+                "Programado",
+                "Pendente de envio",
+                "Rascunho",
+                "Não entregue no prazo",
+                "Enviado",
+                "Enviado e aguardando liderança",
+                "Em esclarecimento",
+                "Validado",
+              ].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </Select>
+          </div>
+          {!rangeValid && (
+            <p role="alert">Selecione um intervalo de até 400 dias.</p>
+          )}
+          <div className="overflow-x-auto rounded-xl border bg-card">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted">
+                <tr>
+                  {[
+                    "Colaborador",
+                    "Data e período",
+                    "Envio",
+                    "Validação",
+                    "",
+                  ].map((v, i) => (
+                    <th key={i} className="p-3">
+                      {v}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {displayed.map(({ o, r, active }) => (
+                  <tr key={key(o.person, o.date)} className="border-t">
+                    <td className="p-3">
+                      {state.people.find((p) => p.id === o.person)?.name}
+                    </td>
+                    <td className="p-3">
+                      {dateLabel(o.date)}
+                      <span className="block text-xs">{o.period}</span>
+                    </td>
+                    <td className="p-3">
+                      <StatusBadge text={submissionStatus(o, r, now, active)} />
+                    </td>
+                    <td className="p-3">
+                      <StatusBadge
+                        text={
+                          r?.original &&
+                          r.review !== "validated" &&
+                          !r.clarification &&
+                          state.people.find((p) => p.id === o.person)?.isLeader
+                            ? "Aguardando Diretoria"
+                            : reviewStatus(r)
+                        }
+                      />
+                    </td>
+                    <td className="p-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setSelected({ person: o.person, date: o.date })
+                        }
+                      >
+                        Abrir
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!displayed.length && (
+              <p className="p-6 text-sm">Nenhum relatório encontrado.</p>
+            )}
+          </div>
+        </>
+      )}
+      {request && (
+        <Modal title="Solicitar Home Office" close={() => setRequest(false)}>
+          {feedback}
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
               if (
-                act(
-                  (s) => endAgreement(s, scope, ending, stop),
-                  "Vigência encerrada; histórico preservado.",
+                own &&
+                act((s) =>
+                  registerDay(s, scope, {
+                    person: own.id,
+                    date,
+                    period,
+                    reason,
+                    signal: true,
+                  }),
                 )
-              )
-                setEnding(null);
+              ) {
+                setRequest(false);
+                setReason("");
+                setTab("Solicitações");
+                setStatus("");
+              }
             }}
           >
-            Confirmar encerramento do acordo
+            <label className="block text-sm">
+              Data
+              <Input
+                type="date"
+                min={today}
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              Período
+              <Select
+                value={period}
+                onChange={(e) => setPeriod(e.target.value as Period)}
+              >
+                {["Dia completo", "Manhã", "Tarde"].map((v) => (
+                  <option key={v} value={v}>
+                    {v === "Dia completo" ? "Integral" : v}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="block text-sm">
+              Motivo
+              <Textarea
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+            <Button type="submit">Enviar solicitação</Button>
+          </form>
+        </Modal>
+      )}
+      {cancel && (
+        <Modal title="Cancelar solicitação?" close={() => setCancel(null)}>
+          <p className="mb-4 text-sm">
+            O registro continuará disponível para consulta.
+          </p>
+          {feedback}
+          <Button
+            onClick={() => {
+              if (act((s) => decideRequest(s, scope, cancel, "Cancelado")))
+                setCancel(null);
+            }}
+          >
+            Confirmar cancelamento
           </Button>
         </Modal>
       )}
-      {selectedReport && reportOccurrence && reportPerson && (
-        <Modal
-          title="Relatório de Home Office"
-          close={() => {
-            setSelectedReport(null);
-            clear();
-          }}
-        >
+      {selected && target && (record?.occurrence || o) && (
+        <Modal title="Home Office e relatório" close={() => setSelected(null)}>
           {feedback}
+          {state.exceptions.find(
+            (e) => e.id === (record?.occurrence ?? o)?.sourceId,
+          ) && (
+            <div className="mb-4 rounded-lg border p-3 text-sm">
+              <p>
+                {
+                  state.exceptions.find(
+                    (e) => e.id === (record?.occurrence ?? o)?.sourceId,
+                  )?.reason
+                }
+              </p>
+              <p className="mt-1">
+                Autorização: {(record?.occurrence ?? o)?.approvedName ?? "RH"}
+              </p>
+            </div>
+          )}
           <ReportPanel
-            key={key(selectedReport.person, selectedReport.date)}
+            key={key(selected.person, selected.date)}
             scope={scope}
-            person={reportPerson}
-            occ={reportOccurrence}
+            person={target}
+            occ={record?.occurrence ?? o!}
             report={record}
-            active={
-              record
-                ? activeReport(state, record)
-                : reportOccurrence.status === "Autorizado" &&
-                  reportOccurrence.requiresReport
-            }
+            active={record ? activeReport(state, record) : !!o?.requiresReport}
             now={now}
             save={(payload, submit) =>
-              act(
-                (s) =>
-                  saveReport(
-                    s,
-                    scope,
-                    selectedReport.person,
-                    selectedReport.date,
-                    payload,
-                    submit,
-                  ),
-                submit
-                  ? "Relatório enviado no prazo; aguardando liderança."
-                  : "Rascunho salvo neste navegador.",
+              act((s) =>
+                saveReport(
+                  s,
+                  scope,
+                  selected.person,
+                  selected.date,
+                  payload,
+                  submit,
+                ),
               )
             }
             note={(text) =>
-              act(
-                (s) =>
-                  appendOwnNote(
-                    s,
-                    scope,
-                    selectedReport.person,
-                    selectedReport.date,
-                    text,
-                  ),
-                "Registro separado salvo; original e prazo preservados.",
+              act((s) =>
+                appendOwnNote(s, scope, selected.person, selected.date, text),
               )
             }
             review={(action, text) =>
-              act(
-                (s) =>
-                  reviewReport(
-                    s,
-                    scope,
-                    key(selectedReport.person, selectedReport.date),
-                    action,
-                    text,
-                  ),
-                "Revisão registrada com autor e data.",
+              act((s) =>
+                reviewReport(
+                  s,
+                  scope,
+                  key(selected.person, selected.date),
+                  action,
+                  text,
+                ),
               )
             }
-            rules={() => setRuleId(reportOccurrence.rule)}
           />
-        </Modal>
-      )}
-      {shownRule && (
-        <Modal
-          title={`Regras aplicáveis · v${shownRule.number}`}
-          close={() => setRuleId(null)}
-        >
-          <p className="mb-5 text-xs text-muted-foreground">
-            {shownRule.by} · {stamp(shownRule.at)}. Esta versão permanece
-            vinculada ao registro original.
-          </p>
-          <p className="whitespace-pre-wrap text-sm leading-7">
-            {shownRule.text}
-          </p>
         </Modal>
       )}
     </div>
