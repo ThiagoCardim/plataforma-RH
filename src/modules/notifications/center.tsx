@@ -1,4 +1,5 @@
 "use client";
+import type { Scope as HomeScope } from "../home-office/model";
 import { useHomeNotifications } from "../home-office/use-notifications";
 import { useDocumentNotifications } from "../people/use-document-notifications";
 import type { DocumentsContext } from "../people/document-scope";
@@ -28,19 +29,28 @@ const dateLabel = (at: string) =>
 export function NotificationCenter({
   items: baseItems,
   documentScope,
+  homeScope,
   destinations,
   persistenceKey,
   simulation = false,
 }: {
   items: NotificationItem[];
   documentScope?: DocumentsContext;
+  homeScope?: HomeScope;
   destinations: Shortcut[];
   persistenceKey: string;
   simulation?: boolean;
 }) {
   const documents = useDocumentNotifications(documentScope);
-  const home = useHomeNotifications(documentScope?.storageKey);
-  const items = [...home, ...documents, ...baseItems];
+  const home = useHomeNotifications(documentScope?.storageKey, homeScope);
+  const items = [
+    ...home,
+    ...documents,
+    ...baseItems.filter(
+      (item) =>
+        !homeScope?.sandboxKey || item.id !== "demo-activity-home-office-v1",
+    ),
+  ];
   const initial: ReadPreferences = { version: 1, readAt: {} },
     local = useLocalDemo(persistenceKey, initial),
     preferences = sanitizeReadPreferences(local.value, items);

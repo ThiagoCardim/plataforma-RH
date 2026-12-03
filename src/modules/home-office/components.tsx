@@ -82,12 +82,12 @@ export function ReportPanel({
   report?: Report;
   active: boolean;
   now: Date;
-  save: (payload: Payload, submit: boolean) => boolean;
-  note: (text: string) => boolean;
+  save: (payload: Payload, submit: boolean) => boolean | Promise<boolean>;
+  note: (text: string) => boolean | Promise<boolean>;
   review: (
     action: "approve" | "clarify" | "comment" | "reject",
     text: string,
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
 }) {
   const [payload, set] = useState<Payload>(() =>
     structuredClone(report?.draft ?? blank(occ.period)),
@@ -410,23 +410,23 @@ export function ReportPanel({
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => {
-                if (review("comment", comment)) setComment("");
+              onClick={async () => {
+                if (await review("comment", comment)) setComment("");
               }}
             >
               Registrar comentário
             </Button>
             <Button
               variant="outline"
-              onClick={() => {
-                if (review("clarify", comment)) setComment("");
+              onClick={async () => {
+                if (await review("clarify", comment)) setComment("");
               }}
             >
               Solicitar ajustes
             </Button>
             <Button
-              onClick={() => {
-                if (review("approve", comment)) setComment("");
+              onClick={async () => {
+                if (await review("approve", comment)) setComment("");
               }}
             >
               Validar relatório
@@ -434,8 +434,8 @@ export function ReportPanel({
             <Button
               variant="outline"
               className="text-destructive"
-              onClick={() => {
-                if (review("reject", comment)) setComment("");
+              onClick={async () => {
+                if (await review("reject", comment)) setComment("");
               }}
             >
               Recusar relatório
@@ -467,8 +467,8 @@ export function ReportPanel({
           />
           <Button
             variant="outline"
-            onClick={() => {
-              if (note(comment)) setComment("");
+            onClick={async () => {
+              if (await note(comment)) setComment("");
             }}
           >
             {late ? "Registrar justificativa" : "Enviar complementação"}

@@ -7,7 +7,7 @@ import { projection as performanceProjection } from "../performance/model";
 import { demoPdi } from "../pdi/fixtures";
 import { pdiProjection } from "../pdi/model";
 import { demoHomeOffice } from "../home-office/fixtures";
-import { simulatedDocumentsContext } from "../people/document-scope";
+import { simulationHomeContext } from "../home-office/simulation-scope";
 import { demoOnboarding } from "../onboarding/fixtures";
 import { demoOffboarding } from "../offboarding/fixtures";
 import {
@@ -149,22 +149,10 @@ export function simulationJourney(v: SimulationView, offboarding = false) {
   return journeyProjection(s, scope);
 }
 export function simulationHomeOffice(v: SimulationView) {
-  const c = v.scope,
-    scope = {
-      org: c.org,
-      user: c.user,
-      name: c.name,
-      mode: c.rh
-        ? ("rh" as const)
-        : c.director
-          ? ("director" as const)
-          : c.leader
-            ? ("leader" as const)
-            : ("professional" as const),
-      key: "home-office-v1:" + v.key,
-    };
+  const { scope, peopleContext } = simulationHomeContext(v);
   return {
     scope,
-    state: demoHomeOffice(scope, new Date(), simulatedDocumentsContext(v)),
+    peopleContext,
+    state: demoHomeOffice(scope, new Date(), peopleContext),
   };
 }

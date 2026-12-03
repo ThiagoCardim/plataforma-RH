@@ -80,18 +80,18 @@ export function RequestDetails({
   today: string;
   feedback: React.ReactNode;
   close: () => void;
-  decide: (approve: boolean, note: string) => boolean;
+  decide: (approve: boolean, note: string) => boolean | Promise<boolean>;
   cancel: () => void;
   canCancel: boolean;
 }) {
   const [note, setNote] = useState(""),
     [error, setError] = useState("");
-  function finish(approve: boolean) {
+  async function finish(approve: boolean) {
     if (!approve && !note.trim()) {
       setError("Informe o motivo da recusa.");
       return;
     }
-    if (decide(approve, note)) close();
+    if (await decide(approve, note)) close();
   }
   return (
     <Modal title="Solicitação de Home Office" close={close}>

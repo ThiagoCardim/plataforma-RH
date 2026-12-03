@@ -1,4 +1,11 @@
-import { day, reportRows, canReview, type State, type Scope } from "./model";
+import {
+  day,
+  reportRows,
+  canReview,
+  activeReport,
+  type State,
+  type Scope,
+} from "./model";
 import type { NotificationItem } from "../notifications/model";
 export function homeNotifications(
   s: State,
@@ -50,7 +57,7 @@ export function homeNotifications(
   for (const r of s.reports) {
     const p = s.people.find((p) => p.id === r.occurrence.person);
     if (!p) continue;
-    if (canReview(scope, p, r))
+    if (activeReport(s, r) && canReview(scope, p, r))
       add(
         r.id + "review" + r.notes.length,
         "Relatório disponível para validação",

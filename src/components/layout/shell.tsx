@@ -3,6 +3,7 @@ import {
   realDocumentsContext,
   simulatedDocumentsContext,
 } from "@/modules/people/document-scope";
+import { simulationHomeContext } from "@/modules/home-office/simulation-scope";
 import { NotificationCenter } from "@/modules/notifications/center";
 import { demoNotifications } from "@/modules/notifications/model";
 import { availableShortcuts, type HomeAccess } from "@/modules/home/model";
@@ -179,6 +180,7 @@ export async function Shell({
                 key={view?.key ?? `${access.organization.id}:${access.user.id}`}
                 items={demoNotifications(notificationDestinations)}
                 documentScope={documentScope}
+                homeScope={view ? simulationHomeContext(view).scope : undefined}
                 destinations={notificationDestinations}
                 persistenceKey={
                   view

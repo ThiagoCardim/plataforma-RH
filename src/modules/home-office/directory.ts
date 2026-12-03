@@ -6,6 +6,30 @@ export function homePeople(
   ctx: DocumentsContext,
   scope: Scope,
 ): Person[] {
+  if (scope.sandboxKey)
+    return registry.people
+      .filter((p) => p.organizationId === scope.org)
+      .flatMap((p) => {
+        const e = current(p);
+        if (!e) return [];
+        return [
+          {
+            id: p.id,
+            user: `demo-account:${p.id}`,
+            org: scope.org,
+            name: p.name,
+            sector: e.department,
+            contract: ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+              e.type
+            ],
+            leader: e.leaderId ? `demo-account:${e.leaderId}` : "",
+            leaderName: e.leader,
+            isLeader: registry.people.some(
+              (x) => current(x)?.leaderId === p.id,
+            ),
+          },
+        ];
+      });
   const seed = initialRegistry(scope.org);
   const entries = (
     ctx.mode === "self"

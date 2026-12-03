@@ -5,6 +5,8 @@ export type Scope = {
   org: string;
   mode: Mode;
   key: string;
+  sandboxKey?: string;
+  personId?: string;
 };
 export type Period = "Manhã" | "Tarde" | "Dia completo";
 export type Person = {
@@ -116,6 +118,7 @@ export type Event = {
   text: string;
 };
 export type State = {
+  importedKeys?: string[];
   examplesVersion?: 3;
   hygiene?: 2;
   legacyReports?: Report[];
@@ -875,9 +878,15 @@ export function initializeHome(
   saved: State,
   initial: State,
   scope: Scope,
+  full = false,
 ): State {
+  requireRule(
+    saved.org === scope.org && initial.org === scope.org,
+    "Organização diferente da sessão.",
+  );
+  const output = (s: State) => (full ? s : project(s, scope));
   const clean = upgradeHome(saved);
-  if (clean.examplesVersion === 3) return project(clean, scope);
+  if (clean.examplesVersion === 3) return output(clean);
   const people = [
     ...clean.people,
     ...initial.people.filter((p) => !clean.people.some((x) => x.id === p.id)),
@@ -895,8 +904,5 @@ export function initializeHome(
     const r = initial.reports.find((r) => r.occurrence.sourceId === e.id);
     if (r && !reports.some((x) => x.id === r.id)) reports.push(r);
   }
-  return project(
-    { ...clean, examplesVersion: 3, people, exceptions, reports },
-    scope,
-  );
+  return output({ ...clean, examplesVersion: 3, people, exceptions, reports });
 }

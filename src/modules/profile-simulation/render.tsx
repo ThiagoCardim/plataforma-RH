@@ -249,7 +249,7 @@ export async function renderSimulation(
       <HomeOfficeWorkspace
         key={v.key}
         scope={fixture.scope}
-        peopleContext={simulatedDocumentsContext(v)}
+        peopleContext={fixture.peopleContext}
         initial={fixture.state}
       />
     );

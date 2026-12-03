@@ -35,3 +35,7 @@ Ao adicionar uma página protegida, usar `await redirectSimulation(caminho, quer
 Tipos, lint dos arquivos alterados e build. Checagens pontuais indispensáveis verificam bloqueio em produção, perfis não autorizados, vínculo do cookie à conta/organização, identidades e chaves fictícias, preservação da navegação e retorno à conta real. Executadas somente com Auth/Data API sintética em loopback, sem escritas remotas. Não ampliar para suítes completas durante a prototipagem.
 
 A publicação continua limitada ao alias fixo de Preview, após confirmar READY, SHA/branch/projeto/equipe e proteção existentes. Nenhuma alteração em Supabase, produção ou portal operacional está autorizada.
+
+## Exceção específica: jornada de Home Office (03/12/2026)
+
+Para permitir o fluxo completo solicitado, somente Home Office compartilha um cenário **fictício** entre perfis do mesmo usuário de homologação, organização e setor do simulador. Identidades e supervisores usam os cadastros demonstrativos de Colaboradores; o seletor continua validado no servidor pelas regras existentes. Cada renderização projeta apenas seu escopo, e as mutações conferem o papel e a pessoa responsável. O namespace real e os namespaces dos demais módulos continuam separados. Ver [Home Office](home-office/SOLICITACOES.md) para a base de referência, preservação de registros, limitações locais e exigências futuras de servidor/RLS. Esta exceção não autoriza compartilhar dados reais, contas diferentes ou outros ambientes.

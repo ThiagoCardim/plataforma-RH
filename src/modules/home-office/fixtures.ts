@@ -117,5 +117,12 @@ export function demoHomeOffice(
         : {}),
     });
   });
+  if (scope.sandboxKey) {
+    // Leave today's CLT and leadership slots available for a complete manual journey.
+    s.exceptions = s.exceptions.filter(
+      (e) => !(e.date === today && ["demo-1", "demo-4"].includes(e.person)),
+    );
+    return s;
+  }
   return project(s, scope);
 }

@@ -160,3 +160,30 @@ export async function updateLocalDemoPair<A, B>(
     db.close();
   }
 }
+
+// Serialize local scenario changes across tabs when Web Locks is available.
+// The fallback queue still protects double submission within this page.
+const localMutations = new Map<string, Promise<unknown>>();
+export async function mutateLocalDemo<T>(
+  key: string,
+  initial: T,
+  mutation: (value: T) => T,
+): Promise<T> {
+  const apply = async () => {
+    const value = (await loadLocalDemo<T>(key)) ?? initial;
+    const next = mutation(value);
+    await write(key, next);
+    return next;
+  };
+  if (navigator.locks)
+    return navigator.locks.request("youcon-demo:" + key, apply);
+  const result = (localMutations.get(key) ?? Promise.resolve())
+    .catch(() => {})
+    .then(apply);
+  localMutations.set(key, result);
+  try {
+    return await result;
+  } finally {
+    if (localMutations.get(key) === result) localMutations.delete(key);
+  }
+}

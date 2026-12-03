@@ -1,17 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { CalendarDays, Plus, FileCheck2, Clock3, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Modal } from "@/modules/onboarding/components";
-import {
-  useLocalDemo,
-  loadLocalDemo,
-} from "@/modules/local-demo/use-local-demo";
+import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
 import type { DocumentsContext } from "../people/document-scope";
-import { initialRegistry, type Registry } from "../people/registry";
-import { homePeople } from "./directory";
+import { useHomeData } from "./use-home-data";
+import { HomeOverview } from "./overview";
 import {
   type State,
   type Scope,
@@ -20,7 +17,6 @@ import {
   shift,
   weekday,
   key,
-  project,
   occurrence,
   occurrences,
   reportRows,
@@ -33,7 +29,6 @@ import {
   reviewReport,
   appendOwnNote,
   activeReport,
-  initializeHome,
   canReview,
 } from "./model";
 import { ReportPanel, StatusBadge, dateLabel, Avatar } from "./components";
@@ -49,13 +44,8 @@ export function HomeOfficeWorkspace({
   scope: Scope;
   peopleContext: DocumentsContext;
 }) {
-  const local = useLocalDemo(scope.key, initial, (s) =>
-    initializeHome(s, initial, scope),
-  );
-  const [directory, setDirectory] = useState<{
-    people: State["people"];
-    sectors: string[];
-  } | null>(null);
+  const local = useHomeData(initial, scope, peopleContext);
+  const state = local.value;
   const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -63,61 +53,18 @@ export function HomeOfficeWorkspace({
     const timer = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    let alive = true;
-    const refresh = () =>
-      loadLocalDemo<Registry>(peopleContext.storageKey)
-        .then((saved) => {
-          if (!alive) return;
-          const registry = saved ?? initialRegistry(scope.org);
-          setDirectory({
-            people: homePeople(registry, peopleContext, scope),
-            sectors: registry.settings.sectors
-              .filter((s) => s.active)
-              .map((s) => s.name),
-          });
-        })
-        .catch(() => {
-          if (alive) setError("Não foi possível abrir Colaboradores.");
-        });
-    refresh();
-    const change = (e: Event) => {
-      if ((e as CustomEvent).detail?.key === peopleContext.storageKey)
-        refresh();
-    };
-    window.addEventListener("youcon-local-demo-saved", change);
-    window.addEventListener("focus", refresh);
-    return () => {
-      alive = false;
-      window.removeEventListener("youcon-local-demo-saved", change);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [peopleContext, scope]);
-  const base = initializeHome(local.value, initial, scope);
-  const state = project(
-    {
-      ...base,
-      people: [
-        ...(directory?.people ?? base.people),
-        ...base.people
-          .filter((p) => !directory?.people.some((x) => x.id === p.id))
-          .map((p) => ({ ...p, archived: true })),
-      ],
-    },
-    scope,
-  );
   const feed = useLocalDemo(
     peopleContext.storageKey + ":home-office-feed",
     [] as ReturnType<typeof homeNotifications>,
   );
   useEffect(() => {
-    if (local.ready && directory)
+    if (local.ready && !scope.sandboxKey)
       feed.setValue(homeNotifications(state, scope, new Date()));
     // Persist only the already scoped demonstration feed; no network delivery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [local.value, directory, local.ready, now]);
+  }, [local.value, local.ready, now, scope.sandboxKey]);
   const today = day(now);
-  const [tab, setTab] = useState("Calendário"),
+  const [tab, setTab] = useState("Visão Geral"),
     [month, setMonth] = useState(today.slice(0, 7));
   const [sector, setSector] = useState(""),
     [person, setPerson] = useState(""),
@@ -192,9 +139,9 @@ export function HomeOfficeWorkspace({
   const target = selected
     ? state.people.find((p) => p.id === selected.person)
     : undefined;
-  function act(fn: (s: State) => State) {
+  async function act(fn: (s: State) => State) {
     try {
-      local.setValue(fn(state));
+      await local.commit(fn);
       setError("");
       setNotice("Alteração salva.");
       setNow(new Date());
@@ -209,47 +156,17 @@ export function HomeOfficeWorkspace({
     const timer = setTimeout(() => setNotice(""), 3500);
     return () => clearTimeout(timer);
   }, [notice, now]);
-  const stats = [
-    [
-      "Home Offices hoje",
-      occurrences(state, today, today).filter(
-        (o) => o.status === "Autorizado" && ids.has(o.person),
-      ).length,
-      Users,
-    ],
-    [
-      "Autorizações no mês",
-      authorized.filter((o) => o.date.startsWith(month)).length,
-      CalendarDays,
-    ],
-    [
-      "Solicitações pendentes",
-      state.exceptions.filter(
-        (e) =>
-          ids.has(e.person) &&
-          e.status === "Pendente" &&
-          occurrence(state, e.person, e.date)?.sourceId === e.id,
-      ).length,
-      Clock3,
-    ],
-    [
-      "Relatórios pendentes",
-      reportRows(state, shift(today, -365), today).filter(
-        (r) =>
-          ids.has(r.o.person) &&
-          r.active &&
-          (!r.r?.original || !["validated", "rejected"].includes(r.r.review)),
-      ).length,
-      FileCheck2,
-    ],
-  ] as const;
   function moveMonth(n: number) {
     const d = new Date(first + "T12:00:00Z");
     d.setUTCMonth(d.getUTCMonth() + n);
     setMonth(d.toISOString().slice(0, 7));
   }
-  if (!local.ready || !directory)
-    return <p role="status">Carregando Home Office…</p>;
+  if (!local.ready)
+    return (
+      <p role={local.error ? "alert" : "status"}>
+        {local.error || "Carregando Home Office…"}
+      </p>
+    );
   const feedback = (
     <>
       {(error || local.error || feed.error) && (
@@ -263,7 +180,11 @@ export function HomeOfficeWorkspace({
     </>
   );
   return (
-    <div data-home-workspace className="w-full min-w-0 space-y-4">
+    <div
+      data-home-workspace
+      aria-busy={local.busy}
+      className="w-full min-w-0 space-y-3"
+    >
       {notice && (
         <div
           role="status"
@@ -287,127 +208,138 @@ export function HomeOfficeWorkspace({
           </Button>
         )}
       </header>
-      <p className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs">
-        Demonstração local · dados fictícios neste navegador, sem sincronização
-        ou avisos reais. Prazo pelo relógio local, sem garantia de servidor.
-      </p>
+      {tab === "Visão Geral" && (
+        <p className="text-xs">
+          Demonstração local · dados fictícios, sem avisos reais. Prazo pelo
+          relógio do navegador.
+        </p>
+      )}
       <nav
-        className="inline-flex max-w-full gap-1 rounded-xl border bg-white p-1 shadow-sm"
+        className="flex max-w-full gap-1 overflow-x-auto rounded-xl border bg-white p-1 shadow-sm"
         aria-label="Abas do Home Office"
       >
-        {["Calendário", "Solicitações", "Relatórios"].map((t) => (
-          <Button
-            key={t}
-            size="sm"
-            variant={tab === t ? "default" : "ghost"}
-            aria-pressed={tab === t}
-            onClick={() => {
-              setTab(t);
-              setStatus("");
-              setNotice("");
-            }}
-          >
-            {t}
-          </Button>
-        ))}
+        {["Visão Geral", "Calendário", "Solicitações", "Relatórios"].map(
+          (t) => (
+            <Button
+              key={t}
+              size="sm"
+              variant={tab === t ? "default" : "ghost"}
+              aria-pressed={tab === t}
+              onClick={() => {
+                setTab(t);
+                setStatus("");
+                setNotice("");
+              }}
+            >
+              {t}
+            </Button>
+          ),
+        )}
       </nav>
       {!request && !selected && !cancel && !detail && feedback}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(([title, n, Icon]) => (
-          <article
-            key={title}
-            className="home-stat relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl border bg-card p-4 shadow-sm"
-          >
-            <span className="home-stat-icon order-2 rounded-2xl p-3">
-              <Icon size={24} />
-            </span>
-            <div>
-              <p className="text-xs">{title}</p>
-              <p className="mt-1 text-3xl font-semibold tracking-tight">{n}</p>
-            </div>
-          </article>
-        ))}
-      </section>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          className="w-52"
-          aria-label="Setor"
-          value={sector}
-          onChange={(e) => {
-            setSector(e.target.value);
-            setPerson("");
+      {tab === "Visão Geral" && (
+        <HomeOverview
+          scope={scope}
+          state={state}
+          now={now}
+          navigate={(t, statusValue = "") => {
+            setStatus(statusValue);
+            setTab(t);
           }}
-        >
-          <option value="">Todos os setores</option>
-          {directory.sectors.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </Select>
-        <Select
-          className="w-60"
-          aria-label="Colaborador"
-          value={person}
-          onChange={(e) => setPerson(e.target.value)}
-        >
-          <option value="">Todos os colaboradores</option>
-          {state.people
-            .filter((p) => !p.archived && (!sector || p.sector === sector))
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-        </Select>
-        {tab === "Relatórios" && (
-          <>
-            <Input
-              type="date"
-              aria-label="Relatórios de"
-              className="w-40"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-            <Input
-              type="date"
-              aria-label="Relatórios até"
-              className="w-40"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-            <Select
-              aria-label="Situação do relatório"
-              className="w-64"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Todas as situações</option>
-              {[
-                "Programado",
-                "Pendente de envio",
-                "Rascunho",
-                "Não entregue no prazo",
-                "Enviado",
-                "Aguardando liderança",
-                "Aguardando Diretoria",
-                "Ajustes solicitados",
-                "Recusado",
-                "Validado",
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </Select>
-          </>
+          openReport={(person, date) => {
+            setError("");
+            setSelected({ person, date });
+          }}
+          openRequest={(id) => {
+            setError("");
+            setRequestDetail(id);
+          }}
+        />
+      )}
+      {tab !== "Visão Geral" &&
+        (scope.mode !== "professional" || tab === "Relatórios") && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2">
+            {scope.mode !== "professional" && (
+              <>
+                <Select
+                  className="w-52"
+                  aria-label="Setor"
+                  value={sector}
+                  onChange={(e) => {
+                    setSector(e.target.value);
+                    setPerson("");
+                  }}
+                >
+                  <option value="">Todos os setores</option>
+                  {local.sectors
+                    .filter((s) =>
+                      state.people.some((p) => p.sector === s && !p.archived),
+                    )
+                    .map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                </Select>
+                <Select
+                  className="w-60"
+                  aria-label="Colaborador"
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                >
+                  <option value="">Todos os colaboradores</option>
+                  {state.people
+                    .filter(
+                      (p) => !p.archived && (!sector || p.sector === sector),
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </Select>
+              </>
+            )}
+            {tab === "Relatórios" && (
+              <>
+                <Input
+                  type="date"
+                  aria-label="Relatórios de"
+                  className="w-40"
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+                <Input
+                  type="date"
+                  aria-label="Relatórios até"
+                  className="w-40"
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+                <Select
+                  aria-label="Situação do relatório"
+                  className="w-64"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="">Todas as situações</option>
+                  {[
+                    "Programado",
+                    "Pendente de envio",
+                    "Rascunho",
+                    "Não entregue no prazo",
+                    "Enviado",
+                    "Aguardando liderança",
+                    "Aguardando Diretoria",
+                    "Ajustes solicitados",
+                    "Recusado",
+                    "Validado",
+                  ].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </Select>
+              </>
+            )}
+          </div>
         )}
-        {own && occurrence(state, own.id, today)?.status === "Autorizado" && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setSelected({ person: own.id, date: today })}
-          >
-            Meu relatório de hoje
-          </Button>
-        )}
-      </div>
       {tab === "Calendário" && (
         <HomeCalendar
           grid={grid}
@@ -534,7 +466,11 @@ export function HomeOfficeWorkspace({
                           ? "Analisar"
                           : state.people.find((p) => p.id === o.person)
                                 ?.user === scope.user && !r?.original
-                            ? "Preencher"
+                            ? o.date === today
+                              ? "Preencher"
+                              : o.date < today
+                                ? "Justificar atraso"
+                                : "Consultar"
                             : "Consultar"}
                       </Button>
                     </td>
@@ -586,11 +522,11 @@ export function HomeOfficeWorkspace({
           {feedback}
           <form
             className="space-y-4"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (
                 own &&
-                act((s) =>
+                (await act((s) =>
                   registerDay(s, scope, {
                     person: own.id,
                     date,
@@ -598,7 +534,7 @@ export function HomeOfficeWorkspace({
                     reason,
                     signal: true,
                   }),
-                )
+                ))
               ) {
                 setRequest(false);
                 setReason("");
@@ -620,6 +556,7 @@ export function HomeOfficeWorkspace({
             <label className="block text-sm">
               Período
               <Select
+                aria-label="Período"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value as Period)}
               >
@@ -649,8 +586,10 @@ export function HomeOfficeWorkspace({
           </p>
           {feedback}
           <Button
-            onClick={() => {
-              if (act((s) => decideRequest(s, scope, cancel, "Cancelado")))
+            onClick={async () => {
+              if (
+                await act((s) => decideRequest(s, scope, cancel, "Cancelado"))
+              )
                 setCancel(null);
             }}
           >
