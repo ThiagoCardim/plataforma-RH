@@ -31,6 +31,7 @@ export type Indication = {
   effectiveDate: string;
   phase: string;
   createdBy: string;
+  lastEditedBy?: string;
   approvedBy?: string;
   archived?: boolean;
   implemented?: Evolution;
@@ -121,6 +122,7 @@ export function saveIndication(
           ]
         : old?.revisions,
     createdBy: old?.createdBy ?? s.user,
+    lastEditedBy: s.user,
     approvedBy: undefined,
     events: [
       ...(old?.events ?? []),
@@ -238,7 +240,7 @@ export function approveIndication(
   const item = p.items.find((i) => i.id === id);
   assert(item && !item.implemented && !item.archived, "Análise indisponível.");
   assert(
-    item.createdBy !== s.user,
+    item.createdBy !== s.user && item.lastEditedBy !== s.user,
     "A validação deve ser feita por outra pessoa da Diretoria, sem autoaprovação.",
   );
   completeProposal(item, plan, r, s);
@@ -278,7 +280,8 @@ export function applyIndication(
       !item.archived &&
       item.phase === "approved" &&
       item.approvedBy &&
-      item.approvedBy !== item.createdBy,
+      item.approvedBy !== item.createdBy &&
+      item.approvedBy !== item.lastEditedBy,
     "É necessária validação independente da proposta.",
   );
   const evolution = {
