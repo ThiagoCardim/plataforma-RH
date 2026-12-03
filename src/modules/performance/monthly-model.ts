@@ -783,7 +783,12 @@ export function goalScore(records: GoalResult[]) {
   for (const r of selected.filter(
     (r) =>
       (r.expected ?? r.goal.quantity) > 0 &&
-      (r.actual !== null || (r.matrix && r.end < dateNow())),
+      (r.matrix
+        ? r.end < dateNow() ||
+          (r.start <= dateNow() &&
+            r.actual !== null &&
+            r.actual >= (r.expected ?? r.goal.quantity))
+        : r.actual !== null),
   ))
     groups.set(r.goal.id, [...(groups.get(r.goal.id) ?? []), r]);
   const scores = [...groups.values()].map((rows) => ({
