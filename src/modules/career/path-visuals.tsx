@@ -222,7 +222,7 @@ export function AscendingPath({
           </Button>
         )}
       </header>
-      <div className="overflow-x-auto p-4 md:p-6">
+      <div className="career-topography overflow-x-auto p-4 md:p-6">
         <div
           className="relative flex min-w-[680px] items-end gap-3 pb-2"
           style={{ minHeight: leadership ? 300 : 410 }}

@@ -39,6 +39,7 @@ export function LevelContent({ level }: { level: Level }) {
         ["Maturidade e autonomia", level.autonomy],
         ["Complexidade das atividades", level.complexity],
         ["Expectativas de desenvolvimento", level.development],
+        ["Benefícios", level.benefits || "Nenhum benefício cadastrado."],
       ].map(([label, text]) => (
         <section key={label} className="rounded-xl border bg-card p-4">
           <h3 className="mb-2 text-sm font-semibold">{label}</h3>
@@ -130,6 +131,14 @@ export function LevelForm({
           </Field>
         ))}
       </div>
+      <Field label="Benefícios">
+        <Textarea
+          aria-label="Benefícios"
+          rows={3}
+          value={value.benefits ?? ""}
+          onChange={(e) => change({ benefits: e.target.value })}
+        />
+      </Field>
       {value.path === "technical" && (
         <label className="flex items-center gap-2 text-sm">
           <input

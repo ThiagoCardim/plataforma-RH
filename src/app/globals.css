@@ -397,3 +397,8 @@ body:has(.mobile-navigation[open]) {
  .career-route { stroke-dashoffset: 0; }
  .career-traveler { display: none; }
 }
+
+.career-topography { background-color:#fafaf9; background-image:repeating-radial-gradient(ellipse at 15% 90%,transparent 0 22px,#78716c0c 23px 24px,transparent 25px 40px),repeating-radial-gradient(ellipse at 85% 5%,transparent 0 28px,#ea580c08 29px 30px,transparent 31px 48px); }
+.career-topography .career-level { border-color:#e7c9ae; box-shadow:0 2px 8px #2925240c; }
+.career-topography .career-level::after { height:12px; width:2px; bottom:-13px; background:linear-gradient(#f97316,#fdba7466); }
+.career-topography .career-level::before { content:''; position:absolute; right:-15px; top:50%; width:15px; height:2px; background:#ea580c55; transform:rotate(-22deg); transform-origin:left; pointer-events:none; }

@@ -16,6 +16,7 @@ export type Level = {
   autonomy: string;
   complexity: string;
   development: string;
+  benefits?: string;
   published: boolean;
   archived?: boolean;
 };
@@ -307,7 +308,7 @@ export function registerEvolution(
     "id" | "personId" | "kind" | "after" | "planned" | "reason"
   > & { currentAmount?: number },
 ): Plan {
-  assert(scope.rh, "O RH conduz as evoluções.");
+  assert(scope.director, "Somente a Diretoria conduz as evoluções.");
   assert(evolutionTypes.includes(input.kind), "Selecione o tipo de evolução.");
   const { person, contract } = activePerson(
     registry,
@@ -477,7 +478,7 @@ export function implementEvolution(
   scope: Scope,
   id: string,
 ): { plan: Plan; registry: Registry } {
-  assert(scope.rh, "Somente RH efetiva a demonstração.");
+  assert(scope.director, "Somente a Diretoria efetiva a demonstração.");
   const e = plan.evolutions.find((e) => e.id === id);
   assert(
     e?.status === "Aprovado" && e.approvedBy && e.approvedBy !== e.by,
@@ -738,7 +739,7 @@ export function reopenEvolution(
   scope: Scope,
   id: string,
 ): Plan {
-  assert(scope.rh, "O RH conduz as revisões.");
+  assert(scope.director, "Somente a Diretoria conduz as revisões.");
   const e = plan.evolutions.find((e) => e.id === id);
   assert(
     e?.status === "Aprovado",
