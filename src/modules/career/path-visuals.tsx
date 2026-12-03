@@ -22,12 +22,13 @@ import {
   HeartHandshake,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import type { Level } from "./path-model";
 export function CareerOverview({
   explore,
+  openPath,
 }: {
   explore: (name: string) => void;
+  openPath: (path: Level["path"]) => void;
 }) {
   return (
     <div className="space-y-5">
@@ -124,84 +125,57 @@ export function CareerOverview({
         <h2 id="career-drivers" className="mb-3 text-lg font-semibold">
           O que impulsiona sua evolução?
         </h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 py-4 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            {
-              name: "Conhecimento",
-              icon: BookOpen,
-              text: "Aprofundar o que você sabe e aplicar novos aprendizados no trabalho.",
-            },
-            {
-              name: "Performance",
-              icon: Target,
-              text: "Entregar com qualidade, consistência e atenção aos resultados.",
-            },
-            {
-              name: "Autonomia",
-              icon: Compass,
-              text: "Tomar decisões responsáveis e conduzir suas entregas com segurança.",
-            },
-            {
-              name: "Maturidade profissional",
-              icon: Brain,
-              text: "Lidar com desafios, ouvir feedbacks e agir com responsabilidade.",
-            },
-            {
-              name: "Iniciativa",
-              icon: Zap,
-              text: "Identificar oportunidades, propor melhorias e transformar ideias em ações.",
-            },
-            {
-              name: "Cultura e colaboração",
-              icon: HeartHandshake,
-              text: "Compartilhar conhecimento, apoiar o time e praticar os valores da YouCon.",
-            },
-          ].map(({ name, icon: Icon, text }) => (
-            <article
+            { name: "Conhecimento", icon: BookOpen },
+            { name: "Performance", icon: Target },
+            { name: "Autonomia", icon: Compass },
+            { name: "Maturidade profissional", icon: Brain },
+            { name: "Iniciativa", icon: Zap },
+            { name: "Cultura e colaboração", icon: HeartHandshake },
+          ].map(({ name, icon: Icon }) => (
+            <div
               key={name}
-              className="career-overview-card rounded-xl border bg-card p-4"
+              className="flex flex-col items-center gap-3 text-center"
             >
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                <Icon size={18} className="shrink-0 text-primary" />
-                {name}
-              </h3>
-              <p className="text-sm leading-6 text-muted-foreground">{text}</p>
-            </article>
+              <Icon size={27} strokeWidth={1.4} className="text-[#a67c3d]" />
+              <h3 className="max-w-36 text-sm font-medium leading-5">{name}</h3>
+            </div>
           ))}
         </div>
       </section>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2">
         {[
           {
             name: "Carreira técnica",
+            path: "technical" as const,
             icon: Route,
-            text: "Conhecimento, maturidade, autonomia e complexidade dos projetos. Excelência técnica, referência para o setor e participação em decisões.",
-            items: ["Excelência técnica", "Autonomia", "Impacto"],
+            text: "Especialização. Autonomia. Excelência.",
           },
           {
             name: "Carreira de liderança",
+            path: "leadership" as const,
             icon: Users,
-            text: "Gestão de pessoas, organização e planejamento. Desenvolvimento do setor, processos e resultados, com espaço para a atuação operacional.",
-            items: ["Pessoas", "Planejamento", "Resultados"],
+            text: "Pessoas. Estratégia. Transformação.",
           },
-        ].map(({ name, icon: Icon, text, items }) => (
-          <article
-            key={name}
-            className="relative career-overview-card rounded-xl border bg-card p-5"
+        ].map(({ name, path, icon: Icon, text }) => (
+          <button
+            key={path}
+            onClick={() => openPath(path)}
+            className="career-landing-choice group rounded-2xl border p-6 text-left"
           >
-            <div className="mb-3 flex items-center gap-3">
-              <span className="rounded-xl bg-orange-50 p-2.5 text-primary">
-                <Icon size={23} />
-              </span>
-              <h3 className="text-lg font-semibold">{name}</h3>
+            <div className="flex items-center justify-between gap-3">
+              <Icon size={38} strokeWidth={1.3} className="text-[#c2a164]" />
+              <ArrowUpRight
+                size={21}
+                className="text-[#c2a164] transition-transform group-hover:-translate-y-0.5 motion-reduce:transform-none"
+              />
             </div>
-            <p className="text-sm leading-6 text-muted-foreground">{text}</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {items.map((item) => (
-                <Badge key={item}>{item}</Badge>
-              ))}
-            </div>
-          </article>
+            <h3 className="mt-5 text-2xl font-semibold tracking-tight text-[#fff5dc]">
+              {name}
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-[#d6c6b9]">{text}</p>
+          </button>
         ))}
       </div>
       <section>
@@ -218,9 +192,13 @@ export function CareerOverview({
             <button
               key={name}
               onClick={() => explore(name)}
-              className="career-overview-card group flex items-center gap-3 rounded-xl border bg-card p-4 text-left transition hover:border-orange-300 hover:shadow-sm motion-reduce:transition-none"
+              className="career-explore group flex items-center gap-3 rounded-xl border bg-card p-3.5 text-left"
             >
-              <Icon size={21} className="shrink-0 text-primary" />
+              <Icon
+                size={21}
+                strokeWidth={1.5}
+                className="shrink-0 text-[#a67c3d]"
+              />
               <span className="flex-1 text-sm font-semibold">{name}</span>
               <ArrowUpRight
                 size={17}

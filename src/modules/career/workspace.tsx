@@ -302,7 +302,18 @@ export function CareerWorkspace({
           {notice}
         </p>
       )}
-      {tab === "Visão Geral" && <CareerOverview explore={explore} />}
+      {tab === "Visão Geral" && (
+        <CareerOverview
+          explore={explore}
+          openPath={(selected) => {
+            setPath(selected);
+            setRequestedSector("");
+            setTab("Trilhas de Carreira");
+            setError("");
+            setNotice("");
+          }}
+        />
+      )}
       {tab === "Trilhas de Carreira" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">

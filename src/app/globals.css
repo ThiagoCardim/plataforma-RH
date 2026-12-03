@@ -438,3 +438,19 @@ body:has(.mobile-navigation[open]) {
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-primary { color:#efb480; }
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) .career-level-icon { background:#edaa7220; color:#efb480; }
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-amber-700 { color:#efb480; }
+
+/* Gold accents match the approved leadership cards; surfaces and geometry stay intact. */
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) { border-color:#c2a164; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-primary,
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-amber-700 { color:#edcf92; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) .career-level-icon { background:#c2a164; color:#1c1917; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"])::before { background:#c2a164; box-shadow:0 0 7px #c2a16450; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"])::after { background:linear-gradient(#c2a164,#c2a16466); }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]):hover,
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]):focus-within { box-shadow:0 10px 25px #0006,0 0 0 1px #c2a16466; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"])[data-current="true"] { outline-color:#c2a164; }
+.career-landing-choice { border-color:#c2a16470; background:radial-gradient(ellipse at 100% 0%,#51402a44,transparent 65%),linear-gradient(135deg,#292622,#121110); transition:transform 220ms ease,box-shadow 220ms ease,border-color 220ms ease; }
+.career-landing-choice:hover,.career-landing-choice:focus-visible { transform:translateY(-3px); border-color:#c2a164; box-shadow:0 10px 30px #1c191720; }
+.career-explore { border-color:#ded5c5; transition:transform 220ms ease,box-shadow 220ms ease,border-color 220ms ease; }
+.career-explore:hover,.career-explore:focus-visible { transform:translateY(-2px); border-color:#c2a164; box-shadow:0 5px 16px #2925240b; }
+@media (prefers-reduced-motion:reduce) { .career-landing-choice,.career-explore { transition:none; } .career-landing-choice:hover,.career-landing-choice:focus-visible,.career-explore:hover,.career-explore:focus-visible { transform:none; } }
