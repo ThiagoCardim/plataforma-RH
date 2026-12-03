@@ -120,6 +120,56 @@ export function CareerOverview({
           </svg>
         </div>
       </section>
+      <section aria-labelledby="career-drivers">
+        <h2 id="career-drivers" className="mb-3 text-lg font-semibold">
+          O que impulsiona sua evolução?
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            {
+              name: "Conhecimento",
+              icon: BookOpen,
+              text: "Aprofundar o que você sabe e aplicar novos aprendizados no trabalho.",
+            },
+            {
+              name: "Performance",
+              icon: Target,
+              text: "Entregar com qualidade, consistência e atenção aos resultados.",
+            },
+            {
+              name: "Autonomia",
+              icon: Compass,
+              text: "Tomar decisões responsáveis e conduzir suas entregas com segurança.",
+            },
+            {
+              name: "Maturidade profissional",
+              icon: Brain,
+              text: "Lidar com desafios, ouvir feedbacks e agir com responsabilidade.",
+            },
+            {
+              name: "Iniciativa",
+              icon: Zap,
+              text: "Identificar oportunidades, propor melhorias e transformar ideias em ações.",
+            },
+            {
+              name: "Cultura e colaboração",
+              icon: HeartHandshake,
+              text: "Compartilhar conhecimento, apoiar o time e praticar os valores da YouCon.",
+            },
+          ].map(({ name, icon: Icon, text }) => (
+            <article
+              key={name}
+              className="career-overview-card rounded-xl border bg-card p-4"
+            >
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <Icon size={18} className="shrink-0 text-primary" />
+                {name}
+              </h3>
+              <p className="text-sm leading-6 text-muted-foreground">{text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
       <div className="grid gap-3 md:grid-cols-2">
         {[
           {
@@ -180,56 +230,7 @@ export function CareerOverview({
           ))}
         </div>
       </section>
-      <section aria-labelledby="career-drivers">
-        <h2 id="career-drivers" className="mb-3 text-lg font-semibold">
-          O que impulsiona sua evolução?
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            {
-              name: "Conhecimento",
-              icon: BookOpen,
-              text: "Aprofundar o que você sabe e aplicar novos aprendizados no trabalho.",
-            },
-            {
-              name: "Performance",
-              icon: Target,
-              text: "Entregar com qualidade, consistência e atenção aos resultados.",
-            },
-            {
-              name: "Autonomia",
-              icon: Compass,
-              text: "Tomar decisões responsáveis e conduzir suas entregas com segurança.",
-            },
-            {
-              name: "Maturidade profissional",
-              icon: Brain,
-              text: "Lidar com desafios, ouvir feedbacks e agir com responsabilidade.",
-            },
-            {
-              name: "Iniciativa",
-              icon: Zap,
-              text: "Identificar oportunidades, propor melhorias e transformar ideias em ações.",
-            },
-            {
-              name: "Cultura e colaboração",
-              icon: HeartHandshake,
-              text: "Compartilhar conhecimento, apoiar o time e praticar os valores da YouCon.",
-            },
-          ].map(({ name, icon: Icon, text }) => (
-            <article
-              key={name}
-              className="career-overview-card rounded-xl border bg-card p-4"
-            >
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                <Icon size={18} className="shrink-0 text-primary" />
-                {name}
-              </h3>
-              <p className="text-sm leading-6 text-muted-foreground">{text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+
       <p className="mx-auto max-w-3xl py-3 text-center text-sm leading-7 text-muted-foreground">
         O crescimento é uma construção, não uma contagem de tempo. Cada
         trajetória é única. Evoluir significa ampliar suas competências, assumir
@@ -423,10 +424,6 @@ export function AscendingPath({
           )}
         </div>
       </div>
-      <footer className="border-t px-4 py-2 text-xs text-muted-foreground">
-        Possibilidades de desenvolvimento, sem prazo obrigatório ou progressão
-        automática. Os dois caminhos têm a mesma importância.
-      </footer>
     </section>
   );
 }

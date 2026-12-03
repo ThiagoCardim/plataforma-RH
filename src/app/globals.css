@@ -427,3 +427,13 @@ body:has(.mobile-navigation[open]) {
 .career-topography .career-level[data-stage="junior"] > button .text-muted-foreground { color:#78350f; }
 .career-topography .career-level[data-stage="intern"] > button .text-primary,
 .career-topography .career-level[data-stage="junior"] > button .text-primary { color:#9a3412; }
+
+/* Technical path only: preserve the approved graphite/gold leadership palette. */
+.career-topography .career-level[data-stage="intern"] { --technical-surface:linear-gradient(135deg,#37332e,#292622); --technical-border:#8c7564; }
+.career-topography .career-level[data-stage="junior"] { --technical-surface:linear-gradient(135deg,#342c26,#27211d); --technical-border:#a2724c; }
+.career-topography .career-level[data-stage="mid"] { --technical-surface:linear-gradient(135deg,#31261f,#251c17); --technical-border:#b37b4f; }
+.career-topography .career-level[data-stage="senior"] { --technical-surface:linear-gradient(135deg,#2d2520,#1c1815); --technical-border:#bf8254; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) { background:var(--technical-surface); border-color:var(--technical-border); color:#faf5f0; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-muted-foreground { color:#d6c6b9; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-primary { color:#efb480; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) .career-level-icon { background:#edaa7220; color:#efb480; }

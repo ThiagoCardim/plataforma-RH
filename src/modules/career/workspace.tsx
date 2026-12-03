@@ -360,10 +360,6 @@ export function CareerWorkspace({
                 ? "Liderança"
                 : (activeSector?.name ?? requestedSector)}
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Caminhos distintos, igualmente valorizados. Ambos podem incluir
-              atividades operacionais.
-            </p>
           </div>
           {path === "technical" && !activeSector ? (
             <section className="rounded-xl border border-dashed bg-card p-6">
