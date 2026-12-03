@@ -423,3 +423,7 @@ body:has(.mobile-navigation[open]) {
 .career-route-b { animation-delay:.3s,1.5s; }
 @keyframes career-route-glow { 0%,100% { filter:drop-shadow(0 0 2px #f9731633); stroke-opacity:.8; } 50% { filter:drop-shadow(0 0 7px #ffb36988); stroke-opacity:1; } }
 @media (prefers-reduced-motion:reduce) { .career-route { animation:none; stroke-opacity:1; } }
+.career-topography .career-level[data-stage="intern"] > button .text-muted-foreground,
+.career-topography .career-level[data-stage="junior"] > button .text-muted-foreground { color:#78350f; }
+.career-topography .career-level[data-stage="intern"] > button .text-primary,
+.career-topography .career-level[data-stage="junior"] > button .text-primary { color:#9a3412; }
