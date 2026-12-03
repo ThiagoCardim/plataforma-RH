@@ -437,3 +437,4 @@ body:has(.mobile-navigation[open]) {
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-muted-foreground { color:#d6c6b9; }
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-primary { color:#efb480; }
 .career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) .career-level-icon { background:#edaa7220; color:#efb480; }
+.career-topography .career-level:is([data-stage="intern"],[data-stage="junior"],[data-stage="mid"],[data-stage="senior"]) > button .text-amber-700 { color:#efb480; }
