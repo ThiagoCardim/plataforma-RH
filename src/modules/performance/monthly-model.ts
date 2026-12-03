@@ -9,7 +9,7 @@ import {
   score,
 } from "./model";
 import { initialLeaderGoals, type LeaderGoal } from "./leader-goals-model";
-export type MonthlyTemplate = Template & { monthly: true };
+export type MonthlyTemplate = Template & { monthly: true; owner?: string };
 export type MonthlyEvaluation = Evaluation & {
   monthly?: true;
   sectorSnapshot?: string;
@@ -33,6 +33,9 @@ export type GoalResult = {
   at?: string;
   by?: string;
   matrix?: boolean;
+  removed?: boolean;
+  order?: number;
+  attachments?: { name: string; type: string; size: number; data: string }[];
   expected?: number;
   validation?: { at: string; by: string };
   changes?: {
@@ -43,11 +46,13 @@ export type GoalResult = {
     evidence: string;
     note: string;
     validated?: boolean;
+    attachments?: { name: string; type: string; size: number; data: string }[];
   }[];
 };
 export type MonthlyState = PerformanceState & {
   monthly?: { version: 1; deadline: number; models: MonthlyTemplate[] };
   goalResults?: GoalResult[];
+  teamModels?: MonthlyTemplate[];
   monthlySeeded?: boolean;
   participants?: string[];
   leadershipParticipants?: string[];
@@ -100,6 +105,10 @@ export function monthlyProjection(s: MonthlyState, c: Scope): MonthlyState {
   return {
     ...s,
     people,
+    teamModels:
+      c.leader && c.contract !== "PJ"
+        ? s.teamModels?.filter((t) => t.owner === c.user)
+        : [],
     participants: s.participants?.filter((id) =>
       people.some((p) => p.id === id),
     ),
@@ -643,56 +652,7 @@ export function addInternalNote(
   };
 }
 export function materializeGoals(s: MonthlyState): MonthlyState {
-  const records = [...(s.goalResults ?? [])];
-  for (const g of initialLeaderGoals(s)) {
-    let start = g.start;
-    for (let n = 0; start <= g.end && start <= dateNow() && n < 400; n++) {
-      const d = new Date(start + "T12:00:00Z");
-      if (g.frequency === "Mensal") {
-        const originalDay = Number(g.start.slice(-2));
-        d.setUTCDate(1);
-        d.setUTCMonth(d.getUTCMonth() + 1);
-        const last = new Date(
-          Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0),
-        ).getUTCDate();
-        d.setUTCDate(Math.min(originalDay, last));
-      } else
-        d.setUTCDate(d.getUTCDate() + (g.frequency === "Semanal" ? 7 : 14));
-      const next = d.toISOString().slice(0, 10),
-        endDate = new Date(next + "T12:00:00Z");
-      endDate.setUTCDate(endDate.getUTCDate() - 1);
-      const end = [endDate.toISOString().slice(0, 10), g.end].sort()[0];
-      const ids =
-        g.kind === "Geral"
-          ? s.people
-              .filter(
-                (p) =>
-                  p.isLeader &&
-                  !p.archived &&
-                  p.contract !== "PJ" &&
-                  (!s.leadershipParticipants ||
-                    s.leadershipParticipants.includes(p.id)),
-              )
-              .map((p) => p.id)
-          : g.leaders;
-      for (const person of ids) {
-        const id = `${g.id}:${person}:${start}`;
-        if (!records.some((r) => r.id === id))
-          records.push({
-            id,
-            person,
-            goal: structuredClone(g),
-            start,
-            end,
-            actual: null,
-            evidence: "",
-            note: "",
-          });
-      }
-      start = next;
-    }
-  }
-  return { ...s, goalResults: records };
+  return s;
 }
 export function saveGoalResult(
   s: MonthlyState,
@@ -703,6 +663,7 @@ export function saveGoalResult(
   note: string,
   expected?: number,
   validate = false,
+  attachments?: GoalResult["attachments"],
 ) {
   const r = s.goalResults?.find((r) => r.id === id),
     p = s.people.find((p) => p.id === r?.person);
@@ -731,8 +692,27 @@ export function saveGoalResult(
         (r.goal.measure !== "Percentual" || actual <= 100)),
     "Informe um resultado válido.",
   );
+  const files = attachments ?? r.attachments ?? [];
   assert(
-    actual === null || !r.goal.evidence || evidence.trim(),
+    files.length <= 3 &&
+      files.every(
+        (f) =>
+          f.name.trim() &&
+          f.size > 0 &&
+          f.size <= 5 * 1024 * 1024 &&
+          /^(application\/(pdf|msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|vnd\.ms-excel)|image\/(png|jpeg|webp)|text\/plain)$/.test(
+            f.type,
+          ) &&
+          f.data.startsWith(`data:${f.type};base64,`) &&
+          f.data.length <= 7 * 1024 * 1024,
+      ),
+    "Use arquivos PDF, Word, Excel, texto ou imagens de até 5 MB.",
+  );
+  assert(
+    actual === null ||
+      !r.goal.evidence ||
+      evidence.trim() ||
+      (attachments ?? r.attachments ?? []).length > 0,
     "Inclua a evidência exigida por esta meta.",
   );
   return {
@@ -741,12 +721,14 @@ export function saveGoalResult(
       x.id === id
         ? {
             ...x,
+            attachments: attachments ?? x.attachments,
             changes: [
               ...(x.changes ?? []),
               {
                 at: new Date().toISOString(),
                 by: c.name,
                 actual: x.actual,
+                attachments: x.attachments,
                 expected: x.expected ?? x.goal.quantity,
                 evidence: x.evidence,
                 note: x.note,
@@ -769,6 +751,7 @@ export function saveGoalResult(
 }
 export function goalScore(records: GoalResult[]) {
   const groups = new Map<string, GoalResult[]>();
+  records = records.filter((r) => !r.removed);
   const matrix = records.filter((r) => r.matrix);
   const selected = records.filter(
     (r) =>

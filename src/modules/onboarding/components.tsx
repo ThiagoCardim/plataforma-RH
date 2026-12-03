@@ -12,10 +12,12 @@ export function Modal({
   title,
   children,
   close,
+  wide = false,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -26,7 +28,7 @@ export function Modal({
       ref={ref}
       aria-label={title}
       onCancel={close}
-      className="m-auto max-h-[92dvh] w-[min(960px,96vw)] overflow-y-auto rounded-2xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/40"
+      className={`m-auto max-h-[92dvh] ${wide ? "w-[min(1320px,97vw)]" : "w-[min(960px,96vw)]"} overflow-y-auto rounded-2xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/40`}
     >
       <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-card px-6 py-4">
         <h2 className="text-lg font-semibold">{title}</h2>

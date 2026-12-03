@@ -49,7 +49,7 @@ export function SectorRanking({
   const rows = publicRanking(state, period),
     published = rows.filter((r) => r.score !== null);
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm">
+    <section className="flex h-full min-w-0 flex-col rounded-2xl border bg-white p-4 shadow-sm">
       <header className="mb-3 flex items-center gap-2">
         <Medal className="text-primary" size={22} />
         <div>
@@ -61,10 +61,10 @@ export function SectorRanking({
         {rows.map((r) => (
           <div
             key={r.sector}
-            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${r.score === null ? "border-stone-100 bg-stone-50/70" : "border-orange-100 bg-gradient-to-r from-orange-50/70 to-white"}`}
+            className={`flex items-center gap-3 rounded-xl border px-3 py-1.5 ${r.score === null ? "border-stone-100 bg-stone-50/70" : "border-orange-100 bg-gradient-to-r from-orange-50/70 to-white"}`}
           >
             <span
-              className={`flex size-8 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${r.score === null ? "bg-stone-100 text-stone-500" : published.filter((p) => p.score! > r.score!).length < 3 ? "bg-orange-100 text-orange-900 ring-1 ring-orange-200" : "bg-stone-100 text-stone-700"}`}
+              className={`flex size-7 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${r.score === null ? "bg-stone-100 text-stone-500" : published.filter((p) => p.score! > r.score!).length < 3 ? "bg-orange-100 text-orange-900 ring-1 ring-orange-200" : "bg-stone-100 text-stone-700"}`}
             >
               {r.score === null ? (
                 <LockKeyhole size={15} />
@@ -277,7 +277,7 @@ export function ProfessionalDossier({
               onClick={() => open(selected.id)}
             >
               {selected.status === "Publicada"
-                ? "Ver avaliação e feedback"
+                ? "Ver avaliação"
                 : monthlyMayEdit(state, scope, p)
                   ? "Preencher ou editar avaliação"
                   : "Acompanhar avaliação"}
@@ -309,12 +309,24 @@ export function ProfessionalDossier({
                 );
               })}
             </div>
-            <div className="mt-4 border-t pt-3">
-              <h5 className="text-sm font-semibold">Feedback</h5>
-              <p className="mt-2 whitespace-pre-wrap text-sm">
-                {(selected as { feedback?: string }).feedback ||
-                  "Sem feedback registrado."}
-              </p>
+            <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
+              {[
+                [
+                  "Pontos fortes",
+                  (selected as { strengths?: string }).strengths,
+                ],
+                [
+                  "Oportunidades de melhoria",
+                  (selected as { improvements?: string }).improvements,
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <h5 className="text-sm font-semibold">{label}</h5>
+                  <p className="mt-1 whitespace-pre-wrap text-sm">
+                    {value || "Não informado."}
+                  </p>
+                </div>
+              ))}
             </div>
           </>
         ) : (

@@ -1,4 +1,5 @@
 "use client";
+import { TeamTemplates } from "./team-templates";
 import { useState } from "react";
 import {
   CalendarDays,
@@ -290,6 +291,10 @@ export function MonthlyWorkspace({
           </div>
         )}
       </div>
+      {tab === "Avaliações Individuais" &&
+        (management || (scope.leader && scope.contract !== "PJ")) && (
+          <TeamTemplates state={state} scope={scope} act={act} />
+        )}
       {filtersOpen && (
         <div
           id="performance-filters"
@@ -430,7 +435,7 @@ export function MonthlyWorkspace({
               </button>
             ))}
           </div>
-          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,1fr)]">
+          <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,1fr)]">
             <EvolutionChart
               rows={published.filter(
                 (e) => e.cycle.start.slice(0, 7) <= analysisMonth,
@@ -486,7 +491,6 @@ export function MonthlyWorkspace({
                       <div className="mb-4 flex items-center justify-between">
                         <WallPhoto
                           person={p}
-                          photo={state.leaderPhotos?.[p.id]}
                         />
                         <Target className="text-primary" />
                       </div>
@@ -589,7 +593,7 @@ export function MonthlyWorkspace({
                 <section className="rounded-2xl border bg-white p-4">
                   <header className="mb-4 flex items-center justify-between gap-2">
                     <h2 className="text-base font-semibold">
-                      Metas das lideranças
+                      Biblioteca de metas
                     </h2>
                     <Button
                       size="sm"
@@ -746,7 +750,7 @@ export function MonthlyWorkspace({
             key={p.id}
             person={p}
             state={state}
-            initialMonth={m}
+            initialMonth={month()}
             create={(kind, reference) => {
               void act((s) =>
                 createMonthlyEvaluation(s, scope, p.id, reference, kind),
@@ -764,7 +768,7 @@ export function MonthlyWorkspace({
         >
           {feedback}
           <MonthlyEvaluationForm
-            key={e.id}
+            key={e.id + e.template.id + e.template.version}
             evaluation={e}
             state={state}
             scope={scope}
@@ -841,14 +845,18 @@ export function MonthlyWorkspace({
         </Modal>
       )}
       {leader && (
-        <Modal title="Painel da liderança" close={() => setLeader(undefined)}>
+        <Modal
+          wide
+          title="Painel da liderança"
+          close={() => setLeader(undefined)}
+        >
           {feedback}
           <LeadershipPanel
             state={state}
             scope={scope}
             person={leader}
             act={act}
-            initialMonth={m}
+            initialMonth={month()}
           />
         </Modal>
       )}

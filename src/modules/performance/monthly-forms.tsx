@@ -1,5 +1,6 @@
 "use client";
 import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
+import { applyTeamTemplate } from "./planning-model";
 import { useState } from "react";
 import { Plus, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,12 +14,10 @@ import {
   monthlyMayEdit,
   monthlyScore,
   saveMonthlyEvaluation,
-  addInternalNote,
 } from "./monthly-model";
 import { type LeaderGoal, newLeaderGoal } from "./leader-goals-model";
 import { grade } from "./monthly-charts";
 import type { Answer } from "./model";
-const adminScope = (s: Scope) => s.rh || s.director;
 export type MonthlyAct = (
   fn: (s: MonthlyState) => MonthlyState,
   message?: string,
@@ -187,7 +186,6 @@ export function MonthlyEvaluationForm({
       improvements: e.improvements ?? "",
       feedback: e.feedback ?? "",
     }),
-    [internal, setInternal] = useState(""),
     [reference, setReference] = useState(e.cycle.start.slice(0, 7));
   const p = state.people.find((p) => p.id === e.person)!,
     editable =
@@ -217,6 +215,35 @@ export function MonthlyEvaluationForm({
           <span className="text-sm font-normal"> / 10</span>
         </strong>
       </header>
+      {editable && (
+        <label className="block text-sm">
+          Template de avaliação
+          <Select
+            aria-label="Template de avaliação"
+            value={e.template.id}
+            onChange={(event) =>
+              act((s) => applyTeamTemplate(s, scope, e.id, event.target.value))
+            }
+          >
+            <option value={e.template.id}>{e.template.name}</option>
+            {[
+              ...(state.monthly?.models ?? []),
+              ...(state.teamModels ?? []).filter((t) => t.owner === p.leader),
+            ]
+              .filter(
+                (t) =>
+                  t.kind === e.template.kind &&
+                  t.id !== e.template.id &&
+                  t.contracts.includes(p.contract),
+              )
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · v{t.version}
+                </option>
+              ))}
+          </Select>
+        </label>
+      )}
       {editable && (
         <PeriodSelect
           required
@@ -287,10 +314,8 @@ export function MonthlyEvaluationForm({
       })}
       <div className="grid gap-3 sm:grid-cols-2">
         {[
-          ["observations", "Observações"],
           ["strengths", "Pontos fortes"],
           ["improvements", "Oportunidades de melhoria"],
-          ["feedback", "Feedback"],
         ].map(([field, label]) => (
           <label key={field} className="text-sm">
             {label}
@@ -353,63 +378,11 @@ export function MonthlyEvaluationForm({
           </Button>
         </div>
       )}
-      {(scope.rh || scope.director) && (
-        <section className="space-y-3 rounded-xl border border-orange-200 bg-orange-50/40 p-4">
-          <h4 className="text-sm font-semibold">
-            Acompanhamento interno do RH e Diretoria
-          </h4>
-          {e.internalNotes?.map((n, i) => (
-            <p key={i} className="text-sm">
-              {n.text}
-              <span className="block text-xs">
-                {n.by} · {new Date(n.at).toLocaleString("pt-BR")}
-              </span>
-            </p>
-          ))}
-          <Textarea
-            aria-label="Observação interna"
-            value={internal}
-            onChange={(event) => setInternal(event.target.value)}
-          />
-          <Button
-            variant="outline"
-            onClick={async () => {
-              if (await act((s) => addInternalNote(s, scope, e.id, internal)))
-                setInternal("");
-            }}
-          >
-            Registrar orientação interna
-          </Button>
-        </section>
-      )}
-      {adminScope(scope) && e.consolidation && (
-        <details className="rounded-xl border p-3">
-          <summary className="text-sm font-semibold">
-            Acompanhamento confidencial anterior
-          </summary>
-          <p className="mt-2 whitespace-pre-wrap text-sm">{e.consolidation}</p>
-        </details>
-      )}
-      <details className="rounded-xl border p-3">
-        <summary className="cursor-pointer text-sm font-semibold">
-          Critérios e histórico desta avaliação
-        </summary>
-        <p className="my-3 text-xs">
-          {e.template.name} · versão {e.template.version} · {e.template.min} a{" "}
-          {e.template.max}
-        </p>
-        {e.events.map((v) => (
-          <p key={v.id} className="mb-2 text-xs">
-            {v.text} · {v.by} · {new Date(v.at).toLocaleDateString("pt-BR")}
-          </p>
-        ))}
-      </details>
     </div>
   );
 }
 export function LeaderGoalForm({
   initial,
-  state,
   save,
 }: {
   initial?: LeaderGoal;
@@ -434,19 +407,6 @@ export function LeaderGoalForm({
             onChange={(e) => set({ ...g, name: e.target.value })}
           />
         </label>
-        <label className="text-sm">
-          Aplicação
-          <Select
-            aria-label="Aplicação"
-            value={g.kind}
-            onChange={(e) =>
-              set({ ...g, kind: e.target.value as LeaderGoal["kind"] })
-            }
-          >
-            <option>Geral</option>
-            <option>Individual</option>
-          </Select>
-        </label>
       </div>
       <label className="block text-sm">
         Descrição
@@ -455,31 +415,6 @@ export function LeaderGoalForm({
           onChange={(e) => set({ ...g, description: e.target.value })}
         />
       </label>
-      <fieldset className="rounded-xl border p-3">
-        <legend className="px-1 text-sm">Lideranças vinculadas</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {state.people
-            .filter((p) => p.isLeader && p.contract !== "PJ" && !p.archived)
-            .map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={g.kind === "Geral" || g.leaders.includes(p.id)}
-                  disabled={g.kind === "Geral"}
-                  onChange={(e) =>
-                    set({
-                      ...g,
-                      leaders: e.target.checked
-                        ? [...g.leaders, p.id]
-                        : g.leaders.filter((id) => id !== p.id),
-                    })
-                  }
-                />
-                {p.name}
-              </label>
-            ))}
-        </div>
-      </fieldset>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm">
           Indicador

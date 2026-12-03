@@ -89,8 +89,7 @@ export function saveLeaderGoal(
     "Informe uma vigência válida, com início anterior ao fim.",
   );
   assert(
-    g.leaders.length > 0 &&
-      new Set(g.leaders).size === g.leaders.length &&
+    new Set(g.leaders).size === g.leaders.length &&
       g.leaders.every((id) =>
         s.people.some(
           (p) =>

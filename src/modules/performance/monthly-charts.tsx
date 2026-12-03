@@ -21,81 +21,97 @@ export function EvolutionChart({
     .sort()
     .slice(-6);
   return (
-    <section className="rounded-2xl border bg-white p-4 shadow-sm">
-      <h3 className="mb-4 text-sm font-semibold">{title}</h3>
+    <section className="flex h-full min-w-0 flex-col rounded-2xl border bg-white p-4 shadow-sm">
+      <header className="mb-2 flex items-center justify-between">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <span className="text-xs">Notas de 0 a 10</span>
+      </header>
       {!months.length ? (
         <p className="py-12 text-center text-sm">Nenhum resultado publicado.</p>
       ) : (
         <>
           <svg
-            viewBox="0 0 560 170"
+            viewBox="0 0 700 210"
+            preserveAspectRatio="xMidYMid meet"
             role="img"
             aria-label={title}
-            className={compact ? "h-36 w-full" : "w-full min-h-44"}
+            className={compact ? "h-56 w-full sm:h-60" : "h-72 w-full"}
           >
-            <g stroke="#e7e5e4" strokeDasharray="4 5">
-              {[15, 75, 135].map((y) => (
-                <line key={y} x1="20" y1={y} x2="540" y2={y} />
-              ))}
-            </g>
-            {[0, 5, 10].map((value) => (
-              <text
-                key={value}
-                x="0"
-                y={139 - value * 12}
-                fill="#78716c"
-                fontSize="10"
-              >
-                {value}
-              </text>
+            {[0, 5, 10].map((n) => (
+              <g key={n}>
+                <line
+                  x1="36"
+                  x2="672"
+                  y1={170 - n * 13}
+                  y2={170 - n * 13}
+                  stroke="#e7e5e4"
+                  strokeDasharray="4 5"
+                />
+                <text x="8" y={175 - n * 13} fontSize="14" fill="#57534e">
+                  {n}
+                </text>
+              </g>
             ))}
             {["Operacional", "Comportamental"].map((kind, k) => {
               const points = months
-                .map((m, i) => ({
-                  x:
-                    months.length === 1
-                      ? 280
-                      : 30 + (i * 500) / (months.length - 1),
-                  value: average(
-                    rows.filter(
-                      (e) =>
-                        e.template.kind === kind && e.cycle.start.startsWith(m),
+                  .map((m, i) => ({
+                    month: m,
+                    x:
+                      months.length === 1
+                        ? 350
+                        : 50 + (i * 602) / (months.length - 1),
+                    value: average(
+                      rows.filter(
+                        (e) =>
+                          e.template.kind === kind &&
+                          e.cycle.start.startsWith(m),
+                      ),
                     ),
-                  ),
-                }))
-                .filter((p) => p.value !== null);
+                  }))
+                  .filter((p) => p.value !== null),
+                color = k ? "#36332f" : "#c94409";
               return (
-                <g
-                  key={kind}
-                  stroke={k ? "#36332f" : "#c94409"}
-                  fill="none"
-                  strokeWidth="3"
-                >
-                  {k === 0 && points.length > 1 && (
-                    <polygon
-                      stroke="none"
-                      fill="#c9440910"
-                      points={`${points[0].x},135 ${points.map((p) => `${p.x},${135 - p.value! * 12}`).join(" ")} ${points.at(-1)!.x},135`}
-                    />
-                  )}
+                <g key={kind}>
                   <polyline
+                    fill="none"
+                    stroke={color}
+                    strokeWidth="2.5"
                     points={points
-                      .map((p) => `${p.x},${135 - p.value! * 12}`)
+                      .map((p) => `${p.x},${170 - p.value! * 13}`)
                       .join(" ")}
                   />
                   {points.map((p) => (
-                    <circle
-                      key={p.x}
-                      cx={p.x}
-                      cy={135 - p.value! * 12}
-                      r="5"
-                      fill="white"
-                    >
-                      <title>
-                        {kind === "Operacional" ? "Técnica" : "Comportamental"}:{" "}
+                    <g key={p.month}>
+                      <circle
+                        cx={p.x}
+                        cy={170 - p.value! * 13}
+                        r="4.5"
+                        fill="white"
+                        stroke={color}
+                        strokeWidth="2"
+                      >
+                        <title>
+                          {p.month} ·{" "}
+                          {kind === "Operacional"
+                            ? "Técnica"
+                            : "Comportamental"}
+                          : {grade(p.value)}
+                        </title>
+                      </circle>
+                      <text
+                        x={p.x}
+                        y={Math.min(185, 170 - p.value! * 13 + (k ? 23 : -12))}
+                        textAnchor="middle"
+                        fontSize="15"
+                        fontWeight="600"
+                        fill={color}
+                        stroke="white"
+                        strokeWidth="4"
+                        paintOrder="stroke"
+                      >
                         {grade(p.value)}
-                      </title>
-                    </circle>
+                      </text>
+                    </g>
                   ))}
                 </g>
               );
@@ -105,78 +121,28 @@ export function EvolutionChart({
                 key={m}
                 x={
                   months.length === 1
-                    ? 280
-                    : 30 + (i * 500) / (months.length - 1)
+                    ? 350
+                    : 50 + (i * 602) / (months.length - 1)
                 }
-                y="162"
+                y="203"
                 textAnchor="middle"
+                fontSize="14"
                 fill="#57534e"
-                fontSize="12"
               >
                 {new Intl.DateTimeFormat("pt-BR", {
                   month: "short",
+                  year: "2-digit",
                   timeZone: "UTC",
-                })
-                  .format(new Date(m + "-01T12:00:00Z"))
-                  .replace(".", "")}
+                }).format(new Date(m + "-01T12:00:00Z"))}
               </text>
             ))}
           </svg>
-          <div className="mt-2 flex flex-wrap gap-4 text-xs">
+          <div className="mt-2 flex flex-wrap gap-4 text-sm">
             <span className="text-primary">● Técnica</span>
             {rows.some((e) => e.template.kind === "Comportamental") && (
               <span>● Comportamental</span>
             )}
           </div>
-          {!compact && (
-            <div
-              className="mt-4 grid gap-1.5 border-t pt-3"
-              style={{
-                gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))`,
-              }}
-            >
-              {months.map((m) => (
-                <div
-                  key={m}
-                  className="min-w-0 rounded-lg bg-stone-50 px-1 py-2 text-center"
-                >
-                  <p className="text-xs font-medium">
-                    {m.slice(5)}/{m.slice(2, 4)}
-                  </p>
-                  <p
-                    className="mt-1 text-base font-semibold text-primary"
-                    aria-label="Nota técnica"
-                  >
-                    {grade(
-                      average(
-                        rows.filter(
-                          (e) =>
-                            e.template.kind === "Operacional" &&
-                            e.cycle.start.startsWith(m),
-                        ),
-                      ),
-                    )}
-                  </p>
-                  {rows.some((e) => e.template.kind === "Comportamental") && (
-                    <p
-                      className="text-sm font-semibold"
-                      aria-label="Nota comportamental"
-                    >
-                      {grade(
-                        average(
-                          rows.filter(
-                            (e) =>
-                              e.template.kind === "Comportamental" &&
-                              e.cycle.start.startsWith(m),
-                          ),
-                        ),
-                      )}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
         </>
       )}
     </section>
