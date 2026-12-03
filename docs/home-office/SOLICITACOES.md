@@ -26,3 +26,15 @@ A central recebe um feed local já filtrado por destinatário/escopo, no namespa
 - Conferência do deslocamento do conteúdo em relação ao menu lateral.
 
 A validação visual e funcional completa permanece manual na homologação.
+
+## Refinamento de análise e visual — 03/12/2026
+
+- Calendário com até três eventos por data, expansão por pessoas e painel do dia. Indicadores usam ocorrências autorizadas, solicitações atuais e relatórios não encerrados até hoje; futuro não é atraso.
+- Solicitações priorizam pendentes. A janela de detalhes apresenta decisão, parecer, autor e data. Recusa exige parecer; aprovação permite observação. RH permanece o único autorizador.
+- Relatório tem modos distintos de preenchimento, análise e consulta. Responsável valida, solicita ajustes ou recusa; as duas últimas ações exigem justificativa. Recusa encerra a análise; ajustes permitem complemento separado, mesmo após o prazo do original.
+- Foram corrigidos o mapeamento da equipe quando Meu Espaço possui somente o próprio cadastro demonstrativo e a cobertura dos exemplos por perfil. Não há concessão de papéis, escolha de aprovador pelo cliente ou autovalidação.
+- Exemplos novos incluem candidatos à análise da liderança e da Diretoria. Ao atualizar dados já salvos, a inicialização não sobrescreve solicitações, pareceres, relatórios ou datas existentes, nem cria duas solicitações para a mesma pessoa/data.
+- Resíduos reconhecíveis dos antigos exemplos de recorrência saem da operação e dos indicadores. Seus registros permanecem em campos de arquivo no armazenamento local. Solicitações autoradas durante os testes são preservadas. Acordos antigos não geram datas, inclusive retroativas.
+- Confirmações de sucesso aparecem temporariamente. Erros permanecem junto à ação para permitir correção.
+
+Verificação pontual: navegador com Auth/Data API sintéticos confirmou ações funcionais de RH, liderança e Diretoria, parecer persistido após recarga e exigência de justificativa. Checagem local de regras confirmou recusa terminal, escopo, ausência de segunda validação RH, prazo Brasília, preservação do original e limpeza seletiva/idempotente. Sem novas suítes permanentes ou testes remotos.

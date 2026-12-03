@@ -40,6 +40,7 @@ export type Agreement = {
   at: string;
 };
 export type Exception = {
+  decisionNote?: string;
   requiresReport?: boolean;
   id: string;
   person: string;
@@ -94,14 +95,15 @@ export type Note = {
     | "Justificativa de atraso"
     | "Validação liderança"
     | "Validação RH"
-    | "Validação Diretoria";
+    | "Validação Diretoria"
+    | "Relatório recusado";
 };
 export type Report = {
   id: string;
   occurrence: Occurrence;
   draft: Payload;
   original?: { payload: Payload; at: string; by: string; name: string };
-  review: "leader" | "rh" | "validated";
+  review: "leader" | "rh" | "validated" | "rejected";
   clarification?: "leader" | "rh";
   notes: Note[];
 };
@@ -114,6 +116,10 @@ export type Event = {
   text: string;
 };
 export type State = {
+  examplesVersion?: 3;
+  hygiene?: 2;
+  legacyReports?: Report[];
+  legacyExceptions?: Exception[];
   cutoff?: string;
   version: 1;
   org: string;
@@ -194,6 +200,10 @@ export function project(state: State, scope: Scope): State {
   return {
     ...state,
     people,
+    legacyReports: state.legacyReports?.filter((r) =>
+      ids.has(r.occurrence.person),
+    ),
+    legacyExceptions: state.legacyExceptions?.filter((e) => ids.has(e.person)),
     agreements: state.agreements.filter((a) => ids.has(a.person)),
     exceptions: state.exceptions.filter((e) => ids.has(e.person)),
     reports: state.reports.filter((r) => ids.has(r.occurrence.person)),
@@ -221,28 +231,7 @@ export function occurrence(
       approvedBy: e.approvedBy,
       approvedName: e.approvedName,
     };
-  if (date >= (state.cutoff ?? day())) return undefined;
-  const a = state.agreements.find(
-    (x) =>
-      x.person === person &&
-      date >= x.start &&
-      date <= x.end &&
-      x.weekdays.includes(weekday(date)),
-  );
-  return a
-    ? {
-        person,
-        date,
-        period: a.period,
-        source: a.mode,
-        sourceId: a.id,
-        rule: a.rule,
-        status: "Autorizado",
-        requiresReport: a.mode !== "Remoto permanente",
-        approvedBy: a.by,
-        approvedName: a.authorName,
-      }
-    : undefined;
+  return undefined;
 }
 export function occurrences(state: State, from: string, to: string) {
   requireRule(
@@ -282,14 +271,15 @@ export function submissionStatus(
   if (o.date < day(now)) return "Não entregue no prazo";
   return r ? "Rascunho" : "Pendente de envio";
 }
-export function reviewStatus(r?: Report) {
+export function reviewStatus(r?: Report, p?: Person) {
   if (!r?.original) return "Sem envio original";
-  if (r.clarification) return "Em esclarecimento";
+  if (r.clarification) return "Ajustes solicitados";
+  if (r.review === "rejected") return "Recusado";
   return r.review === "validated"
     ? "Validado"
-    : r.review === "rh"
-      ? "Aguardando RH"
-      : "Enviado e aguardando liderança";
+    : p?.isLeader
+      ? "Aguardando Diretoria"
+      : "Aguardando liderança";
 }
 export function canReview(scope: Scope, p: Person, r: Report) {
   return (
@@ -299,6 +289,7 @@ export function canReview(scope: Scope, p: Person, r: Report) {
     !!r.original &&
     !r.clarification &&
     r.review !== "validated" &&
+    r.review !== "rejected" &&
     (p.isLeader
       ? scope.mode === "director"
       : scope.mode === "leader" && p.leader === scope.user)
@@ -417,6 +408,7 @@ export function approveDay(
   ctx: Scope,
   id: string,
   now = new Date(),
+  decisionNote = "",
 ): State {
   const e = s.exceptions.find((e) => e.id === id);
   requireRule(e, "Registro não encontrado.");
@@ -436,6 +428,7 @@ export function approveDay(
           ? {
               ...x,
               status: "Autorizado",
+              decisionNote: decisionNote.trim(),
               requiresReport: true,
               approvedBy: ctx.user,
               approvedName: ctx.name,
@@ -671,7 +664,7 @@ export function reviewReport(
   s: State,
   ctx: Scope,
   id: string,
-  action: "approve" | "clarify" | "comment",
+  action: "approve" | "clarify" | "comment" | "reject",
   text: string,
   now = new Date(),
 ): State {
@@ -679,7 +672,7 @@ export function reviewReport(
   requireRule(r, "Relatório não encontrado.");
   const p = personFor(s, ctx, r.occurrence.person);
   requireRule(
-    canReview(ctx, p, r),
+    activeReport(s, r) && canReview(ctx, p, r),
     "Revisão indisponível: verifique a etapa, seu escopo e a vedação à autovalidação.",
   );
   requireRule(
@@ -697,13 +690,20 @@ export function reviewReport(
         ? "Esclarecimento solicitado"
         : action === "comment"
           ? "Comentário"
-          : p.isLeader
-            ? "Validação Diretoria"
-            : "Validação liderança",
+          : action === "reject"
+            ? "Relatório recusado"
+            : p.isLeader
+              ? "Validação Diretoria"
+              : "Validação liderança",
   };
   const next: Report = {
     ...r,
-    review: action === "approve" ? "validated" : r.review,
+    review:
+      action === "approve"
+        ? "validated"
+        : action === "reject"
+          ? "rejected"
+          : r.review,
     clarification:
       action === "clarify" ? (r.review as "leader" | "rh") : undefined,
     notes: [...r.notes, note],
@@ -797,7 +797,27 @@ export function editRules(
 
 /** Keeps legacy agreements for consultation, never generates new recurring dates. */
 export function upgradeHome(s: State): State {
-  return { ...s, cutoff: s.cutoff ?? day() };
+  if (s.hygiene === 2) return s;
+  // Only recognizable old seeded examples leave the active workflow. User requests
+  // (session-authored IDs and content) are never deleted, regenerated or redated.
+  const legacy = s.exceptions.filter(
+    (e) => e.by === "fictional-employee" && e.person.startsWith("home-person-"),
+  );
+  const legacyIds = new Set(legacy.map((e) => e.id));
+  const reports = s.reports.filter(
+    (r) =>
+      r.occurrence.sourceId.startsWith("agreement-home-person-") ||
+      legacyIds.has(r.occurrence.sourceId),
+  );
+  return {
+    ...s,
+    hygiene: 2,
+    cutoff: s.cutoff ?? day(),
+    exceptions: s.exceptions.filter((e) => !legacyIds.has(e.id)),
+    reports: s.reports.filter((r) => !reports.includes(r)),
+    legacyExceptions: [...(s.legacyExceptions ?? []), ...legacy],
+    legacyReports: [...(s.legacyReports ?? []), ...reports],
+  };
 }
 export function decideRequest(
   s: State,
@@ -805,7 +825,12 @@ export function decideRequest(
   id: string,
   status: "Recusada" | "Cancelado",
   now = new Date(),
+  decisionNote = "",
 ): State {
+  requireRule(
+    status !== "Recusada" || decisionNote.trim(),
+    "Informe o motivo da recusa.",
+  );
   const e = s.exceptions.find((e) => e.id === id);
   requireRule(e, "Solicitação não encontrada.");
   const p = personFor(s, ctx, e.person);
@@ -831,6 +856,7 @@ export function decideRequest(
           ? {
               ...x,
               status,
+              decisionNote: decisionNote.trim(),
               approvedBy: ctx.user,
               approvedName: ctx.name,
               approvedAt: now.toISOString(),
@@ -842,5 +868,35 @@ export function decideRequest(
     p.id,
     `Solicitação ${status.toLowerCase()}: ${e.date}.`,
     now,
+  );
+}
+
+export function initializeHome(
+  saved: State,
+  initial: State,
+  scope: Scope,
+): State {
+  const clean = upgradeHome(saved);
+  if (clean.examplesVersion === 3) return project(clean, scope);
+  const people = [
+    ...clean.people,
+    ...initial.people.filter((p) => !clean.people.some((x) => x.id === p.id)),
+  ];
+  const exceptions = [...clean.exceptions];
+  const reports = [...clean.reports];
+  for (const e of initial.exceptions) {
+    if (
+      exceptions.some(
+        (x) => x.id === e.id || (x.person === e.person && x.date === e.date),
+      )
+    )
+      continue;
+    exceptions.push(e);
+    const r = initial.reports.find((r) => r.occurrence.sourceId === e.id);
+    if (r && !reports.some((x) => x.id === r.id)) reports.push(r);
+  }
+  return project(
+    { ...clean, examplesVersion: 3, people, exceptions, reports },
+    scope,
   );
 }

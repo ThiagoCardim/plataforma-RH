@@ -465,3 +465,14 @@ body:has(.mobile-navigation[open]) {
 .career-topography .career-level > button .text-primary svg { color:#050505; }
 
 #main-content:has([data-home-workspace]) { max-width:none; padding:1rem; }
+
+/* Home Office: compact calendar, requests and analysis. */
+[data-home-workspace] .home-stat-icon { background:#fff0e7; color:#b83e0a; }
+[data-home-workspace] .home-stat:nth-child(2) .home-stat-icon { background:#eef3f2; color:#38665c; }
+[data-home-workspace] .home-stat:nth-child(3) .home-stat-icon { background:#fff6e5; color:#9b680f; }
+[data-home-workspace] .home-stat:nth-child(4) .home-stat-icon { background:#f0eff5; color:#635479; }
+.home-calendar-event { display:flex; justify-content:space-between; align-items:center; gap:4px; width:100%; padding:4px 6px; border-radius:6px; background:#ffeadb; color:#7f310d; border-left:2px solid #c94409; font-size:11px; line-height:16px; transition:background .18s,box-shadow .18s; }
+.home-calendar-event:hover { background:#ffdbbf; box-shadow:0 1px 4px #7f310d20; }
+.home-calendar-event.home-period-morning { background:#f7f0dd; border-color:#ad7d27; color:#65470e; }
+.home-calendar-event.home-period-afternoon { background:#f0edf6; border-color:#837095; color:#57436e; }
+@media (prefers-reduced-motion:reduce) { .home-calendar-event,.home-request-row { transition:none; } }

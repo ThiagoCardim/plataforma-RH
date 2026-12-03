@@ -1,14 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  FileCheck2,
-  Clock3,
-  Users,
-} from "lucide-react";
+import { CalendarDays, Plus, FileCheck2, Clock3, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
@@ -27,7 +19,6 @@ import {
   day,
   shift,
   weekday,
-  weekdays,
   key,
   project,
   occurrence,
@@ -42,9 +33,12 @@ import {
   reviewReport,
   appendOwnNote,
   activeReport,
-  upgradeHome,
+  initializeHome,
+  canReview,
 } from "./model";
-import { ReportPanel, StatusBadge, dateLabel, stamp } from "./components";
+import { ReportPanel, StatusBadge, dateLabel, Avatar } from "./components";
+import { HomeCalendar } from "./calendar";
+import { RequestList, RequestDetails, requestLabel } from "./requests";
 import { homeNotifications } from "./notifications";
 export function HomeOfficeWorkspace({
   initial,
@@ -56,7 +50,7 @@ export function HomeOfficeWorkspace({
   peopleContext: DocumentsContext;
 }) {
   const local = useLocalDemo(scope.key, initial, (s) =>
-    project(upgradeHome(s), scope),
+    initializeHome(s, initial, scope),
   );
   const [directory, setDirectory] = useState<{
     people: State["people"];
@@ -99,7 +93,7 @@ export function HomeOfficeWorkspace({
       window.removeEventListener("focus", refresh);
     };
   }, [peopleContext, scope]);
-  const base = upgradeHome(local.value);
+  const base = initializeHome(local.value, initial, scope);
   const state = project(
     {
       ...base,
@@ -122,8 +116,7 @@ export function HomeOfficeWorkspace({
     // Persist only the already scoped demonstration feed; no network delivery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local.value, directory, local.ready, now]);
-  const today = day(now),
-    rh = scope.mode === "rh";
+  const today = day(now);
   const [tab, setTab] = useState("Calendário"),
     [month, setMonth] = useState(today.slice(0, 7));
   const [sector, setSector] = useState(""),
@@ -138,6 +131,8 @@ export function HomeOfficeWorkspace({
   const [date, setDate] = useState(today),
     [period, setPeriod] = useState<Period>("Dia completo"),
     [reason, setReason] = useState("");
+  const [requestDetail, setRequestDetail] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(day());
   const [cancel, setCancel] = useState<string | null>(null);
   const own = state.people.find((p) => p.user === scope.user && !p.archived);
   const filtered = state.people.filter(
@@ -162,7 +157,11 @@ export function HomeOfficeWorkspace({
               : e.status) === status),
     )
     .slice()
-    .reverse();
+    .sort(
+      (a, b) =>
+        Number(b.status === "Pendente") - Number(a.status === "Pendente") ||
+        b.at.localeCompare(a.at),
+    );
   const rangeValid =
     !!from &&
     !!to &&
@@ -175,15 +174,17 @@ export function HomeOfficeWorkspace({
     (r) =>
       !status ||
       submissionStatus(r.o, r.r, now, r.active) === status ||
-      (r.r?.original &&
-      r.r.review !== "validated" &&
-      !r.r.clarification &&
-      state.people.find((p) => p.id === r.o.person)?.isLeader
-        ? "Aguardando Diretoria"
-        : reviewStatus(r.r)) === status,
+      reviewStatus(
+        r.r,
+        state.people.find((p) => p.id === r.o.person),
+      ) === status,
   );
   const o = selected
     ? occurrence(state, selected.person, selected.date)
+    : undefined;
+  const detail = state.exceptions.find((e) => e.id === requestDetail);
+  const detailPerson = detail
+    ? state.people.find((p) => p.id === detail.person)
     : undefined;
   const record = selected
     ? state.reports.find((r) => r.id === key(selected.person, selected.date))
@@ -203,6 +204,11 @@ export function HomeOfficeWorkspace({
       return false;
     }
   }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3500);
+    return () => clearTimeout(timer);
+  }, [notice, now]);
   const stats = [
     [
       "Home Offices hoje",
@@ -219,7 +225,10 @@ export function HomeOfficeWorkspace({
     [
       "Solicitações pendentes",
       state.exceptions.filter(
-        (e) => ids.has(e.person) && e.status === "Pendente",
+        (e) =>
+          ids.has(e.person) &&
+          e.status === "Pendente" &&
+          occurrence(state, e.person, e.date)?.sourceId === e.id,
       ).length,
       Clock3,
     ],
@@ -229,7 +238,7 @@ export function HomeOfficeWorkspace({
         (r) =>
           ids.has(r.o.person) &&
           r.active &&
-          (!r.r?.original || r.r.review !== "validated"),
+          (!r.r?.original || !["validated", "rejected"].includes(r.r.review)),
       ).length,
       FileCheck2,
     ],
@@ -251,15 +260,18 @@ export function HomeOfficeWorkspace({
           {error || local.error || feed.error}
         </p>
       )}
-      {notice && (
-        <p role="status" className="text-sm text-emerald-800">
-          {notice}
-        </p>
-      )}
     </>
   );
   return (
     <div data-home-workspace className="w-full min-w-0 space-y-4">
+      {notice && (
+        <div
+          role="status"
+          className="fixed bottom-6 right-6 z-[100] rounded-xl bg-stone-900 px-5 py-3 text-sm text-white shadow-xl"
+        >
+          ✓ {notice}
+        </div>
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title">Home Office</h1>
         {own && (
@@ -280,14 +292,14 @@ export function HomeOfficeWorkspace({
         ou avisos reais. Prazo pelo relógio local, sem garantia de servidor.
       </p>
       <nav
-        className="flex gap-1 border-b pb-2"
+        className="inline-flex max-w-full gap-1 rounded-xl border bg-white p-1 shadow-sm"
         aria-label="Abas do Home Office"
       >
         {["Calendário", "Solicitações", "Relatórios"].map((t) => (
           <Button
             key={t}
             size="sm"
-            variant={tab === t ? "secondary" : "ghost"}
+            variant={tab === t ? "default" : "ghost"}
             aria-pressed={tab === t}
             onClick={() => {
               setTab(t);
@@ -299,17 +311,19 @@ export function HomeOfficeWorkspace({
           </Button>
         ))}
       </nav>
-      {!request && !selected && !cancel && feedback}
+      {!request && !selected && !cancel && !detail && feedback}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map(([title, n, Icon]) => (
           <article
             key={title}
-            className="flex items-center gap-3 rounded-xl border bg-card p-3"
+            className="home-stat relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl border bg-card p-4 shadow-sm"
           >
-            <Icon size={19} className="text-primary" />
+            <span className="home-stat-icon order-2 rounded-2xl p-3">
+              <Icon size={24} />
+            </span>
             <div>
               <p className="text-xs">{title}</p>
-              <p className="text-xl font-semibold">{n}</p>
+              <p className="mt-1 text-3xl font-semibold tracking-tight">{n}</p>
             </div>
           </article>
         ))}
@@ -344,220 +358,8 @@ export function HomeOfficeWorkspace({
               </option>
             ))}
         </Select>
-        {own && occurrence(state, own.id, today)?.status === "Autorizado" && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setSelected({ person: own.id, date: today })}
-          >
-            Meu relatório de hoje
-          </Button>
-        )}
-      </div>
-      {tab === "Calendário" && (
-        <section className="overflow-hidden rounded-xl border bg-card">
-          <div className="flex items-center gap-2 border-b p-2">
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Mês anterior"
-              onClick={() => moveMonth(-1)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Input
-              type="month"
-              aria-label="Mês"
-              value={month}
-              className="w-44"
-              onChange={(e) => {
-                if (/^\d{4}-\d{2}$/.test(e.target.value))
-                  setMonth(e.target.value);
-              }}
-            />
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Próximo mês"
-              onClick={() => moveMonth(1)}
-            >
-              <ChevronRight />
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setMonth(today.slice(0, 7))}
-            >
-              Hoje
-            </Button>
-          </div>
-          <div className="overflow-x-auto">
-            <div className="min-w-[660px]">
-              <div className="grid grid-cols-7 border-b">
-                {weekdays.map((w) => (
-                  <span key={w} className="p-2 text-center text-xs font-medium">
-                    {w}
-                  </span>
-                ))}
-              </div>
-              <div className="grid grid-cols-7">
-                {grid.map((d) => (
-                  <div
-                    key={d}
-                    className={`min-h-24 border-b border-r p-1.5 ${d.startsWith(month) ? "" : "bg-muted/40"}`}
-                  >
-                    <span
-                      className={`inline-flex size-6 items-center justify-center rounded-full text-xs ${d === today ? "bg-primary text-white" : ""}`}
-                    >
-                      {Number(d.slice(-2))}
-                    </span>
-                    <div className="mt-1 space-y-1">
-                      {authorized
-                        .filter((o) => o.date === d)
-                        .map((o) => (
-                          <button
-                            key={key(o.person, o.date)}
-                            className="block w-full truncate rounded border-l-2 border-primary bg-orange-50 px-1.5 py-1 text-left text-xs text-orange-950 hover:bg-orange-100 focus-visible:ring-2 focus-visible:ring-primary"
-                            onClick={() => {
-                              setError("");
-                              setSelected({ person: o.person, date: o.date });
-                            }}
-                            title={`${state.people.find((p) => p.id === o.person)?.name} · ${o.period}`}
-                          >
-                            {state.people.find((p) => p.id === o.person)?.name}
-                            <span className="block text-[11px]">
-                              {o.period === "Dia completo"
-                                ? "Integral"
-                                : o.period}
-                            </span>
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-      {tab === "Solicitações" && (
-        <>
-          <Select
-            aria-label="Situação da solicitação"
-            className="w-52"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">Todas as situações</option>
-            {["Pendente", "Aprovada", "Recusada", "Cancelada"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </Select>
-          <div className="overflow-x-auto rounded-xl border bg-card">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted">
-                <tr>
-                  {[
-                    "Colaborador",
-                    "Data e período",
-                    "Motivo",
-                    "Situação",
-                    "Ações",
-                  ].map((v) => (
-                    <th key={v} className="p-3">
-                      {v}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((e) => {
-                  const p = state.people.find((p) => p.id === e.person)!;
-                  return (
-                    <tr key={e.id} className="border-t">
-                      <td className="p-3">
-                        {p.name}
-                        <span className="block text-xs">{p.sector}</span>
-                      </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {dateLabel(e.date)}
-                        <span className="block text-xs">{e.period}</span>
-                      </td>
-                      <td className="max-w-72 p-3">
-                        {e.reason}
-                        {e.approvedName && (
-                          <span className="block text-xs">
-                            {e.approvedName}
-                            {e.approvedAt ? ` · ${stamp(e.approvedAt)}` : ""}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <StatusBadge
-                          text={
-                            e.status === "Autorizado"
-                              ? "Aprovada"
-                              : e.status === "Cancelado"
-                                ? "Cancelada"
-                                : e.status
-                          }
-                        />
-                      </td>
-                      <td className="p-3">
-                        <div className="flex gap-1">
-                          {rh && e.status === "Pendente" && (
-                            <>
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  act((s) => approveDay(s, scope, e.id))
-                                }
-                                disabled={e.date < today}
-                              >
-                                Aprovar
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  act((s) =>
-                                    decideRequest(s, scope, e.id, "Recusada"),
-                                  )
-                                }
-                              >
-                                Recusar
-                              </Button>
-                            </>
-                          )}
-                          {(rh || p.user === scope.user) &&
-                            ["Pendente", "Autorizado"].includes(e.status) &&
-                            !state.reports.find(
-                              (r) => r.id === key(p.id, e.date),
-                            )?.original && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setCancel(e.id)}
-                              >
-                                Cancelar
-                              </Button>
-                            )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!requests.length && (
-              <p className="p-6 text-sm">Nenhuma solicitação encontrada.</p>
-            )}
-          </div>
-        </>
-      )}
-      {tab === "Relatórios" && (
-        <>
-          <div className="flex flex-wrap gap-2">
+        {tab === "Relatórios" && (
+          <>
             <Input
               type="date"
               aria-label="Relatórios de"
@@ -585,18 +387,89 @@ export function HomeOfficeWorkspace({
                 "Rascunho",
                 "Não entregue no prazo",
                 "Enviado",
-                "Enviado e aguardando liderança",
-                "Em esclarecimento",
+                "Aguardando liderança",
+                "Aguardando Diretoria",
+                "Ajustes solicitados",
+                "Recusado",
                 "Validado",
               ].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </Select>
+          </>
+        )}
+        {own && occurrence(state, own.id, today)?.status === "Autorizado" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setSelected({ person: own.id, date: today })}
+          >
+            Meu relatório de hoje
+          </Button>
+        )}
+      </div>
+      {tab === "Calendário" && (
+        <HomeCalendar
+          grid={grid}
+          month={month}
+          today={today}
+          selectedDay={selectedDay}
+          setDay={setSelectedDay}
+          events={authorized}
+          state={state}
+          moveMonth={moveMonth}
+          setMonth={setMonth}
+          open={(o) => {
+            setError("");
+            setSelected({ person: o.person, date: o.date });
+          }}
+        />
+      )}
+      {tab === "Solicitações" && (
+        <>
+          <div
+            className="flex flex-wrap gap-2"
+            aria-label="Situações das solicitações"
+          >
+            {["", "Pendente", "Aprovada", "Recusada", "Cancelada"].map(
+              (label) => (
+                <Button
+                  size="sm"
+                  key={label}
+                  variant={status === label ? "secondary" : "outline"}
+                  aria-pressed={status === label}
+                  onClick={() => setStatus(label)}
+                >
+                  {label || "Todas"}
+                  <span className="rounded-full bg-stone-100 px-2 text-xs text-stone-700">
+                    {
+                      state.exceptions.filter(
+                        (e) =>
+                          ids.has(e.person) &&
+                          (!label || requestLabel(e) === label),
+                      ).length
+                    }
+                  </span>
+                </Button>
+              ),
+            )}
           </div>
+          <RequestList
+            state={state}
+            items={requests}
+            open={(e) => {
+              setRequestDetail(e.id);
+              setError("");
+            }}
+          />
+        </>
+      )}
+      {tab === "Relatórios" && (
+        <>
           {!rangeValid && (
             <p role="alert">Selecione um intervalo de até 400 dias.</p>
           )}
-          <div className="overflow-x-auto rounded-xl border bg-card">
+          <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
             <table className="w-full text-left text-sm">
               <thead className="bg-muted">
                 <tr>
@@ -617,7 +490,17 @@ export function HomeOfficeWorkspace({
                 {displayed.map(({ o, r, active }) => (
                   <tr key={key(o.person, o.date)} className="border-t">
                     <td className="p-3">
-                      {state.people.find((p) => p.id === o.person)?.name}
+                      <span className="flex items-center gap-2">
+                        <Avatar
+                          name={
+                            state.people.find((p) => p.id === o.person)?.name ??
+                            "Colaborador"
+                          }
+                        />
+                        <span className="font-medium">
+                          {state.people.find((p) => p.id === o.person)?.name}
+                        </span>
+                      </span>
                     </td>
                     <td className="p-3">
                       {dateLabel(o.date)}
@@ -628,14 +511,10 @@ export function HomeOfficeWorkspace({
                     </td>
                     <td className="p-3">
                       <StatusBadge
-                        text={
-                          r?.original &&
-                          r.review !== "validated" &&
-                          !r.clarification &&
-                          state.people.find((p) => p.id === o.person)?.isLeader
-                            ? "Aguardando Diretoria"
-                            : reviewStatus(r)
-                        }
+                        text={reviewStatus(
+                          r,
+                          state.people.find((p) => p.id === o.person),
+                        )}
                       />
                     </td>
                     <td className="p-3">
@@ -646,7 +525,17 @@ export function HomeOfficeWorkspace({
                           setSelected({ person: o.person, date: o.date })
                         }
                       >
-                        Abrir
+                        {r &&
+                        canReview(
+                          scope,
+                          state.people.find((p) => p.id === o.person)!,
+                          r,
+                        )
+                          ? "Analisar"
+                          : state.people.find((p) => p.id === o.person)
+                                ?.user === scope.user && !r?.original
+                            ? "Preencher"
+                            : "Consultar"}
                       </Button>
                     </td>
                   </tr>
@@ -658,6 +547,39 @@ export function HomeOfficeWorkspace({
             )}
           </div>
         </>
+      )}
+      {detail && detailPerson && (
+        <RequestDetails
+          key={detail.id}
+          item={detail}
+          person={detailPerson}
+          scope={scope}
+          today={today}
+          feedback={feedback}
+          close={() => setRequestDetail(null)}
+          decide={(approved, note) =>
+            act((s) =>
+              approved
+                ? approveDay(s, scope, detail.id, new Date(), note)
+                : decideRequest(
+                    s,
+                    scope,
+                    detail.id,
+                    "Recusada",
+                    new Date(),
+                    note,
+                  ),
+            )
+          }
+          canCancel={
+            !state.reports.find((r) => r.id === key(detail.person, detail.date))
+              ?.original
+          }
+          cancel={() => {
+            setRequestDetail(null);
+            setCancel(detail.id);
+          }}
+        />
       )}
       {request && (
         <Modal title="Solicitar Home Office" close={() => setRequest(false)}>
@@ -737,7 +659,16 @@ export function HomeOfficeWorkspace({
         </Modal>
       )}
       {selected && target && (record?.occurrence || o) && (
-        <Modal title="Home Office e relatório" close={() => setSelected(null)}>
+        <Modal
+          title={
+            target.user === scope.user
+              ? "Meu relatório"
+              : record && canReview(scope, target, record)
+                ? "Analisar relatório"
+                : "Consultar relatório"
+          }
+          close={() => setSelected(null)}
+        >
           {feedback}
           {state.exceptions.find(
             (e) => e.id === (record?.occurrence ?? o)?.sourceId,

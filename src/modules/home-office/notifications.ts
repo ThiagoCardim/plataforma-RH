@@ -33,7 +33,7 @@ export function homeNotifications(
           : e.status === "Recusada"
             ? "Home Office recusado"
             : "Home Office cancelado",
-        `${e.date} · ${e.period}`,
+        `${e.date} · ${e.period}${e.decisionNote ? " · " + e.decisionNote : ""}`,
         e.approvedAt,
       );
   }
@@ -61,13 +61,15 @@ export function homeNotifications(
     if (
       p.user === scope.user &&
       note &&
-      (r.clarification || r.review === "validated")
+      (r.clarification || r.review === "validated" || r.review === "rejected")
     )
       add(
         note.id,
         r.clarification
           ? "Ajustes solicitados no relatório"
-          : "Relatório validado",
+          : r.review === "rejected"
+            ? "Relatório recusado"
+            : "Relatório validado",
         note.text,
         note.at,
       );

@@ -42,26 +42,26 @@ export function demoHomeOffice(
     rules: [],
     events: [],
   };
-  people.slice(0, 6).forEach((p, i) => {
-    const date = shift(today, [0, 0, -1, -2, 2, 3][i]);
+  people.forEach((p, i) => {
+    const date = shift(today, -1);
     const period = i % 2 ? ("Manhã" as const) : ("Dia completo" as const);
-    const id = `demo-request-${i}`;
+    const id = `home-v3-report-${p.id}`;
     s.exceptions.push({
       id,
       person: p.id,
       date,
       period,
-      status: i === 5 ? "Pendente" : "Autorizado",
+      status: "Autorizado",
       reason: "Necessidade pontual demonstrativa.",
       rule: "",
       requiresReport: true,
       by: p.user,
       at: shift(date, -1) + "T12:00:00Z",
       source: "Sinalização",
-      approvedBy: i === 5 ? undefined : "demo-rh",
-      approvedName: i === 5 ? undefined : "RH demonstrativo",
+      approvedBy: "demo-rh",
+      approvedName: "RH demonstrativo",
     });
-    if (i === 2) {
+    if (true) {
       const payload = blank(period);
       payload.activities = payload.activities.map((a) => ({
         ...a,
@@ -92,6 +92,30 @@ export function demoHomeOffice(
         notes: [],
       });
     }
+  });
+  people.forEach((p, i) => {
+    const date = shift(today, i < 4 ? 0 : 2);
+    s.exceptions.push({
+      id: `home-v3-request-${p.id}`,
+      person: p.id,
+      date,
+      period: i % 2 ? "Manhã" : "Dia completo",
+      status: i < 4 ? "Autorizado" : "Pendente",
+      reason: "Solicitação demonstrativa para atividade remota.",
+      rule: "",
+      requiresReport: true,
+      by: p.user,
+      at: today + "T09:00:00-03:00",
+      source: "Sinalização",
+      ...(i < 4
+        ? {
+            approvedBy: "demo-rh",
+            approvedName: "RH demonstrativo",
+            approvedAt: today + "T10:00:00-03:00",
+            decisionNote: "Autorizado para a data solicitada.",
+          }
+        : {}),
+    });
   });
   return project(s, scope);
 }

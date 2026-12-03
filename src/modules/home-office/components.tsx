@@ -50,9 +50,13 @@ export function StatusBadge({ text }: { text: string }) {
       className={
         text === "Validado" || text === "Autorizado" || text === "Aprovada"
           ? "border-emerald-100 bg-emerald-50 text-emerald-800"
-          : text === "Não entregue no prazo" || text === "Recusada"
+          : text === "Não entregue no prazo" ||
+              text === "Recusada" ||
+              text === "Recusado"
             ? "border-rose-100 bg-rose-50 text-rose-800"
-            : text === "Em esclarecimento" || text === "Pendente"
+            : text === "Em esclarecimento" ||
+                text === "Ajustes solicitados" ||
+                text === "Pendente"
               ? "border-amber-100 bg-amber-50 text-amber-800"
               : ""
       }
@@ -80,7 +84,10 @@ export function ReportPanel({
   now: Date;
   save: (payload: Payload, submit: boolean) => boolean;
   note: (text: string) => boolean;
-  review: (action: "approve" | "clarify" | "comment", text: string) => boolean;
+  review: (
+    action: "approve" | "clarify" | "comment" | "reject",
+    text: string,
+  ) => boolean;
 }) {
   const [payload, set] = useState<Payload>(() =>
     structuredClone(report?.draft ?? blank(occ.period)),
@@ -102,10 +109,17 @@ export function ReportPanel({
         a.id === id ? { ...a, ...patch } : a,
       ),
     }));
-  const allowedReview = !!report && canReview(scope, person, report);
+  const allowedReview = active && !!report && canReview(scope, person, report);
   const late = !report?.original && occ.date < day(now) && active;
   return (
     <div className="space-y-5">
+      <p className="inline-flex rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold">
+        {writable
+          ? "Preenchimento"
+          : allowedReview
+            ? "Análise do relatório"
+            : "Consulta"}
+      </p>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex gap-3">
           <Avatar name={person.name} />
@@ -119,15 +133,7 @@ export function ReportPanel({
         <div className="flex flex-wrap gap-2">
           <StatusBadge text={submissionStatus(occ, report, now, active)} />
           {report?.original && (
-            <StatusBadge
-              text={
-                person.isLeader &&
-                report.review !== "validated" &&
-                !report.clarification
-                  ? "Aguardando Diretoria"
-                  : reviewStatus(report)
-              }
-            />
+            <StatusBadge text={reviewStatus(report, person)} />
           )}
         </div>
       </header>
@@ -350,7 +356,12 @@ export function ReportPanel({
             key={f.id}
             className="flex items-center justify-between gap-2 text-sm"
           >
-            <a href={f.url} download={f.name} className="underline">
+            <a
+              href={f.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline"
+            >
               {f.name}
             </a>
             {writable && (
@@ -386,16 +397,12 @@ export function ReportPanel({
       {allowedReview && (
         <section className="space-y-3 rounded-xl border border-orange-200 bg-accent p-4">
           <h4 className="font-semibold">
-            {report?.review === "leader"
-              ? person.isLeader
-                ? "Validação da Diretoria"
-                : "Revisão da liderança"
-              : "Validação da Diretoria"}
+            {person.isLeader ? "Análise da Diretoria" : "Análise da liderança"}
           </h4>
           <label className="block text-xs">
-            Comentário de revisão
+            Observações
             <Textarea
-              aria-label="Comentário de revisão"
+              aria-label="Observações"
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
@@ -415,16 +422,23 @@ export function ReportPanel({
                 if (review("clarify", comment)) setComment("");
               }}
             >
-              Pedir esclarecimento
+              Solicitar ajustes
             </Button>
             <Button
               onClick={() => {
                 if (review("approve", comment)) setComment("");
               }}
             >
-              {report?.review === "leader"
-                ? "Validar relatório"
-                : "Validar relatório"}
+              Validar relatório
+            </Button>
+            <Button
+              variant="outline"
+              className="text-destructive"
+              onClick={() => {
+                if (review("reject", comment)) setComment("");
+              }}
+            >
+              Recusar relatório
             </Button>
           </div>
         </section>
