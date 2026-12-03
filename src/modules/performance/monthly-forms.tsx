@@ -205,7 +205,9 @@ export function MonthlyEvaluationForm({
               ? p.contract === "PJ"
                 ? "Entregas contratuais"
                 : "Avaliação técnica"
-              : "Avaliação comportamental"}
+              : e.template.kind === "Liderança"
+                ? "Avaliação de liderança (histórico)"
+                : "Avaliação comportamental"}
           </p>
         </div>
         <strong className="text-3xl">

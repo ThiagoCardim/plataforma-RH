@@ -2,13 +2,13 @@
 
 ## Organização e compatibilidade
 
-Quatro áreas: Visão Geral, Avaliações Individuais, Lideranças e Configurações. A navegação usa uma grade responsiva, sem rolagem horizontal. Metas dos Líderes sai do menu; a rota antiga e o atalho pessoal redirecionam à área de Lideranças. O histórico fica na ficha do profissional e no painel individual da liderança.
+Três áreas: Visão Geral, Avaliações Individuais e Lideranças. As configurações ficam nas engrenagens das duas últimas áreas, exclusivamente para RH/Diretoria. Os filtros começam recolhidos. A navegação usa uma grade responsiva, sem rolagem horizontal. Metas dos Líderes sai do menu; a rota antiga e o atalho pessoal redirecionam à área de Lideranças. O histórico fica na ficha do profissional e no painel individual da liderança.
 
-A estrutura existente `PerformanceState`, seus registros, metas, fotos, responsabilidades, diário, ocorrências, vínculos de desenvolvimento e o Hall são preservados. O modelo legado permanece para leitura dos registros anteriores, sem converter suas respostas ou sobrescrever seus critérios. A opção “Incluir cadastros anteriores” permite à gestão consultar fichas antigas; Configurações também abre os acompanhamentos existentes. Novas avaliações usam os IDs e supervisores da Base de Colaboradores.
+A estrutura existente `PerformanceState`, seus registros, metas, fotos, responsabilidades, diário, ocorrências, vínculos de desenvolvimento e o Hall são preservados. O modelo legado permanece para leitura dos registros anteriores, sem converter suas respostas ou sobrescrever seus critérios. A opção “Incluir cadastros anteriores” permite à gestão consultar fichas antigas; A engrenagem de Lideranças também abre os acompanhamentos existentes. Novas avaliações usam os IDs e supervisores da Base de Colaboradores.
 
 ## Avaliações mensais
 
-Abertura do módulo gera de forma idempotente as obrigações do mês para os vínculos ativos: técnica para CLT, Estágio e PJ; comportamental para CLT e Estágio. Comunicação e assertividade de PJ são exclusivamente relativas aos serviços contratados. Acompanhamento de lideranças não se soma às notas individuais.
+Abertura do módulo gera de forma idempotente as obrigações do mês para os profissionais ativos vinculados ao mural: técnica para CLT, Estágio e PJ; comportamental para CLT e Estágio. Comunicação e assertividade de PJ são exclusivamente relativas aos serviços contratados. Acompanhamento de lideranças não se soma às notas individuais.
 
 Critérios iniciais técnicos: Qualidade das entregas, Cumprimento de prazos, Comunicação e Assertividade. Comportamentais: Postura de dono, Sede de crescimento, Melhoria contínua, Lealdade, Atitude e Comprometimento. Dois modelos padronizados, com nomes, critérios, ordem e pesos editáveis. Pesos iniciais iguais são demonstração, sem notas de corte ou regras definitivas.
 
@@ -28,7 +28,7 @@ Edição e exclusão de metas preservam versões e resultados anteriores. Fotos,
 
 A autenticação real, as permissões Supabase e os guardas de sessão existentes são mantidos. O novo acesso de consulta técnica PJ utiliza exclusivamente dados fictícios locais. Não há consultas a dados pessoais reais, migrations, seeds, alterações remotas, promoção ou merge.
 
-RH/Diretoria: visão geral, todos os profissionais e configurações. Lideranças CLT/Estágio: resultados próprios publicados e equipe direta, sem comparação global entre setores, sem configurações administrativas e sem notas internas do RH. Colaborador/PJ: próprio cadastro e resultados publicados, sem filtros de terceiros, rascunhos ou dados de outros profissionais. Todas as projeções e operações conferem organização e escopo.
+RH/Diretoria: visão geral, todos os profissionais e configurações. Lideranças CLT/Estágio: resultados próprios publicados e equipe direta, com o mesmo ranking público protegido dos demais perfis, sem configurações administrativas e sem notas internas do RH. Colaborador/PJ: próprio cadastro e resultados publicados, sem filtros de terceiros, rascunhos ou dados individuais de outros profissionais; o ranking consolidado protegido é público. Todas as projeções e operações conferem organização e escopo.
 
 No simulador autorizado, o módulo usa um cenário fictício compartilhado entre os perfis do mesmo usuário de teste, organização e setor selecionado. O cadastro de referência é Colaboradores no perfil RH/CLT desse setor. Manter o setor ao alternar os perfis permite testar líder → RH (acompanhamento) → líder (publicação) → colaborador. Identidades e supervisores são os mesmos da Base Central. Namespaces reais e demais módulos continuam separados. Dados anteriores salvos no módulo são importados quando o respectivo perfil é aberto, mantendo as cópias originais.
 
@@ -40,3 +40,26 @@ As chaves reais continuam `performance-hall-v1:<scope.key>`, compartilhadas com 
 - Checagem temporária das regras: geração mensal idempotente; distinções por vínculo; supervisor direto; notas e média; publicação sem aprovação RH; restrições a rascunhos e notas internas; snapshots; metas, evidências e histórico após exclusão; isolamento de organização.
 - Navegador com Auth/Data API sintéticos em loopback: líder salva rascunho; RH acompanha e registra orientação interna; líder publica diretamente; CLT consulta sem visualizar orientação; PJ consulta somente resultados técnicos próprios; meta é criada e recebe resultado consolidado; menu integrado.
 - Nenhum teste permanente de rotina ou suíte abrangente foi criado/executado. Validação visual e funcional ampliada permanece manual na homologação.
+
+
+## Murais e ficha individual — revisão de 03/12/2026
+
+O banner é preservado. A Visão Geral não possui mais lista de avaliações para acompanhar ou links rápidos. Período selecionável, indicadores e evolução mensal respeitam a projeção privada do perfil. O ranking é um componente separado, com o mesmo resultado público para todos e sem filtros de subconjuntos.
+
+Os murais mantêm listas de IDs da Base Central (`participants` e `leadershipParticipants`). Adicionar profissional ou liderança apenas vincula um cadastro ativo existente; não cria outra pessoa nem modifica o cadastro central. Cadastros já avaliados são preservados na atualização. Em um cenário demonstrativo novo, seis profissionais iniciam vinculados; os demais podem ser adicionados. A liderança exige vínculo hierárquico existente e CLT/Estágio, sem conceder papéis. Não há um card por avaliação: cada ID possui um único card permanente, mesmo ao trocar o mês. Adição gera obrigações apenas no mês atual, sem inventar avaliações anteriores para a pessoa adicionada.
+
+A ficha apresenta foto, seleção de mês, notas técnica/comportamental separadas, diferença em pontos frente ao mês anterior, gráfico, critérios, feedbacks e histórico. O acesso a rascunhos, publicação e observações internas mantém as regras descritas acima. O painel da liderança abre no mês selecionado e preserva metas gerais/individuais, resultados, evidências, periodicidade, histórico e versões. Metas gerais também se aplicam às novas lideranças vinculadas, sem sobrescrever ocorrências antigas.
+
+### Ranking e proteção individual
+
+Política técnica conservadora para este protótipo: somente meses encerrados; pelo menos cinco profissionais distintos da Base Central com vínculo no setor durante o mês; avaliações técnicas publicadas e completas de todo esse conjunto. A média usa uma nota por profissional e é arredondada a intervalos de 0,5. Valores arredondados menores ou iguais a 0,5 ou maiores ou iguais a 9,5 são protegidos. Ausência de nota não é zero. Grupos pequenos, incompletos ou potencialmente reveladores aparecem como “Resultado protegido”, sem posição ou barra que revele valores ocultos. Meses abertos/futuros aparecem “Em apuração”. Os pequenos setores dos exemplos atuais ficam protegidos deliberadamente.
+
+A liberação é imutável por setor/mês: não se recalcula uma média já divulgada quando chegar uma nota posterior ou mudar o cadastro. Isso evita diferenças entre publicações que revelem contribuições individuais. A estrutura pública contém apenas setor e média arredondada, sem nomes de pessoas, contagem da população, notas escondidas ou rascunhos. A identificação do setor é copiada para as novas avaliações; dados legados sem essa cópia usam a informação local disponível, sem afirmar reconstrução histórica completa.
+
+O cálculo e a filtragem são demonstrativos no navegador. Não constituem uma barreira de segurança para dados reais: a integração definitiva deverá gerar agregados autorizados no servidor, aplicar autorização/RLS e revisar riscos de inferência, inclusive conhecimento externo. Não foi feita integração ou mudança no banco.
+
+### Validação pontual desta revisão
+
+Checagens temporárias, fora da suíte permanente: vínculo único/idempotente, preservação de participantes anteriores, geração do mês atual, rejeição de gestão por perfil indevido; ranking completo com cinco pessoas, supressão de pequenos grupos/incompletos/extremos/mês corrente, arredondamento e imutabilidade; projeção própria e DTO público sem campos privados.
+
+Navegador exclusivamente com Auth/Data API fictícios em loopback: três abas, filtros inicialmente recolhidos, engrenagens e edição de modelo; inclusão de profissional e liderança existentes sem duplicação; card permanente entre meses; supervisor publica; colaborador consulta ficha, critérios e histórico, sem gestão ou fichas de terceiros; ranking disponível ao colaborador; persistência após recarregar. Capturas locais revisadas. Compilação Next.js/TypeScript, lint dos arquivos envolvidos e revisão de diff completam a validação essencial; não foi executada suíte abrangente nem adicionado teste permanente.

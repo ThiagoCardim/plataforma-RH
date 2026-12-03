@@ -20,13 +20,15 @@ export function LeadershipPanel({
   scope,
   person,
   act,
+  initialMonth,
 }: {
   state: MonthlyState;
   scope: Scope;
   person: string;
   act: MonthlyAct;
+  initialMonth?: string;
 }) {
-  const [m, setMonth] = useState(() => dateNow().slice(0, 7)),
+  const [m, setMonth] = useState(() => initialMonth ?? dateNow().slice(0, 7)),
     [frequency, setFrequency] = useState(""),
     [edit, setEdit] = useState<GoalResult>(),
     [actual, setActual] = useState(""),

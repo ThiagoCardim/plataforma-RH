@@ -12,6 +12,7 @@ import { initialLeaderGoals, type LeaderGoal } from "./leader-goals-model";
 export type MonthlyTemplate = Template & { monthly: true };
 export type MonthlyEvaluation = Evaluation & {
   monthly?: true;
+  sectorSnapshot?: string;
   strengths?: string;
   improvements?: string;
   feedback?: string;
@@ -34,6 +35,10 @@ export type MonthlyState = PerformanceState & {
   monthly?: { version: 1; deadline: number; models: MonthlyTemplate[] };
   goalResults?: GoalResult[];
   monthlySeeded?: boolean;
+  participants?: string[];
+  leadershipParticipants?: string[];
+  publicSectorNames?: string[];
+  publicSectorMonths?: Record<string, { sector: string; score: number }[]>;
   importedMonthlyKeys?: string[];
   people: (Member & { archived?: boolean })[];
 };
@@ -44,7 +49,11 @@ export const month = (offset = 0) => {
   return d.toISOString().slice(0, 7);
 };
 export const kindLabel = (e: Evaluation) =>
-  e.template.kind === "Comportamental" ? "Comportamental" : "Técnica";
+  e.template.kind === "Comportamental"
+    ? "Comportamental"
+    : e.template.kind === "Liderança"
+      ? "Liderança (histórico)"
+      : "Técnica";
 export function monthlyScore(e: Evaluation): number | null {
   if (!(e as MonthlyEvaluation).monthly)
     return score(e) === null ? null : score(e)! / 10;
@@ -77,6 +86,12 @@ export function monthlyProjection(s: MonthlyState, c: Scope): MonthlyState {
   return {
     ...s,
     people,
+    participants: s.participants?.filter((id) =>
+      people.some((p) => p.id === id),
+    ),
+    leadershipParticipants: s.leadershipParticipants?.filter((id) =>
+      people.some((p) => p.id === id),
+    ),
     areas: s.areas.filter((a) => people.some((p) => p.sector === a.id)),
     evaluations: s.evaluations
       .filter((e) => {
@@ -111,10 +126,16 @@ export function monthlyProjection(s: MonthlyState, c: Scope): MonthlyState {
       c.contract === "PJ"
         ? []
         : initialLeaderGoals(s)
-            .filter((g) => !!own && g.leaders.includes(own.id))
+            .filter(
+              (g) =>
+                !!own &&
+                (g.leaders.includes(own.id) ||
+                  (g.kind === "Geral" &&
+                    s.leadershipParticipants?.includes(own.id))),
+            )
             .map((g) => ({
               ...g,
-              leaders: g.leaders.filter((id) => id === own?.id),
+              leaders: own ? [own.id] : [],
             })),
     goalResults:
       c.contract === "PJ"
@@ -239,6 +260,7 @@ export function prepareMonthly(
               : `demo-account:${p.id}`,
           org: c.org,
           name: p.name,
+          photo: p.photo,
           sector: e.department,
           functionId: e.position,
           contract: ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
@@ -285,6 +307,22 @@ export function prepareMonthly(
       ),
     ],
   };
+  s.participants ??= [
+    ...new Set(
+      old.evaluations
+        .filter((e) => (e as MonthlyEvaluation).monthly)
+        .map((e) => e.person)
+        .filter((id) => canonical.some((p) => p.id === id)),
+    ),
+  ];
+  if (!old.participants && !s.participants.length)
+    s.participants = canonical.slice(0, 6).map((p) => p.id);
+  s.leadershipParticipants ??= canonical
+    .filter((p) => p.isLeader && p.contract !== "PJ")
+    .map((p) => p.id);
+  s.publicSectorNames = registry.settings.sectors
+    .filter((x) => x.active)
+    .map((x) => x.name);
   const evaluations = [...s.evaluations],
     cycles = [...s.cycles];
   for (const m of s.monthlySeeded
@@ -302,7 +340,7 @@ export function prepareMonthly(
             e.template.kind === t.kind,
         )?.template ?? t,
     );
-    for (const p of canonical) {
+    for (const p of canonical.filter((p) => s.participants!.includes(p.id))) {
       const record = registry.people.find((x) => x.id === p.id)!,
         contract = current(record)!;
       if (contract.start > cy.end) continue;
@@ -321,6 +359,7 @@ export function prepareMonthly(
         evaluations.push({
           id,
           monthly: true,
+          sectorSnapshot: p.sector,
           person: p.id,
           cycle: structuredClone(cy),
           template: structuredClone(t),
@@ -366,7 +405,7 @@ export function prepareMonthly(
     leaderGoals:
       old.leaderGoals ?? initialLeaderGoals({ ...s, people: canonical }),
   };
-  return materializeGoals(s);
+  return releaseSectorRanking(materializeGoals(s), registry);
 }
 export function saveMonthlyModel(
   s: MonthlyState,
@@ -535,7 +574,14 @@ export function materializeGoals(s: MonthlyState): MonthlyState {
       const ids =
         g.kind === "Geral"
           ? s.people
-              .filter((p) => p.isLeader && !p.archived && p.contract !== "PJ")
+              .filter(
+                (p) =>
+                  p.isLeader &&
+                  !p.archived &&
+                  p.contract !== "PJ" &&
+                  (!s.leadershipParticipants ||
+                    s.leadershipParticipants.includes(p.id)),
+              )
               .map((p) => p.id)
           : g.leaders;
       for (const person of ids) {
@@ -613,4 +659,99 @@ export function goalScore(records: GoalResult[]) {
   return weight
     ? scores.reduce((n, x) => n + x.value * x.weight, 0) / weight
     : null;
+}
+
+/** Public DTOs never contain identities, counts, hidden scores or draft results. */
+export function releaseSectorRanking(
+  s: MonthlyState,
+  registry: Registry,
+): MonthlyState {
+  const released = structuredClone(s.publicSectorMonths ?? {});
+  const months = [
+    ...new Set(
+      s.evaluations
+        .filter(
+          (e) =>
+            (e as MonthlyEvaluation).monthly &&
+            e.template.kind === "Operacional" &&
+            e.cycle.start.slice(0, 7) < month(),
+        )
+        .map((e) => e.cycle.start.slice(0, 7)),
+    ),
+  ];
+  for (const m of months) {
+    const rows = [...(released[m] ?? [])];
+    const end = cycleFor(m, 1).end;
+    for (const sector of s.publicSectorNames ?? []) {
+      if (rows.some((r) => r.sector === sector)) continue;
+      const expected = registry.people.filter(
+        (p) =>
+          p.organizationId === s.org &&
+          p.engagements.some(
+            (c) =>
+              c.department === sector &&
+              c.start <= end &&
+              (!c.end || c.end >= m + "-01"),
+          ),
+      );
+      if (new Set(expected.map((p) => p.id)).size < 5) continue;
+      const values = expected.map((p) =>
+        s.evaluations.find(
+          (e) =>
+            e.person === p.id &&
+            (e as MonthlyEvaluation).monthly &&
+            e.cycle.start.startsWith(m) &&
+            e.template.kind === "Operacional" &&
+            e.status === "Publicada" &&
+            ((e as MonthlyEvaluation).sectorSnapshot ??
+              s.people.find((x) => x.id === p.id)?.sector) === sector,
+        ),
+      );
+      if (values.some((e) => !e || monthlyScore(e) === null)) continue;
+      const mean =
+        values.reduce((n, e) => n + monthlyScore(e!)!, 0) / values.length;
+      const rounded = Math.round(mean * 2) / 2;
+      if (rounded <= 0.5 || rounded >= 9.5) continue;
+      rows.push({ sector, score: rounded });
+    }
+    released[m] = rows;
+  }
+  return { ...s, publicSectorMonths: released };
+}
+export function publicRanking(s: MonthlyState, m: string) {
+  const released = m < month() ? (s.publicSectorMonths?.[m] ?? []) : [];
+  const names = [
+    ...new Set([
+      ...(s.publicSectorNames ?? []),
+      ...released.map((r) => r.sector),
+    ]),
+  ];
+  return names
+    .map((sector) => ({
+      sector,
+      score: released.find((r) => r.sector === sector)?.score ?? null,
+      status: m >= month() ? "Em apuração" : "Resultado protegido",
+    }))
+    .sort(
+      (a, b) =>
+        (b.score ?? -1) - (a.score ?? -1) || a.sector.localeCompare(b.sector),
+    );
+}
+export function linkParticipant(
+  s: MonthlyState,
+  c: Scope,
+  id: string,
+  leadership = false,
+): MonthlyState {
+  assert(s.org === c.org && admin(c), "Gestão restrita ao RH e Diretoria.");
+  const p = s.people.find((p) => p.id === id && p.org === c.org && !p.archived);
+  assert(p, "Selecione um cadastro ativo da Base Central.");
+  if (leadership)
+    assert(
+      p.isLeader && p.contract !== "PJ",
+      "Selecione uma liderança elegível cadastrada na Base Central.",
+    );
+  const field = leadership ? "leadershipParticipants" : "participants";
+  assert(!s[field]?.includes(id), "Este profissional já está no mural.");
+  return { ...s, [field]: [...(s[field] ?? []), id] };
 }

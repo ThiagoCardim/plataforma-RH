@@ -80,7 +80,9 @@ export function useMonthly(
       if (
         saved &&
         (next.evaluations.length !== saved.evaluations.length ||
-          next.goalResults?.length !== saved.goalResults?.length)
+          next.goalResults?.length !== saved.goalResults?.length ||
+          JSON.stringify(next.publicSectorMonths) !==
+            JSON.stringify(saved.publicSectorMonths))
       )
         next = await mutateLocalDemo<MonthlyState>(key, initial, (s) =>
           prepareMonthly(s, r, scope, !!context.sharedKey),
@@ -157,7 +159,14 @@ export function useMonthly(
     try {
       const r = await registry();
       const next = await mutateLocalDemo<MonthlyState>(key, initial, (s) =>
-        materializeGoals(fn(prepareMonthly(s, r, scope, !!context.sharedKey))),
+        prepareMonthly(
+          materializeGoals(
+            fn(prepareMonthly(s, r, scope, !!context.sharedKey)),
+          ),
+          r,
+          scope,
+          !!context.sharedKey,
+        ),
       );
       if (alive.current) {
         setState(monthlyProjection(next, scope));

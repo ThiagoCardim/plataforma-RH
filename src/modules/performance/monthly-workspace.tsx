@@ -6,11 +6,11 @@ import {
   FileCheck2,
   Target,
   Settings2,
-  ArrowUpRight,
   Plus,
   Copy,
   Pencil,
   Trash2,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,21 +31,23 @@ import {
   type MonthlyEvaluation,
   month,
   monthlyMayEdit,
-  monthlyScore,
   saveMonthlyModel,
   goalScore,
+  linkParticipant,
 } from "./monthly-model";
-import {
-  EvolutionChart,
-  SectorComparison,
-  average,
-  grade,
-} from "./monthly-charts";
+import { EvolutionChart, average, grade } from "./monthly-charts";
 import {
   MonthlyEvaluationForm,
   MonthlyModelForm,
   LeaderGoalForm,
 } from "./monthly-forms";
+import {
+  ProfessionalWallCard,
+  ProfessionalDossier,
+  WallPhoto,
+  SectorRanking,
+  LinkWallMember,
+} from "./wall-components";
 import { LeadershipPanel } from "./monthly-leaders";
 import { IntegrationEditor, type BridgeTargets } from "./integration-editor";
 import { EntityForm } from "../career/components";
@@ -83,14 +85,19 @@ export function MonthlyWorkspace({
     [leader, setLeader] = useState<string>(),
     [deadline, setDeadline] = useState<string>(),
     [bridge, setBridge] = useState<string>(),
-    [responsibility, setResponsibility] = useState(false);
+    [responsibility, setResponsibility] = useState(false),
+    [configuration, setConfiguration] = useState<"individual" | "leaders">(),
+    [filtersOpen, setFiltersOpen] = useState(false),
+    [analysisMonth, setAnalysisMonth] = useState(month(-1)),
+    [linking, setLinking] = useState<"individual" | "leaders">();
   const tabs = management
-    ? ["Visão Geral", "Avaliações Individuais", "Lideranças", "Configurações"]
+    ? ["Visão Geral", "Avaliações Individuais", "Lideranças"]
     : scope.leader && scope.contract !== "PJ"
       ? ["Visão Geral", "Avaliações Individuais", "Lideranças"]
       : ["Visão Geral", "Avaliações Individuais"];
   const people = state.people.filter(
     (p) =>
+      (state.participants?.includes(p.id) || (archived && p.archived)) &&
       (archived || !p.archived) &&
       (!sector || p.sector === sector) &&
       (!query ||
@@ -104,21 +111,28 @@ export function MonthlyWorkspace({
       state.people.some((p) => p.id === e.person && !p.archived),
   );
   const current = state.evaluations.filter((e) => e.cycle.start.startsWith(m));
-  const pending = current.filter(
-    (e) =>
-      e.status !== "Publicada" &&
-      monthlyMayEdit(
-        state,
-        scope,
-        state.people.find((p) => p.id === e.person)!,
-      ),
+  const periodPublished = published.filter((e) =>
+    e.cycle.start.startsWith(analysisMonth),
   );
+  const pending = state.evaluations
+    .filter((e) => e.cycle.start.startsWith(analysisMonth))
+    .filter(
+      (e) =>
+        e.status !== "Publicada" &&
+        monthlyMayEdit(
+          state,
+          scope,
+          state.people.find((p) => p.id === e.person)!,
+        ),
+    );
   const e = state.evaluations.find((e) => e.id === evaluation) as
     MonthlyEvaluation | undefined;
   const p = state.people.find((p) => p.id === person),
     linked = state.evaluations.find((e) => e.id === bridge);
   const leaders = state.people.filter(
     (p) =>
+      (state.leadershipParticipants?.includes(p.id) ||
+        (archived && p.archived)) &&
       p.isLeader &&
       (management || p.user === scope.user) &&
       p.contract !== "PJ" &&
@@ -130,6 +144,8 @@ export function MonthlyWorkspace({
     setPerson(undefined);
     setSector("");
     setQuery("");
+    setFiltersOpen(false);
+    setConfiguration(undefined);
   }
   if (!local.ready)
     return (
@@ -158,7 +174,7 @@ export function MonthlyWorkspace({
         </span>
       </header>
       <nav
-        className="grid grid-cols-2 gap-1 rounded-xl border bg-white p-1 sm:grid-cols-4"
+        className={`grid ${tabs.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 rounded-xl border bg-white p-1`}
         aria-label="Abas de desempenho"
       >
         {tabs.map((t) => (
@@ -189,7 +205,115 @@ export function MonthlyWorkspace({
         !leader &&
         !linked &&
         !responsibility &&
+        !configuration &&
+        !linking &&
         feedback}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-expanded={filtersOpen}
+            aria-controls="performance-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal />
+            Filtros
+          </Button>
+          <span className="text-sm font-medium">
+            {tab === "Visão Geral" ? analysisMonth : m}
+          </span>
+        </div>
+        {management && tab !== "Visão Geral" && (
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={
+                tab === "Lideranças"
+                  ? "Configurar lideranças"
+                  : "Configurar avaliações"
+              }
+              onClick={() =>
+                setConfiguration(
+                  tab === "Lideranças" ? "leaders" : "individual",
+                )
+              }
+            >
+              <Settings2 />
+            </Button>
+            <Button
+              size="sm"
+              onClick={() =>
+                setLinking(tab === "Lideranças" ? "leaders" : "individual")
+              }
+            >
+              <Plus />
+              {tab === "Lideranças"
+                ? "Adicionar liderança"
+                : "Adicionar profissional"}
+            </Button>
+          </div>
+        )}
+      </div>
+      {filtersOpen && (
+        <div
+          id="performance-filters"
+          className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-3"
+        >
+          <Input
+            type="month"
+            aria-label="Mês de análise"
+            className="w-40"
+            value={tab === "Visão Geral" ? analysisMonth : m}
+            onChange={(e) => {
+              if (/^\d{4}-\d{2}$/.test(e.target.value)) {
+                if (tab === "Visão Geral") setAnalysisMonth(e.target.value);
+                else setMonth(e.target.value);
+              }
+            }}
+          />
+          {tab !== "Visão Geral" && (management || scope.leader) && (
+            <Input
+              type="search"
+              aria-label="Buscar profissional"
+              className="w-56"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar profissional"
+            />
+          )}
+          {tab !== "Visão Geral" && management && (
+            <>
+              <Select
+                aria-label="Setor"
+                className="w-48"
+                value={sector}
+                onChange={(e) => setSector(e.target.value)}
+              >
+                <option value="">Todos os setores</option>
+                {state.areas
+                  .filter((a) =>
+                    state.people.some((p) => p.sector === a.id && !p.archived),
+                  )
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </Select>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={archived}
+                  onChange={(e) => setArchived(e.target.checked)}
+                />
+                Incluir cadastros anteriores
+              </label>
+            </>
+          )}
+        </div>
+      )}
       {tab === "Visão Geral" && (
         <>
           <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 px-5 py-6 text-white sm:px-7">
@@ -239,7 +363,7 @@ export function MonthlyWorkspace({
                 value:
                   grade(
                     average(
-                      published.filter(
+                      periodPublished.filter(
                         (e) => e.template.kind === "Operacional",
                       ),
                     ),
@@ -254,7 +378,7 @@ export function MonthlyWorkspace({
                       value:
                         grade(
                           average(
-                            published.filter(
+                            periodPublished.filter(
                               (e) => e.template.kind === "Comportamental",
                             ),
                           ),
@@ -266,7 +390,7 @@ export function MonthlyWorkspace({
                 : []),
               {
                 name: "Resultados publicados",
-                value: published.length,
+                value: periodPublished.length,
                 icon: FileCheck2,
                 tab: "Avaliações Individuais",
               },
@@ -284,247 +408,79 @@ export function MonthlyWorkspace({
               </button>
             ))}
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
-            <EvolutionChart rows={published} />
-            {management ? (
-              <SectorComparison state={state} />
-            ) : (
-              <section className="rounded-2xl border bg-white p-4">
-                <h3 className="mb-3 text-sm font-semibold">Acesso rápido</h3>
-                {[
-                  {
-                    title: "Meus resultados",
-                    target: "Avaliações Individuais",
-                    icon: FileCheck2,
-                  },
-                  ...(scope.leader && scope.contract !== "PJ"
-                    ? [
-                        {
-                          title: "Minhas metas de liderança",
-                          target: "Lideranças",
-                          icon: Target,
-                        },
-                      ]
-                    : []),
-                ].map(({ title, target, icon: Icon }) => (
-                  <button
-                    key={title}
-                    onClick={() => navigate(target)}
-                    className="mb-2 flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:bg-orange-50"
-                  >
-                    <Icon size={22} className="text-primary" />
-                    <span className="flex-1 text-sm font-semibold">
-                      {title}
-                    </span>
-                    <ArrowUpRight size={16} />
-                  </button>
-                ))}
-              </section>
-            )}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-2xl border bg-white p-4">
-              <h3 className="mb-3 text-sm font-semibold">
-                {management || (scope.leader && scope.contract !== "PJ")
-                  ? "Avaliações para acompanhar"
-                  : "Meus últimos resultados"}
-              </h3>
-              {(management || (scope.leader && scope.contract !== "PJ")
-                ? current.filter((e) => e.status !== "Publicada")
-                : published
-                    .slice()
-                    .sort((a, b) => b.cycle.start.localeCompare(a.cycle.start))
-              )
-                .slice(0, 5)
-                .map((e) => (
-                  <button
-                    key={e.id}
-                    onClick={() => {
-                      setPerson(e.person);
-                      setEvaluation(e.id);
-                    }}
-                    className="flex w-full items-center justify-between gap-2 border-b py-3 text-left last:border-0 hover:text-primary"
-                  >
-                    <span className="text-sm font-medium">
-                      {state.people.find((p) => p.id === e.person)?.name}
-                      <span className="block text-xs font-normal">
-                        {e.template.kind === "Operacional"
-                          ? "Técnica"
-                          : "Comportamental"}{" "}
-                        · {e.cycle.name}
-                      </span>
-                    </span>
-                    <span className="text-xs">
-                      {e.status === "Publicada"
-                        ? grade(monthlyScore(e))
-                        : e.status}
-                    </span>
-                  </button>
-                ))}
-            </section>
-            <section className="grid gap-2 rounded-2xl border bg-stone-50 p-4">
-              {[
-                { title: "Avaliações Individuais", icon: Users },
-                ...(management || (scope.leader && scope.contract !== "PJ")
-                  ? [{ title: "Lideranças", icon: Target }]
-                  : []),
-                ...(management
-                  ? [{ title: "Configurações", icon: Settings2 }]
-                  : []),
-              ].map(({ title, icon: Icon }) => (
-                <button
-                  key={title}
-                  onClick={() => navigate(title)}
-                  className="flex items-center gap-3 rounded-xl border bg-white p-4 text-left transition-colors hover:border-orange-300"
-                >
-                  <Icon className="text-primary" />
-                  <strong className="flex-1 text-sm">{title}</strong>
-                  <ArrowUpRight size={17} />
-                </button>
-              ))}
-            </section>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,1fr)]">
+            <EvolutionChart
+              rows={published.filter(
+                (e) => e.cycle.start.slice(0, 7) <= analysisMonth,
+              )}
+              title="Evolução mensal"
+            />
+            <SectorRanking state={state} period={analysisMonth} />
           </div>
         </>
       )}
       {tab === "Avaliações Individuais" && (
         <>
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2">
-            {(management || (scope.leader && scope.contract !== "PJ")) && (
-              <Input
-                type="search"
-                aria-label="Buscar profissional"
-                className="w-60"
-                placeholder="Buscar profissional"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            )}
-            <Input
-              aria-label="Mês de avaliação"
-              type="month"
-              className="w-40"
-              value={m}
-              onChange={(e) => setMonth(e.target.value)}
-            />
-            {management && (
-              <>
-                <Select
-                  aria-label="Setor"
-                  className="w-48"
-                  value={sector}
-                  onChange={(e) => setSector(e.target.value)}
-                >
-                  <option value="">Todos os setores</option>
-                  {state.areas
-                    .filter((a) =>
-                      state.people.some(
-                        (p) => p.sector === a.id && !p.archived,
-                      ),
-                    )
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                </Select>
-                <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={archived}
-                    onChange={(e) => setArchived(e.target.checked)}
-                  />
-                  Incluir cadastros anteriores
-                </label>
-              </>
-            )}
-          </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {people.map((p) => {
-              const rows = current.filter((e) => e.person === p.id);
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => setPerson(p.id)}
-                  className="group rounded-2xl border bg-white p-4 text-left shadow-sm transition-colors hover:border-orange-300"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-orange-50 font-semibold text-primary">
-                      {p.name
-                        .split(" ")
-                        .slice(0, 2)
-                        .map((s) => s[0])
-                        .join("")}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-semibold">
-                        {p.name}
-                      </h3>
-                      <p className="text-xs">
-                        {state.areas.find((a) => a.id === p.sector)?.name ??
-                          p.sector}{" "}
-                        · {p.contract}
-                      </p>
-                    </div>
-                    <ArrowUpRight size={17} />
-                  </div>
-                  <div className="mt-4 grid gap-2">
-                    {rows.map((e) => (
-                      <div
-                        key={e.id}
-                        className="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2 text-xs"
-                      >
-                        <span>
-                          {e.template.kind === "Comportamental"
-                            ? "Comportamental"
-                            : "Técnica"}
-                        </span>
-                        <strong>
-                          {e.status === "Publicada"
-                            ? grade(monthlyScore(e)) + " / 10"
-                            : e.status}
-                        </strong>
-                      </div>
-                    ))}
-                    {!rows.length && (
-                      <p className="text-xs">
-                        Nenhum resultado disponível neste mês.
-                      </p>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+            {people.map((p) => (
+              <ProfessionalWallCard
+                key={p.id}
+                person={p}
+                rows={current.filter((e) => e.person === p.id)}
+                open={() => setPerson(p.id)}
+              />
+            ))}
           </div>
+          {!people.length && (
+            <p className="rounded-xl border border-dashed p-8 text-center text-sm">
+              Nenhum profissional neste mural.
+            </p>
+          )}
         </>
       )}
       {tab === "Lideranças" &&
         (management || (scope.leader && scope.contract !== "PJ")) && (
           <>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {leaders.map((p) => {
-                const r = (state.goalResults ?? []).filter(
-                  (r) => r.person === p.id && r.start.startsWith(month()),
-                );
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => setLeader(p.id)}
-                    className="rounded-2xl border bg-white p-5 text-left shadow-sm hover:border-orange-300"
-                  >
-                    <Target className="mb-3 text-primary" />
-                    <h3 className="font-semibold">{p.name}</h3>
-                    <p className="text-xs">{p.sector}</p>
-                    <strong className="mt-4 block text-3xl">
-                      {grade(goalScore(r))}%
-                    </strong>
-                    <p className="text-xs">
-                      Cumprimento das metas ·{" "}
-                      {r.filter((r) => r.actual !== null).length}/{r.length}{" "}
-                      registros
-                    </p>
-                  </button>
-                );
-              })}
+              {leaders
+                .filter(
+                  (p) =>
+                    (!sector || p.sector === sector) &&
+                    (!query ||
+                      p.name
+                        .toLocaleLowerCase("pt-BR")
+                        .includes(query.toLocaleLowerCase("pt-BR"))),
+                )
+                .map((p) => {
+                  const r = (state.goalResults ?? []).filter(
+                    (r) => r.person === p.id && r.start.startsWith(m),
+                  );
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => setLeader(p.id)}
+                      className="rounded-2xl border bg-white p-5 text-left shadow-sm hover:border-orange-300"
+                    >
+                      <div className="mb-4 flex items-center justify-between">
+                        <WallPhoto
+                          person={p}
+                          photo={state.leaderPhotos?.[p.id]}
+                        />
+                        <Target className="text-primary" />
+                      </div>
+                      <h3 className="font-semibold">{p.name}</h3>
+                      <p className="text-xs">{p.sector}</p>
+                      <strong className="mt-4 block text-3xl">
+                        {grade(goalScore(r))}%
+                      </strong>
+                      <p className="text-xs">
+                        Cumprimento das metas ·{" "}
+                        {r.filter((r) => r.actual !== null).length}/{r.length}{" "}
+                        registros
+                      </p>
+                    </button>
+                  );
+                })}
             </div>
             {!leaders.length && (
               <p className="rounded-xl border p-6 text-sm">
@@ -533,221 +489,245 @@ export function MonthlyWorkspace({
             )}
           </>
         )}
-      {tab === "Configurações" && management && (
-        <div className="space-y-4">
-          <section className="rounded-2xl border bg-white p-4">
-            <h2 className="mb-4 text-base font-semibold">
-              Modelos e critérios mensais
-            </h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              {state.monthly?.models.map((t) => (
-                <article key={t.id} className="rounded-xl border p-4">
-                  <h3 className="font-semibold">{t.name}</h3>
-                  <p className="my-2 text-xs">
-                    {t.criteria.length} critérios · versão {t.version} · notas
-                    de 0 a 10
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setModel(t)}
-                  >
-                    <Pencil />
-                    Editar modelo
-                  </Button>
-                </article>
-              ))}
-            </div>
-            <form
-              className="mt-4 flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act((s) => {
-                  const day = Number(deadline ?? s.monthly!.deadline);
-                  assert(
-                    Number.isInteger(day) && day >= 1 && day <= 31,
-                    "Informe um prazo de 1 a 31.",
-                  );
-                  return { ...s, monthly: { ...s.monthly!, deadline: day } };
-                });
-              }}
-            >
-              <label className="text-sm">
-                Dia limite no mês seguinte
-                <Input
-                  aria-label="Dia limite"
-                  className="w-32"
-                  type="number"
-                  min="1"
-                  max="31"
-                  value={deadline ?? state.monthly?.deadline}
-                  onChange={(e) => setDeadline(e.target.value)}
-                />
-              </label>
-              <Button type="submit" size="sm" variant="outline">
-                Salvar prazo
-              </Button>
-              <p className="text-xs">Aplicado aos próximos ciclos.</p>
-            </form>
-          </section>
-          <section className="rounded-2xl border bg-white p-4">
-            <header className="mb-4 flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">Metas das lideranças</h2>
-              <Button
-                size="sm"
-                onClick={() =>
-                  setGoal({
-                    id: uid(),
-                    name: "",
-                    description: "",
-                    kind: "Geral",
-                    leaders: leaders.map((p) => p.id),
-                    frequency: "Mensal",
-                    quantity: 1,
-                    weight: 1,
-                    evidence: false,
-                    start: month() + "-01",
-                    end: month().slice(0, 4) + "-12-31",
-                  })
-                }
-              >
-                <Plus />
-                Nova meta
-              </Button>
-            </header>
-            <div className="space-y-2">
-              {goals.map((g) => (
-                <article
-                  key={g.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
-                >
-                  <div>
-                    <h3 className="text-sm font-semibold">{g.name}</h3>
-                    <p className="text-xs">
-                      {g.kind} · {g.frequency} · Previsto {g.quantity} · Peso{" "}
-                      {g.weight}
-                    </p>
+      {configuration && management && (
+        <Modal
+          title={
+            configuration === "individual"
+              ? "Configurar avaliações"
+              : "Configurar lideranças"
+          }
+          close={() => setConfiguration(undefined)}
+        >
+          {feedback}
+          <div className="space-y-4">
+            {configuration === "individual" ? (
+              <>
+                {" "}
+                <section className="rounded-2xl border bg-white p-4">
+                  <h2 className="mb-4 text-base font-semibold">
+                    Modelos e critérios mensais
+                  </h2>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {state.monthly?.models.map((t) => (
+                      <article key={t.id} className="rounded-xl border p-4">
+                        <h3 className="font-semibold">{t.name}</h3>
+                        <p className="my-2 text-xs">
+                          {t.criteria.length} critérios · versão {t.version} ·
+                          notas de 0 a 10
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setModel(t)}
+                        >
+                          <Pencil />
+                          Editar modelo
+                        </Button>
+                      </article>
+                    ))}
                   </div>
-                  <div className="flex gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setGoal(g)}
-                    >
-                      <Pencil />
-                      Editar
+                  <form
+                    className="mt-4 flex flex-wrap items-end gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void act((s) => {
+                        const day = Number(deadline ?? s.monthly!.deadline);
+                        assert(
+                          Number.isInteger(day) && day >= 1 && day <= 31,
+                          "Informe um prazo de 1 a 31.",
+                        );
+                        return {
+                          ...s,
+                          monthly: { ...s.monthly!, deadline: day },
+                        };
+                      });
+                    }}
+                  >
+                    <label className="text-sm">
+                      Dia limite no mês seguinte
+                      <Input
+                        aria-label="Dia limite"
+                        className="w-32"
+                        type="number"
+                        min="1"
+                        max="31"
+                        value={deadline ?? state.monthly?.deadline}
+                        onChange={(e) => setDeadline(e.target.value)}
+                      />
+                    </label>
+                    <Button type="submit" size="sm" variant="outline">
+                      Salvar prazo
                     </Button>
+                    <p className="text-xs">Aplicado aos próximos ciclos.</p>
+                  </form>
+                </section>
+              </>
+            ) : (
+              <>
+                <section className="rounded-2xl border bg-white p-4">
+                  <header className="mb-4 flex items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold">
+                      Metas das lideranças
+                    </h2>
                     <Button
                       size="sm"
-                      variant="ghost"
                       onClick={() =>
                         setGoal({
-                          ...structuredClone(g),
                           id: uid(),
-                          name: g.name + " · cópia",
+                          name: "",
+                          description: "",
+                          kind: "Geral",
+                          leaders: leaders.map((p) => p.id),
+                          frequency: "Mensal",
+                          quantity: 1,
+                          weight: 1,
+                          evidence: false,
+                          start: month() + "-01",
+                          end: month().slice(0, 4) + "-12-31",
                         })
                       }
                     >
-                      <Copy />
-                      Duplicar
+                      <Plus />
+                      Nova meta
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setDeleteGoal(g)}
-                    >
-                      <Trash2 />
-                      Excluir
-                    </Button>
+                  </header>
+                  <div className="space-y-2">
+                    {goals.map((g) => (
+                      <article
+                        key={g.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"
+                      >
+                        <div>
+                          <h3 className="text-sm font-semibold">{g.name}</h3>
+                          <p className="text-xs">
+                            {g.kind} · {g.frequency} · Previsto {g.quantity} ·
+                            Peso {g.weight}
+                          </p>
+                        </div>
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setGoal(g)}
+                          >
+                            <Pencil />
+                            Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              setGoal({
+                                ...structuredClone(g),
+                                id: uid(),
+                                name: g.name + " · cópia",
+                              })
+                            }
+                          >
+                            <Copy />
+                            Duplicar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDeleteGoal(g)}
+                          >
+                            <Trash2 />
+                            Excluir
+                          </Button>
+                        </div>
+                      </article>
+                    ))}
                   </div>
-                </article>
-              ))}
-            </div>
-          </section>
-          <details className="rounded-2xl border bg-white p-4">
-            <summary className="cursor-pointer text-sm font-semibold">
-              Acompanhamentos já cadastrados
-            </summary>
-            <div className="mt-3 space-y-2">
-              {state.responsibilities.map((r) => (
-                <div
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
-                >
-                  <span className="text-sm">
-                    {r.name} ·{" "}
-                    {state.people.find((p) => p.id === r.person)?.name} ·{" "}
-                    {r.frequency}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!state.people.some((p) => p.id === r.person)}
-                    onClick={() => setLeader(r.person)}
-                  >
-                    Abrir acompanhamento
-                  </Button>
-                  {!r.endedOn && (
+                </section>
+                <details className="rounded-2xl border bg-white p-4">
+                  <summary className="cursor-pointer text-sm font-semibold">
+                    Acompanhamentos já cadastrados
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    {state.responsibilities.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+                      >
+                        <span className="text-sm">
+                          {r.name} ·{" "}
+                          {state.people.find((p) => p.id === r.person)?.name} ·{" "}
+                          {r.frequency}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={
+                            !state.people.some((p) => p.id === r.person)
+                          }
+                          onClick={() => setLeader(r.person)}
+                        >
+                          Abrir acompanhamento
+                        </Button>
+                        {!r.endedOn && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              act((s) =>
+                                stopResponsibility(s, scope, r.id, dateNow()),
+                              )
+                            }
+                          >
+                            Encerrar recorrência
+                          </Button>
+                        )}
+                      </div>
+                    ))}
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() =>
-                        act((s) =>
-                          stopResponsibility(s, scope, r.id, dateNow()),
-                        )
-                      }
+                      onClick={() => setResponsibility(true)}
                     >
-                      Encerrar recorrência
+                      Nova responsabilidade
                     </Button>
-                  )}
-                </div>
-              ))}
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setResponsibility(true)}
-              >
-                Nova responsabilidade
-              </Button>
-            </div>
-          </details>
-        </div>
+                  </div>
+                </details>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+      {linking && management && (
+        <Modal
+          title={
+            linking === "individual"
+              ? "Adicionar profissional"
+              : "Adicionar liderança"
+          }
+          close={() => setLinking(undefined)}
+        >
+          {feedback}
+          <LinkWallMember
+            state={state}
+            leadership={linking === "leaders"}
+            save={async (id) => {
+              const ok = await act(
+                (s) => linkParticipant(s, scope, id, linking === "leaders"),
+                "Cadastro vinculado ao mural.",
+              );
+              if (ok) setLinking(undefined);
+              return ok;
+            }}
+          />
+        </Modal>
       )}
       {p && (
         <Modal title={`Ficha de ${p.name}`} close={() => setPerson(undefined)}>
-          <div className="space-y-4">
-            <EvolutionChart
-              rows={state.evaluations.filter(
-                (e) => e.person === p.id && e.status === "Publicada",
-              )}
-            />
-            <h3 className="font-semibold">Histórico de avaliações</h3>
-            {state.evaluations
-              .filter((e) => e.person === p.id)
-              .slice()
-              .sort((a, b) => b.cycle.start.localeCompare(a.cycle.start))
-              .map((e) => (
-                <button
-                  key={e.id}
-                  onClick={() => {
-                    setPerson(undefined);
-                    setEvaluation(e.id);
-                  }}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl border bg-white p-3 text-left hover:border-orange-300"
-                >
-                  <span className="text-sm">
-                    {e.cycle.name} ·{" "}
-                    {e.template.kind === "Comportamental"
-                      ? "Comportamental"
-                      : "Técnica"}
-                    <span className="block text-xs">
-                      {e.status} · {e.template.name} v{e.template.version}
-                    </span>
-                  </span>
-                  <strong>{grade(monthlyScore(e))}</strong>
-                </button>
-              ))}
-          </div>
+          <ProfessionalDossier
+            key={p.id}
+            person={p}
+            state={state}
+            initialMonth={m}
+            scope={scope}
+            open={(id) => setEvaluation(id)}
+          />
         </Modal>
       )}
       {e && (
@@ -841,6 +821,7 @@ export function MonthlyWorkspace({
             scope={scope}
             person={leader}
             act={act}
+            initialMonth={m}
           />
         </Modal>
       )}

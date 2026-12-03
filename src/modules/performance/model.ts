@@ -30,6 +30,7 @@ export type Area = {
 };
 export type Member = {
   archived?: boolean;
+  photo?: string;
   id: string;
   user: string;
   org: string;

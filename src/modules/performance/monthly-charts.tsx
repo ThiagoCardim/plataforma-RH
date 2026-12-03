@@ -32,10 +32,21 @@ export function EvolutionChart({
             className="w-full"
           >
             <g stroke="#e7e5e4" strokeDasharray="4 5">
-              {[10, 50, 90, 130].map((y) => (
+              {[15, 75, 135].map((y) => (
                 <line key={y} x1="20" y1={y} x2="540" y2={y} />
               ))}
             </g>
+            {[0, 5, 10].map((value) => (
+              <text
+                key={value}
+                x="0"
+                y={139 - value * 12}
+                fill="#78716c"
+                fontSize="10"
+              >
+                {value}
+              </text>
+            ))}
             {["Operacional", "Comportamental"].map((kind, k) => {
               const points = months
                 .map((m, i) => ({
@@ -58,6 +69,13 @@ export function EvolutionChart({
                   fill="none"
                   strokeWidth="3"
                 >
+                  {k === 0 && points.length > 1 && (
+                    <polygon
+                      stroke="none"
+                      fill="#c9440910"
+                      points={`${points[0].x},135 ${points.map((p) => `${p.x},${135 - p.value! * 12}`).join(" ")} ${points.at(-1)!.x},135`}
+                    />
+                  )}
                   <polyline
                     points={points
                       .map((p) => `${p.x},${135 - p.value! * 12}`)
