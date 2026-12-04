@@ -185,16 +185,24 @@ export function ProfessionalDossier({
   scope,
   open,
   create,
+  period,
+  onPeriodChange,
+  inlineDetails = false,
 }: {
   person: Member;
   state: MonthlyState;
   initialMonth: string;
+  period?: string;
+  onPeriodChange?: (month: string) => void;
+  inlineDetails?: boolean;
   scope: Scope;
   open: (id: string) => void;
   create?: (kind: string, reference: string) => void;
 }) {
-  const [m, setMonth] = useState(initialMonth),
+  const [localMonth, setLocalMonth] = useState(initialMonth),
     [kind, setKind] = useState("Operacional");
+  const m = period ?? localMonth,
+    setMonth = onPeriodChange ?? setLocalMonth;
   const all = state.evaluations.filter((e) => e.person === p.id),
     rows = all.filter((e) => e.cycle.start.startsWith(m)),
     prior = all.filter((e) => e.cycle.start.startsWith(previousMonth(m)));
@@ -270,7 +278,7 @@ export function ProfessionalDossier({
       <section className="rounded-xl border bg-white p-4">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h4 className="font-semibold">Resultados por critério</h4>
-          {selected && (
+          {selected && !inlineDetails && (
             <Button
               size="sm"
               variant="outline"
@@ -342,9 +350,11 @@ export function ProfessionalDossier({
           </div>
         )}
       </section>
-      <section>
-        <h4 className="mb-3 font-semibold">Histórico de avaliações</h4>
-        <div className="grid gap-2 sm:grid-cols-3">
+      <details className="rounded-xl border bg-white p-4">
+        <summary className="cursor-pointer font-semibold marker:text-primary">
+          Histórico mensal
+        </summary>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
           {[...new Set(all.map((e) => e.cycle.start.slice(0, 7)))]
             .sort()
             .reverse()
@@ -363,7 +373,12 @@ export function ProfessionalDossier({
                   {monthly.map((e) => (
                     <button
                       key={e.id}
-                      onClick={() => open(e.id)}
+                      onClick={() => {
+                        if (inlineDetails) {
+                          setMonth(reference);
+                          setKind(e.template.kind);
+                        } else open(e.id);
+                      }}
                       className="flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left hover:bg-orange-50"
                     >
                       <span className="text-xs">
@@ -378,7 +393,7 @@ export function ProfessionalDossier({
               );
             })}
         </div>
-      </section>
+      </details>
     </div>
   );
 }

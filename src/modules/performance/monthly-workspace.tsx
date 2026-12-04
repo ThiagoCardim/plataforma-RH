@@ -1,4 +1,5 @@
 "use client";
+import { filterWall } from "./wall-filters";
 import { TeamTemplates } from "./team-templates";
 import { useState } from "react";
 import {
@@ -73,7 +74,9 @@ export function MonthlyWorkspace({
   const [tab, setTab] = useState(
       initialTab === "Lideranças" &&
         (admin(scope) || (scope.leader && scope.contract !== "PJ"))
-        ? "Lideranças"
+        ? admin(scope)
+          ? "Lideranças"
+          : "Minha Avaliação"
         : "Visão Geral",
     ),
     [query, setQuery] = useState(""),
@@ -92,21 +95,31 @@ export function MonthlyWorkspace({
     [configuration, setConfiguration] = useState<"individual" | "leaders">(),
     [filtersOpen, setFiltersOpen] = useState(false),
     [analysisMonth, setAnalysisMonth] = useState(month(-1)),
-    [linking, setLinking] = useState<"individual" | "leaders">();
+    [linking, setLinking] = useState<"individual" | "leaders">(),
+    [contract, setContract] = useState(""),
+    [status, setStatus] = useState(""),
+    [kind, setKind] = useState(""),
+    [minimum, setMinimum] = useState(""),
+    [maximum, setMaximum] = useState(""),
+    [sort, setSort] = useState("alpha");
   const tabs = management
     ? ["Visão Geral", "Avaliações Individuais", "Lideranças"]
     : scope.leader && scope.contract !== "PJ"
-      ? ["Visão Geral", "Avaliações Individuais", "Lideranças"]
-      : ["Visão Geral", "Avaliações Individuais"];
-  const people = state.people.filter(
-    (p) =>
-      (state.participants?.includes(p.id) || (archived && p.archived)) &&
-      (archived || !p.archived) &&
-      (!sector || p.sector === sector) &&
-      (!query ||
-        p.name
-          .toLocaleLowerCase("pt-BR")
-          .includes(query.toLocaleLowerCase("pt-BR"))),
+      ? ["Visão Geral", "Avaliação da Equipe", "Minha Avaliação"]
+      : ["Visão Geral", "Minha Avaliação"];
+  const teamView =
+    tab === "Avaliações Individuais" || tab === "Avaliação da Equipe";
+  const own = state.people.find((p) => p.user === scope.user);
+  const people = filterWall(
+    state.people.filter(
+      (p) =>
+        (state.participants?.includes(p.id) || (archived && p.archived)) &&
+        (archived || !p.archived) &&
+        (management || p.user !== scope.user),
+    ),
+    state,
+    m,
+    { query, sector, contract, status, kind, minimum, maximum, sort },
   );
   const published = state.evaluations.filter(
     (e) =>
@@ -143,7 +156,15 @@ export function MonthlyWorkspace({
   );
   const goals = initialLeaderGoals(state);
   function navigate(t: string) {
-    setTab(t);
+    setTab(
+      !management && t === "Avaliações Individuais"
+        ? scope.leader && scope.contract !== "PJ"
+          ? "Avaliação da Equipe"
+          : "Minha Avaliação"
+        : !management && t === "Lideranças"
+          ? "Minha Avaliação"
+          : t,
+    );
     setPerson(undefined);
     setSector("");
     setQuery("");
@@ -211,91 +232,94 @@ export function MonthlyWorkspace({
         !configuration &&
         !linking &&
         feedback}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex max-w-full flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-expanded={filtersOpen}
-            aria-controls="performance-filters"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            <SlidersHorizontal />
-            Filtros
-          </Button>
-          <label className="relative flex min-w-0 items-center rounded-xl border bg-white shadow-sm">
-            <CalendarDays
-              size={18}
-              className="pointer-events-none absolute left-3 text-primary"
-            />
-            <select
-              aria-label="Mês de análise"
-              className="h-10 w-[235px] max-w-full rounded-xl bg-transparent pl-10 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={tab === "Visão Geral" ? analysisMonth : m}
-              onChange={(event) => {
-                if (tab === "Visão Geral") setAnalysisMonth(event.target.value);
-                else setMonth(event.target.value);
-              }}
-            >
-              {Array.from(
-                new Set([
-                  tab === "Visão Geral" ? analysisMonth : m,
-                  ...Array.from({ length: 49 }, (_, i) => month(i - 36)),
-                ]),
-              )
-                .sort()
-                .reverse()
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {new Intl.DateTimeFormat("pt-BR", {
-                      month: "long",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    })
-                      .format(new Date(value + "-01T12:00:00Z"))
-                      .replace(/^./, (letter) => letter.toUpperCase())}
-                  </option>
-                ))}
-            </select>
-          </label>
-        </div>
-        {management && tab !== "Visão Geral" && (
-          <div className="flex gap-2">
+      {tab !== "Minha Avaliação" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
-              aria-label={
-                tab === "Lideranças"
-                  ? "Configurar lideranças"
-                  : "Configurar avaliações"
-              }
-              onClick={() =>
-                setConfiguration(
-                  tab === "Lideranças" ? "leaders" : "individual",
+              aria-expanded={filtersOpen}
+              aria-controls="performance-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              <SlidersHorizontal />
+              Filtros
+            </Button>
+            <label className="relative flex min-w-0 items-center rounded-xl border bg-white shadow-sm">
+              <CalendarDays
+                size={18}
+                className="pointer-events-none absolute left-3 text-primary"
+              />
+              <select
+                aria-label="Mês de análise"
+                className="h-10 w-[235px] max-w-full rounded-xl bg-transparent pl-10 pr-8 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                value={tab === "Visão Geral" ? analysisMonth : m}
+                onChange={(event) => {
+                  if (tab === "Visão Geral")
+                    setAnalysisMonth(event.target.value);
+                  else setMonth(event.target.value);
+                }}
+              >
+                {Array.from(
+                  new Set([
+                    tab === "Visão Geral" ? analysisMonth : m,
+                    ...Array.from({ length: 49 }, (_, i) => month(i - 36)),
+                  ]),
                 )
-              }
-            >
-              <Settings2 />
-            </Button>
-            <Button
-              size="sm"
-              onClick={() =>
-                setLinking(tab === "Lideranças" ? "leaders" : "individual")
-              }
-            >
-              <Plus />
-              {tab === "Lideranças"
-                ? "Adicionar liderança"
-                : "Adicionar profissional"}
-            </Button>
+                  .sort()
+                  .reverse()
+                  .map((value) => (
+                    <option key={value} value={value}>
+                      {new Intl.DateTimeFormat("pt-BR", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      })
+                        .format(new Date(value + "-01T12:00:00Z"))
+                        .replace(/^./, (letter) => letter.toUpperCase())}
+                    </option>
+                  ))}
+              </select>
+            </label>
           </div>
-        )}
-      </div>
-      {tab === "Avaliações Individuais" &&
-        (management || (scope.leader && scope.contract !== "PJ")) && (
-          <TeamTemplates state={state} scope={scope} act={act} />
-        )}
-      {filtersOpen && (
+          {management && tab !== "Visão Geral" && (
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={
+                  tab === "Lideranças"
+                    ? "Configurar lideranças"
+                    : "Configurar avaliações"
+                }
+                onClick={() =>
+                  setConfiguration(
+                    tab === "Lideranças" ? "leaders" : "individual",
+                  )
+                }
+              >
+                <Settings2 />
+              </Button>
+              <Button
+                size="sm"
+                onClick={() =>
+                  setLinking(tab === "Lideranças" ? "leaders" : "individual")
+                }
+              >
+                <Plus />
+                {tab === "Lideranças"
+                  ? "Adicionar liderança"
+                  : "Adicionar profissional"}
+              </Button>
+            </div>
+          )}
+          {teamView &&
+            (management || (scope.leader && scope.contract !== "PJ")) && (
+              <TeamTemplates state={state} scope={scope} act={act} />
+            )}
+        </div>
+      )}
+      {filtersOpen && tab !== "Minha Avaliação" && (
         <div
           id="performance-filters"
           className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-3"
@@ -310,7 +334,7 @@ export function MonthlyWorkspace({
               placeholder="Buscar profissional"
             />
           )}
-          {tab !== "Visão Geral" && management && (
+          {tab !== "Visão Geral" && (management || scope.leader) && (
             <>
               <Select
                 aria-label="Setor"
@@ -329,14 +353,108 @@ export function MonthlyWorkspace({
                     </option>
                   ))}
               </Select>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={archived}
-                  onChange={(e) => setArchived(e.target.checked)}
-                />
-                Incluir cadastros anteriores
-              </label>
+              {management && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={archived}
+                    onChange={(e) => setArchived(e.target.checked)}
+                  />
+                  Incluir cadastros anteriores
+                </label>
+              )}
+            </>
+          )}
+          {teamView && (
+            <>
+              <Select
+                className="w-full sm:w-40"
+                aria-label="Vínculo"
+                value={contract}
+                onChange={(e) => setContract(e.target.value)}
+              >
+                <option value="">Todos os vínculos</option>
+                {["CLT", "Estágio", "PJ"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </Select>
+              <Select
+                className="w-full sm:w-48"
+                aria-label="Situação da avaliação"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">Todas as situações</option>
+                {["Publicada", "Rascunho", "Pendente", "Sem avaliação"].map(
+                  (v) => (
+                    <option key={v}>{v}</option>
+                  ),
+                )}
+              </Select>
+              <Select
+                className="w-full sm:w-52"
+                aria-label="Tipo de avaliação"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+              >
+                <option value="">Todos os tipos</option>
+                <option value="Operacional">Técnica</option>
+                <option>Comportamental</option>
+              </Select>
+              <Input
+                className="w-28"
+                type="number"
+                min="0"
+                max="10"
+                step="0.1"
+                aria-label="Nota mínima"
+                placeholder="Nota mín."
+                value={minimum}
+                onChange={(e) => setMinimum(e.target.value)}
+              />
+              <Input
+                className="w-28"
+                type="number"
+                min="0"
+                max="10"
+                step="0.1"
+                aria-label="Nota máxima"
+                placeholder="Nota máx."
+                value={maximum}
+                onChange={(e) => setMaximum(e.target.value)}
+              />
+              <Select
+                className="w-full sm:w-64"
+                aria-label="Ordenação"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="alpha">Ordem alfabética</option>
+                <option value="technical-desc">Técnica · maior nota</option>
+                <option value="technical-asc">Técnica · menor nota</option>
+                <option value="behavior-desc">
+                  Comportamental · maior nota
+                </option>
+                <option value="behavior-asc">
+                  Comportamental · menor nota
+                </option>
+              </Select>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setQuery("");
+                  setSector("");
+                  setContract("");
+                  setStatus("");
+                  setKind("");
+                  setMinimum("");
+                  setMaximum("");
+                  setSort("alpha");
+                }}
+              >
+                Limpar filtros
+              </Button>
             </>
           )}
         </div>
@@ -446,7 +564,42 @@ export function MonthlyWorkspace({
           </div>
         </>
       )}
-      {tab === "Avaliações Individuais" && (
+      {tab === "Minha Avaliação" && own && (
+        <div className="space-y-6">
+          <ProfessionalDossier
+            key={own.id}
+            person={own}
+            state={state}
+            initialMonth={m}
+            period={m}
+            onPeriodChange={setMonth}
+            inlineDetails
+            scope={scope}
+            open={(id) => setEvaluation(id)}
+          />
+          {scope.leader && scope.contract !== "PJ" && own.isLeader && (
+            <section className="space-y-3 border-t pt-5">
+              <h2 className="text-lg font-semibold">
+                Meu desempenho como liderança
+              </h2>
+              <LeadershipPanel
+                state={state}
+                scope={scope}
+                person={own.id}
+                act={act}
+                period={m}
+                onPeriodChange={setMonth}
+              />
+            </section>
+          )}
+        </div>
+      )}
+      {tab === "Minha Avaliação" && !own && (
+        <p className="rounded-xl border bg-white p-4 text-sm">
+          Nenhuma avaliação disponível para seu cadastro.
+        </p>
+      )}
+      {teamView && (
         <>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {people.map((p) => (
@@ -489,9 +642,7 @@ export function MonthlyWorkspace({
                       className="rounded-2xl border bg-white p-5 text-left shadow-sm hover:border-orange-300"
                     >
                       <div className="mb-4 flex items-center justify-between">
-                        <WallPhoto
-                          person={p}
-                        />
+                        <WallPhoto person={p} />
                         <Target className="text-primary" />
                       </div>
                       <h3 className="font-semibold">{p.name}</h3>
@@ -750,7 +901,7 @@ export function MonthlyWorkspace({
             key={p.id}
             person={p}
             state={state}
-            initialMonth={month()}
+            initialMonth={m}
             create={(kind, reference) => {
               void act((s) =>
                 createMonthlyEvaluation(s, scope, p.id, reference, kind),
