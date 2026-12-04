@@ -25,12 +25,14 @@ export function Planner({
   person,
   month,
   act,
+  goal,
 }: {
   state: MonthlyState;
   scope: Scope;
   person: string;
   month: string;
   act: MonthlyAct;
+  goal?: LeaderGoal;
 }) {
   const [draft, set] = useState<LeaderGoal>(),
     [edit, setEdit] = useState<string>(),
@@ -41,7 +43,7 @@ export function Planner({
       (r) => r.person === person && r.start.startsWith(month) && !r.removed,
     )
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const goals = [...new Map(rows.map((r) => [r.goal.id, r.goal])).values()],
+  const goals = goal ? [goal] : [],
     prior = [
       ...new Set(
         (state.goalResults ?? [])
@@ -56,59 +58,58 @@ export function Planner({
       .reverse();
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          onClick={() => {
-            setEdit(undefined);
-            set({
-              ...newLeaderGoal(),
-              start: month + "-01",
-              end: month + "-28",
-            });
-            setWeeks([1]);
-          }}
-        >
-          <Plus />
-          Adicionar meta
-        </Button>
-        {prior.length > 0 && (
-          <>
-            <Select
-              className="w-auto min-w-56"
-              value={reuse}
-              onChange={(e) => setReuse(e.target.value)}
-              aria-label="Planejamento anterior"
-            >
-              <option value="">Reutilizar planejamento</option>
-              {prior.map((m) => (
-                <option key={m} value={m}>
-                  {periodLabel(m)}
-                </option>
-              ))}
-            </Select>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!reuse}
-              onClick={() =>
-                act((s) => reusePlanning(s, scope, person, reuse, month))
-              }
-            >
-              Reutilizar
-            </Button>
-          </>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {goals.map((g) => (
-          <div
-            key={g.id}
-            className="flex items-center gap-1 rounded-lg border bg-white px-2 py-1"
+      {!goal && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              setEdit(undefined);
+              set({
+                ...newLeaderGoal(),
+                start: month + "-01",
+                end: month + "-28",
+              });
+              setWeeks([1]);
+            }}
           >
-            <span className="mr-2 text-sm">{g.name}</span>
+            <Plus />
+            Adicionar meta
+          </Button>
+          {prior.length > 0 && (
+            <>
+              <Select
+                className="w-auto min-w-56"
+                value={reuse}
+                onChange={(e) => setReuse(e.target.value)}
+                aria-label="Planejamento anterior"
+              >
+                <option value="">Reutilizar planejamento</option>
+                {prior.map((m) => (
+                  <option key={m} value={m}>
+                    {periodLabel(m)}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!reuse}
+                onClick={() =>
+                  act((s) => reusePlanning(s, scope, person, reuse, month))
+                }
+              >
+                Reutilizar
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1">
+        {goals.map((g) => (
+          <div key={g.id} className="flex flex-wrap items-center gap-0.5">
             <Button
               size="icon"
+              className="size-7"
               variant="ghost"
               aria-label={`Editar ${g.name}`}
               onClick={() => {
@@ -132,6 +133,7 @@ export function Planner({
                 <Button
                   key={a}
                   size="icon"
+                  className="size-7"
                   variant="ghost"
                   aria-label={`${["Subir", "Descer", "Duplicar", "Remover"][i]} ${g.name}`}
                   onClick={() =>

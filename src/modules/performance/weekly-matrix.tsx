@@ -123,13 +123,25 @@ export function WeeklyMatrix({
               return (
                 <tr className="border-t" key={id}>
                   <th
-                    scope="col"
-                    className="max-w-40 p-2 text-left font-medium"
+                    scope="row"
+                    className="max-w-48 p-2 text-left font-medium"
                   >
                     {g.name}
                     <span className="block text-xs font-normal">
                       {g.measure ?? "Quantitativo"} · Peso {g.weight}
                     </span>
+                    {admin(scope) && (
+                      <div className="mt-1">
+                        <Planner
+                          state={state}
+                          scope={scope}
+                          person={person}
+                          month={month}
+                          act={act}
+                          goal={g}
+                        />
+                      </div>
+                    )}
                   </th>
                   {Array.from({ length: weeks }, (_, i) => {
                     const list = group.filter(
