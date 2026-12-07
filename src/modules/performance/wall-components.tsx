@@ -275,81 +275,85 @@ export function ProfessionalDossier({
           (e) => e.status === "Publicada" && e.cycle.start.slice(0, 7) <= m,
         )}
       />
-      <section className="rounded-xl border bg-white p-4">
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-semibold">Resultados por critério</h4>
-          {selected && !inlineDetails && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => open(selected.id)}
-            >
-              {selected.status === "Publicada"
-                ? "Ver avaliação"
-                : monthlyMayEdit(state, scope, p)
-                  ? "Preencher ou editar avaliação"
-                  : "Acompanhar avaliação"}
-            </Button>
-          )}
-        </header>
-        {selected ? (
-          <>
-            <div className="space-y-3">
-              {selected.template.criteria.map((c) => {
-                const n = selected.answers.find(
-                  (a) => a.criterion === c.id,
-                )?.value;
-                return (
-                  <div key={c.id}>
-                    <p className="mb-1 flex justify-between gap-2 text-sm">
-                      <span>{c.name}</span>
-                      <strong>{grade(n ?? null)}</strong>
-                    </p>
-                    <div className="h-1.5 rounded bg-stone-100">
-                      <div
-                        className="h-full rounded bg-primary"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, (n ?? 0) * 10))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
-              {[
-                [
-                  "Pontos fortes",
-                  (selected as { strengths?: string }).strengths,
-                ],
-                [
-                  "Oportunidades de melhoria",
-                  (selected as { improvements?: string }).improvements,
-                ],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <h5 className="text-sm font-semibold">{label}</h5>
-                  <p className="mt-1 whitespace-pre-wrap text-sm">
-                    {value || "Não informado."}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-sm">
-              Nenhum resultado disponível neste período.
-            </p>
-            {create && monthlyMayEdit(state, scope, p) && (
-              <Button size="sm" onClick={() => create(kind, m)}>
-                Criar avaliação nesta competência
+      <details className="rounded-xl border bg-white p-4">
+        <summary className="cursor-pointer font-semibold marker:text-primary">
+          Resultados por critério
+        </summary>
+        <div className="mt-3">
+          <header className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            {selected && !inlineDetails && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => open(selected.id)}
+              >
+                {selected.status === "Publicada"
+                  ? "Ver avaliação"
+                  : monthlyMayEdit(state, scope, p)
+                    ? "Preencher ou editar avaliação"
+                    : "Acompanhar avaliação"}
               </Button>
             )}
-          </div>
-        )}
-      </section>
+          </header>
+          {selected ? (
+            <>
+              <div className="space-y-3">
+                {selected.template.criteria.map((c) => {
+                  const n = selected.answers.find(
+                    (a) => a.criterion === c.id,
+                  )?.value;
+                  return (
+                    <div key={c.id}>
+                      <p className="mb-1 flex justify-between gap-2 text-sm">
+                        <span>{c.name}</span>
+                        <strong>{grade(n ?? null)}</strong>
+                      </p>
+                      <div className="h-1.5 rounded bg-stone-100">
+                        <div
+                          className="h-full rounded bg-primary"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, (n ?? 0) * 10))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2">
+                {[
+                  [
+                    "Pontos fortes",
+                    (selected as { strengths?: string }).strengths,
+                  ],
+                  [
+                    "Oportunidades de melhoria",
+                    (selected as { improvements?: string }).improvements,
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <h5 className="text-sm font-semibold">{label}</h5>
+                    <p className="mt-1 whitespace-pre-wrap text-sm">
+                      {value || "Não informado."}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm">
+                Nenhum resultado disponível neste período.
+              </p>
+              {create && monthlyMayEdit(state, scope, p) && (
+                <Button size="sm" onClick={() => create(kind, m)}>
+                  Criar avaliação nesta competência
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      </details>
       <details className="rounded-xl border bg-white p-4">
         <summary className="cursor-pointer font-semibold marker:text-primary">
           Histórico mensal
