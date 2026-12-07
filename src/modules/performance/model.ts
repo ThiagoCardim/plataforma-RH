@@ -963,7 +963,8 @@ export function saveAward(
     "Informe mensagem, frase e ordem de apresentação.",
   );
   assert(
-    !a.photo ||
+    a.photo === p.photo ||
+      !a.photo ||
       a.photo.startsWith("/demo/hall/") ||
       a.photo.startsWith("blob:"),
     "Use somente imagem demonstrativa local.",

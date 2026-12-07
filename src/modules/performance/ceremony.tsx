@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import { periodLabel } from "@/components/ui/period-select";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trophy, Sparkles, Maximize2, X, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,13 @@ export function Ceremony({
           </Button>
           <Button
             variant="secondary"
+            disabled={index < 0 || suspense}
+            onClick={() => setIndex((i) => Math.max(-1, i - 1))}
+          >
+            Anterior
+          </Button>
+          <Button
+            variant="secondary"
             onClick={() => {
               if (timer.current) clearTimeout(timer.current);
               setSuspense(false);
@@ -207,14 +215,12 @@ export function Ceremony({
               <h2 className="mt-5 text-4xl font-semibold leading-tight sm:text-6xl">
                 {person.name}
               </h2>
-              <p className="mt-5 text-xl leading-relaxed text-amber-100/90">
-                “{award.phrase}”
-              </p>
+
               <p className="mt-6 text-base leading-8 text-stone-300">
                 {award.message}
               </p>
               <p className="mt-7 inline-flex rounded-full border border-amber-200/25 bg-amber-200/10 px-4 py-2 text-sm text-amber-100">
-                {award.category.badge} · {award.month}
+                {award.category.badge} · {periodLabel(award.month)}
               </p>
             </div>
             <div

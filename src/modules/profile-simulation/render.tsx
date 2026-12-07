@@ -174,11 +174,15 @@ export async function renderSimulation(
   if (path === "/hall-de-destaques") {
     const { HallWorkspace } = await import("../performance/hall");
     const { hallProjection } = await import("../performance/model");
+    const { simulationMonthlyContext } =
+      await import("../performance/monthly-context");
+    const hall = simulationMonthlyContext(v);
     return (
       <HallWorkspace
         key={v.key}
-        scope={c}
-        initial={hallProjection(simulationPerformance(v), c)}
+        scope={hall.scope}
+        context={hall.context}
+        initial={hallProjection(simulationPerformance(v), hall.scope)}
       />
     );
   }
