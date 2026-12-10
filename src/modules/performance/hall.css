@@ -88,3 +88,27 @@
  .hall-stair-person:hover .hall-step-face {border-color:#d5b577;transform:translateY(-3px);}
 }
 @media(prefers-reduced-motion:reduce){.hall-stair-person:hover .hall-step-face{transform:none;}}
+
+/* Storyboard refresh: local palette and compact recognition surfaces. */
+.hall-refreshed { background:#F7F5F1; border-radius:16px; padding:4px; color:#151310; }
+.hall-refreshed button[data-slot=button] { --primary:#C54108; }
+.hall-compact-card,.hall-cultural,.hall-medal-card,.hall-step-face {transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;}
+.hall-compact-card:hover,.hall-medal-card:hover {transform:translateY(-3px);box-shadow:0 8px 22px #15131012;border-color:#C4A064;}
+.hall-cultural:hover {box-shadow:0 0 24px #C4A06424;}
+.hall-welcome-light {background:radial-gradient(ellipse at 78% 40%,#C4A06425,transparent 50%),linear-gradient(115deg,transparent 30%,#C4A06415 50%,transparent 70%);background-size:100% 100%,220% 100%;animation:hallWelcomeLight 12s ease-in-out infinite alternate;}
+.hall-hero-trophy {animation:hallTrophyFloat 6s ease-in-out infinite;}
+.hall-gold-particle {animation:hallParticle 5s ease-in-out infinite;}
+.hall-stair-refined .hall-stair-person {animation:hallReveal .45s ease-out both;}
+@keyframes hallWelcomeLight {to{background-position:0 0,100% 0;}}
+@keyframes hallTrophyFloat {50%{transform:translateY(-7px) rotate(2deg);}}
+@keyframes hallParticle {0%,100%{opacity:.25;transform:translateY(5px);}50%{opacity:.9;transform:translateY(-8px);}}
+@media(min-width:1024px){
+ .hall-stair-grid.hall-stair-refined {direction:ltr;}
+ .hall-stair-refined .hall-stair-person {padding-top:calc(var(--stair) * 12px);}
+ .hall-stair-refined .hall-step-face {min-height:235px;}
+ .hall-stair-refined .hall-step-face > img,.hall-stair-refined .hall-step-face > [role=img] {width:64px;height:64px;margin:0 auto 8px;border-radius:999px;}
+ .hall-stair-refined .hall-step-base {height:calc((5 - var(--stair)) * 12px + 15px);background:linear-gradient(125deg,#C4A064,#292521 85%);}
+ .hall-stair-refined .hall-step-face {text-align:center;}
+}
+@media(prefers-reduced-motion:reduce){.hall-welcome-light,.hall-hero-trophy,.hall-gold-particle,.hall-stair-refined .hall-stair-person{animation:none!important;}.hall-compact-card,.hall-cultural,.hall-medal-card,.hall-step-face{transition:none!important;transform:none!important;}}
+.hall-hero-trophy > svg {width:70%;height:70%;}

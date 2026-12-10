@@ -1,16 +1,7 @@
 "use client";
-import { useState, useCallback, useRef, type CSSProperties } from "react";
+import { useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import {
-  Trophy,
-  Medal,
-  Plus,
-  Play,
-  MoreHorizontal,
-  SlidersHorizontal,
-  Settings2,
-  ArrowUpRight,
-} from "lucide-react";
+import { Trophy, Plus, Play, MoreHorizontal, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
@@ -33,13 +24,13 @@ import {
 import type { MonthlyContext } from "./monthly-store";
 import { useHall } from "./hall-store";
 import {
-  generalRanking,
   deletePreparation,
   reopenPreparation,
   type AwardDraft,
 } from "./hall-model";
 import { CategoryEditor, CampaignEditor } from "./hall-settings";
 import { Portrait, Ceremony } from "./ceremony";
+import { HallViews } from "./hall-views";
 import "./hall.css";
 export function HallWorkspace({
   initial,
@@ -52,11 +43,8 @@ export function HallWorkspace({
 }) {
   const { state, ready, act, error, notice } = useHall(initial, scope, context),
     management = admin(scope);
-  const [tab, setTab] = useState("Destaques do Mês"),
+  const [tab, setTab] = useState("Visão Geral"),
     [month, setMonth] = useState(dateNow().slice(0, 7)),
-    [rankMonth, setRankMonth] = useState(""),
-    [sector, setSector] = useState(""),
-    [filters, setFilters] = useState(false),
     [manage, setManage] = useState(false),
     [status, setStatus] = useState("Rascunho"),
     [draft, setDraft] = useState<Partial<Award>>(),
@@ -75,55 +63,9 @@ export function HallWorkspace({
       setCeremony(false);
       trigger.current?.focus();
     }, []);
-  const own = state.people.find((p) => p.user === scope.user),
-    published = state.awards.filter((a) => a.status === "Publicado"),
-    monthly = published.filter((a) => a.month === month),
-    mine = published.filter((a) => a.person === own?.id),
-    ranks = generalRanking(state, rankMonth, sector);
-  const displayAwards = (rows: Award[]) =>
-    rows
-      .slice()
-      .sort((a, b) => a.order - b.order)
-      .map((a) => {
-        const p = state.people.find((p) => p.id === a.person);
-        if (!p) return null;
-        return (
-          <button
-            key={a.id}
-            onClick={() => setDetail(a)}
-            className="hall-card group overflow-hidden rounded-2xl border border-amber-200/40 bg-stone-950 text-left text-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl motion-reduce:transform-none motion-reduce:transition-none"
-          >
-            <div className="relative aspect-[4/3] overflow-hidden">
-              <Portrait
-                photo={p.photo ?? a.photo}
-                name={p.name}
-                className="aspect-[4/5] w-full"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-transparent to-transparent" />
-              <span className="absolute left-4 top-4 rounded-full bg-stone-950/80 p-2 text-amber-200">
-                <Trophy size={22} />
-              </span>
-              <div className="absolute inset-x-4 bottom-3">
-                <p className="text-xs font-medium text-amber-200">
-                  {a.category.name}
-                </p>
-                <h3 className="mt-1 text-2xl font-semibold">{p.name}</h3>
-              </div>
-            </div>
-            <div className="p-4">
-              <p className="line-clamp-3 text-sm leading-6 text-stone-200">
-                {a.message}
-              </p>
-              <span className="mt-3 flex items-center gap-1 text-xs text-orange-200">
-                Conhecer a conquista <ArrowUpRight size={14} />
-              </span>
-            </div>
-          </button>
-        );
-      });
   if (!ready) return <p role="status">Carregando reconhecimentos…</p>;
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="hall-refreshed min-w-0 space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Hall de Destaques</h1>
@@ -175,11 +117,17 @@ export function HallWorkspace({
       </header>
       <nav
         aria-label="Abas do Hall de Destaques"
-        className="grid grid-cols-3 gap-1 rounded-xl border bg-white p-1"
+        className="grid grid-cols-2 gap-1 rounded-xl border bg-white p-1 sm:grid-cols-3 xl:grid-cols-5"
       >
-        {["Destaques do Mês", "Ranking Geral", "Minhas Conquistas"].map((t) => (
+        {[
+          "Visão Geral",
+          "Destaques do Mês",
+          "Ranking Geral",
+          "Histórico",
+          "Minhas Conquistas",
+        ].map((t) => (
           <Button
-            className="min-w-0 whitespace-normal"
+            className="min-w-0 whitespace-normal last:col-span-2 sm:last:col-span-1"
             size="sm"
             variant={tab === t ? "default" : "ghost"}
             key={t}
@@ -206,235 +154,15 @@ export function HallWorkspace({
           {error}
         </p>
       )}
-      {tab === "Destaques do Mês" && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 text-xl font-semibold">
-              <Trophy className="text-amber-600" />
-              Pessoas que fazem a diferença
-            </h2>
-            <PeriodSelect value={month} onChange={setMonth} label="Período" />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {displayAwards(monthly)}
-          </div>
-          {!monthly.length && (
-            <div className="rounded-2xl border bg-white p-8 text-center">
-              <Trophy className="mx-auto mb-3 text-amber-600" />
-              <h3 className="font-semibold">
-                Os homenageados deste mês ainda não foram publicados.
-              </h3>
-            </div>
-          )}
-        </>
-      )}
-      {tab === "Ranking Geral" && (
-        <>
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xl font-semibold">
-                Cada conquista, um novo degrau.
-              </h2>
-              <p className="mt-1 text-sm">
-                Reconhecimentos publicados ·{" "}
-                {rankMonth ? periodLabel(rankMonth) : "Todos os períodos"}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              aria-expanded={filters}
-              onClick={() => setFilters(!filters)}
-            >
-              <SlidersHorizontal />
-              Filtros
-            </Button>
-          </header>
-          {filters && (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-3">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={!!rankMonth}
-                  onChange={(e) => setRankMonth(e.target.checked ? month : "")}
-                />
-                Filtrar período
-              </label>
-              {rankMonth && (
-                <PeriodSelect
-                  value={rankMonth}
-                  onChange={setRankMonth}
-                  label="Período"
-                />
-              )}
-              <Select
-                className="w-full sm:w-60"
-                aria-label="Setor do ranking"
-                value={sector}
-                onChange={(e) => setSector(e.target.value)}
-              >
-                <option value="">Todos os setores</option>
-                {[...new Set(state.people.map((p) => p.sector))].map((s) => (
-                  <option value={s} key={s}>
-                    {state.areas.find((a) => a.id === s)?.name ?? s}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-          <section className="rounded-2xl bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 p-3 sm:p-5">
-            <div className="hall-stair-grid">
-              {ranks.slice(0, 6).map((r) => (
-                <button
-                  key={r.person.id}
-                  style={
-                    { "--stair": Math.min(r.position - 1, 5) } as CSSProperties
-                  }
-                  onClick={() => {
-                    const a = published.find(
-                      (a) =>
-                        a.person === r.person.id &&
-                        (!rankMonth || a.month === rankMonth),
-                    );
-                    if (a) setDetail(a);
-                  }}
-                  className="hall-stair-person group text-left transition motion-reduce:transition-none"
-                >
-                  <div
-                    className={`hall-step-face rounded-2xl border bg-white p-3 shadow-xl ${r.position === 1 && r.count > 0 ? "border-amber-300 ring-1 ring-amber-200" : "border-white/20"}`}
-                  >
-                    <span
-                      className={`mb-2 inline-flex rounded-full px-2 py-1 text-sm font-semibold ${r.position === 1 && r.count > 0 ? "bg-amber-100 text-amber-900" : "bg-stone-100"}`}
-                    >
-                      {r.count ? r.position + "º" : "—"}
-                    </span>
-                    <Portrait
-                      photo={
-                        r.person.photo ??
-                        published.find((a) => a.person === r.person.id)
-                          ?.photo ??
-                        ""
-                      }
-                      name={r.person.name}
-                      className="aspect-square w-full rounded-xl"
-                    />
-                    <strong className="mt-3 block text-sm">
-                      {r.person.name}
-                    </strong>
-                    <span className="block text-xs">
-                      {state.areas.find((a) => a.id === r.person.sector)
-                        ?.name ?? r.person.sector}
-                    </span>
-                    <span className="mt-2 block text-lg font-semibold text-primary">
-                      {r.count}{" "}
-                      <span className="text-xs font-normal">
-                        {r.count === 1 ? "reconhecimento" : "reconhecimentos"}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="hall-step-base" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-            {ranks.length > 6 && (
-              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {ranks.slice(6).map((r) => (
-                  <div
-                    key={r.person.id}
-                    className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/95 p-3"
-                  >
-                    <span className="text-sm font-semibold">
-                      {r.count ? r.position + "º" : "—"}
-                    </span>
-                    <Portrait
-                      photo={
-                        r.person.photo ??
-                        published.find((a) => a.person === r.person.id)
-                          ?.photo ??
-                        ""
-                      }
-                      name={r.person.name}
-                      className="aspect-square size-12 shrink-0 rounded-lg"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <strong className="block text-sm">{r.person.name}</strong>
-                      <span className="block text-xs">
-                        {state.areas.find((a) => a.id === r.person.sector)
-                          ?.name ?? r.person.sector}
-                      </span>
-                    </span>
-                    <span className="text-sm font-semibold text-primary">
-                      {r.count}
-                      <span className="block text-xs font-normal">
-                        {r.count === 1 ? "reconhecimento" : "reconhecimentos"}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <p className="mt-4 text-xs text-stone-300">
-              Empates compartilham a posição. Sem homenagens no período, o
-              profissional fica sem classificação.
-            </p>
-          </section>
-          <details className="rounded-xl border bg-white p-4">
-            <summary className="cursor-pointer font-semibold">
-              Histórico de reconhecimentos
-            </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {displayAwards(
-                published.filter(
-                  (a) =>
-                    (!rankMonth || a.month === rankMonth) &&
-                    (!sector ||
-                      state.people.find((p) => p.id === a.person)?.sector ===
-                        sector),
-                ),
-              )}
-            </div>
-          </details>
-        </>
-      )}
-      {tab === "Minhas Conquistas" && (
-        <>
-          <header className="flex items-center gap-3">
-            <Portrait
-              photo={own?.photo ?? ""}
-              name={own?.name ?? "Meu perfil"}
-              className="aspect-square size-20 rounded-2xl"
-            />
-            <div>
-              <h2 className="text-xl font-semibold">
-                {own?.name ?? "Minhas conquistas"}
-              </h2>
-              <p className="text-sm">
-                {mine.length} reconhecimentos publicados
-              </p>
-            </div>
-          </header>
-          <div className="flex flex-wrap gap-3">
-            {mine.map((a) => (
-              <button
-                key={a.id}
-                onClick={() => setDetail(a)}
-                className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm"
-              >
-                <Medal className="text-amber-700" />
-                {a.category.badge} · {periodLabel(a.month)}
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {displayAwards(mine)}
-          </div>
-          {!mine.length && (
-            <p className="rounded-xl border bg-white p-6 text-center text-sm">
-              Suas conquistas publicadas aparecerão aqui.
-            </p>
-          )}
-        </>
-      )}
+      <HallViews
+        state={state}
+        scope={scope}
+        tab={tab}
+        navigate={setTab}
+        month={month}
+        setMonth={setMonth}
+        open={setDetail}
+      />
       {management && manage && (
         <Modal
           wide
@@ -672,7 +400,7 @@ export function HallWorkspace({
               name={
                 state.people.find((p) => p.id === detail.person)?.name ?? ""
               }
-              className="aspect-square size-40 rounded-2xl"
+              className="aspect-square size-24 rounded-full"
             />
             <Trophy className="text-amber-600" />
             <h3 className="text-2xl font-semibold">
@@ -877,7 +605,7 @@ function Preparation({
           <Portrait
             photo={p.photo ?? ""}
             name={p.name}
-            className="aspect-square size-16 rounded-xl"
+            className="aspect-square size-16 rounded-full"
           />
           <span className="text-sm">Foto da Base de Colaboradores</span>
         </div>
