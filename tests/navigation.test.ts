@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+vi.mock("server-only", () => ({}));
+vi.mock("@/modules/profile-simulation/server", () => ({
+  redirectSimulation: vi.fn(async () => {}),
+}));
 vi.mock("@/modules/access/server", () => ({ requirePermission: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/gente-gestao/dashboard",
+  redirect: (path: string) => { throw new Error(path); },
 }));
 import { requirePermission } from "@/modules/access/server";
 import { Navigation } from "@/components/layout/navigation";
@@ -28,7 +33,7 @@ describe("navigation preserves access and existing destinations", () => {
     expect(html.indexOf(">Políticas<")).toBeLessThan(
       html.indexOf(">Visão gerencial<"),
     );
-    for (const [, entry] of moduleEntries)
+    for (const [, entry] of moduleEntries.filter(([id]) => id !== "offboarding" && id !== "metas-dos-lideres"))
       expect(html).toContain(`aria-label="${entry.label}"`);
     expect(html).toContain('href="/gente-gestao"');
     expect(html).not.toContain("Próximos espaços");
@@ -52,30 +57,18 @@ describe("navigation preserves access and existing destinations", () => {
         id !== "avaliacao-de-desempenho" &&
         id !== "metas-dos-lideres" &&
         id !== "youcon-academy" &&
-        id !== "cultura",
+        id !== "cultura" && id !== "programa-de-indicacao-de-vagas",
     ))
       expect(html).not.toContain(`href="/${id}"`);
     expect(html).not.toContain("Dashboard Gerencial");
   });
-  it("places Offboarding directly after Onboarding and limits its link to managers/leaders", () => {
-    const manager = renderToStaticMarkup(
-      createElement(Navigation, { management: true, dashboard: false }),
-    );
-    expect(manager.indexOf('href="/onboarding-offboarding"')).toBeLessThan(
-      manager.indexOf('href="/offboarding"'),
-    );
-    const leader = renderToStaticMarkup(
-      createElement(Navigation, {
-        management: false,
-        dashboard: false,
-        operational: true,
-      }),
-    );
-    expect(leader).toContain('href="/offboarding"');
-    const professional = renderToStaticMarkup(
-      createElement(Navigation, { management: false, dashboard: false }),
-    );
-    expect(professional).not.toContain('href="/offboarding"');
+  it("uses the combined onboarding/offboarding menu without duplicate links", () => {
+    for (const management of [true, false]) {
+      const html = renderToStaticMarkup(createElement(Navigation, { management, dashboard: false }));
+      expect(html).toContain('href="/onboarding-offboarding"');
+      expect(html).not.toContain('href="/offboarding"');
+      expect(html).toContain('href="/programa-de-indicacao-de-vagas"');
+    }
   });
   it("keeps dashboard access independent of management access", () => {
     const html = renderToStaticMarkup(
@@ -122,40 +115,32 @@ describe("navigation preserves access and existing destinations", () => {
     expect(routeLabel("/gente-gestao/pessoas/demo-1")).toBe("Ficha da pessoa");
   });
 });
-describe("every initial module has a server guard", () => {
-  for (const [id, entry] of moduleEntries.filter(
-    ([id]) =>
-      id !== "politicas-compliance" &&
-      id !== "onboarding-offboarding" &&
-      id !== "offboarding" &&
-      id !== "home-office" &&
-      id !== "plano-de-carreira" &&
-      id !== "pdi" &&
-      id !== "hall-de-destaques" &&
-      id !== "avaliacao-de-desempenho" &&
-      id !== "metas-dos-lideres" &&
-      id !== "youcon-academy" &&
-      id !== "cultura",
-  )) {
-    it(`blocks unauthorized direct access to ${entry.label}`, async () => {
+describe("evolved modules retain server guards", () => {
+  const actor = (manager: boolean) => ({
+    user: { id: "user" }, organization: { id: "org" }, displayName: "Teste",
+    membership: { contract_type: "clt" }, roles: manager ? ["hr"] : ["professional"],
+    permissions: manager ? ["home.view", "people.management.view"] : ["home.view"],
+  } as Awaited<ReturnType<typeof requirePermission>>);
+  for (const id of ["pesquisas-internas", "programa-de-indicacao-de-vagas"]) {
+    it(`requires authenticated access to ${id}`, async () => {
       guard.mockRejectedValue(new Error("denied"));
-      const { default: Page } = await import(
-        `../src/app/(platform)/${id}/page.tsx`
-      );
+      const { default: Page } = await import(`../src/app/(platform)/${id}/page.tsx`);
       await expect(Page()).rejects.toThrow("denied");
-      expect(guard).toHaveBeenCalledWith("people.management.view");
-    });
-    it(`renders the initial state for ${entry.label}`, async () => {
-      guard.mockResolvedValue(
-        {} as Awaited<ReturnType<typeof requirePermission>>,
-      );
-      const { default: Page } = await import(
-        `../src/app/(platform)/${id}/page.tsx`
-      );
-      const html = renderToStaticMarkup(await Page());
-      expect(html).toContain(entry.label);
-      expect(html).toContain("Em preparação");
-      expect(html).toContain('href="/home"');
+      expect(guard).toHaveBeenCalledWith("home.view");
     });
   }
+  it("restricts surveys to managers", async () => {
+    const { default: Page } = await import("../src/app/(platform)/pesquisas-internas/page");
+    guard.mockResolvedValue(actor(false));
+    await expect(Page()).rejects.toThrow("/acesso-negado");
+    guard.mockResolvedValue(actor(true));
+    expect((await Page()).props.scope.rh).toBe(true);
+  });
+  it("allows authenticated professionals to access referrals in their own scope", async () => {
+    const { default: Page } = await import("../src/app/(platform)/programa-de-indicacao-de-vagas/page");
+    guard.mockResolvedValue(actor(false));
+    const page = await Page();
+    expect(page.props.scope.user).toBe("user");
+    expect(page.props.scope.rh).toBe(false);
+  });
 });

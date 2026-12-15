@@ -1,4 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("@/modules/profile-simulation/server", () => ({
+  redirectSimulation: vi.fn(async () => {}),
+  simulationContext: vi.fn(async () => ({ view: null })),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => { throw new Error(path); },
+}));
 vi.mock("@/modules/access/server", () => ({ requirePermission: vi.fn() }));
 import { requirePermission } from "@/modules/access/server";
 import List from "@/app/(platform)/gente-gestao/pessoas/page";
@@ -32,7 +40,14 @@ describe("every people route retains server authorization", () => {
         user: { id: "user" },
         organization: { id: "org" },
         roles: [role],
+        permissions: ["people.management.view"],
+        membership: { contract_type: "clt" },
+        displayName: "Teste",
       } as Awaited<ReturnType<typeof requirePermission>>);
+      if (role !== "hr" && role !== "director") {
+        await expect(Layout({ children: null })).rejects.toThrow("/acesso-negado");
+        return;
+      }
       const layout = await Layout({ children: null });
       expect(layout.props.canEdit).toBe(role === "hr" || role === "director");
       expect(layout.props.organizationId).toBe("org");
