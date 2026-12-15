@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env*
+tests
+docs
+**/*.pem
+**/*.key
+**/id_ed25519
+**/id_rsa
