@@ -8,6 +8,43 @@ type Table<Row> = {
 export type Database = {
   youcon_people: {
     Tables: {
+      person_records: Table<{
+        organization_id: string;
+        id: string;
+        code: string;
+        full_name: string;
+        display_name: string;
+        email: string;
+        phone: string;
+        personal: Record<string, string>;
+        contact: Record<string, string>;
+        bank: Record<string, string>;
+        custom_fields: Record<string, string>;
+        created_at: string;
+      }>;
+      person_contracts: Table<{
+        organization_id: string;
+        id: string;
+        person_id: string;
+        contract_type: "clt" | "intern" | "pj";
+        start_date: string;
+        end_date: string | null;
+        department: string;
+        position: string;
+        unit_name: string;
+        leader_id: string | null;
+        detail: string;
+        terms: Record<string, string>;
+        created_at: string;
+      }>;
+      registry_settings: Table<{
+        organization_id: string;
+        category: "sectors" | "positions" | "units" | "fields" | "documents" | "categories";
+        id: string;
+        name: string;
+        active: boolean;
+        options: Record<string, unknown>;
+      }>;
       organizations: Table<{
         id: string;
         name: string;
