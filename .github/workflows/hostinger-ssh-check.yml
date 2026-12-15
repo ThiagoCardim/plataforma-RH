@@ -1,0 +1,28 @@
+name: Hostinger SSH connectivity
+on:
+  push:
+    branches: [feat/people-supabase-persistence]
+    paths: ['.github/workflows/hostinger-ssh-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ssh-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify restricted SSH connection
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$tmp/key"
+          printf '%s\n' '31.97.246.235 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEk3IGMGXq4TixIr/vZBuQpwO2m8apQB/DSiYsLPfWZo' > "$tmp/known_hosts"
+          result=$(ssh -T -i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=15 deploy-people@31.97.246.235 check)
+          test "$result" = YOUCON_PEOPLE_SSH_OK
+          echo "Restricted SSH connectivity verified."
