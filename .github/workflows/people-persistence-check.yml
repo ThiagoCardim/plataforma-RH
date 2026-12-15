@@ -1,0 +1,18 @@
+name: People persistence isolated checks
+on:
+  push:
+    branches: [feat/people-supabase-persistence]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install vitest run tests/people-persistence.test.ts tests/shared-database.test.ts tests/rls.test.ts
