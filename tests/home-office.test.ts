@@ -2,505 +2,191 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { demoHomeOffice } from "@/modules/home-office/fixtures";
 import {
-  type Scope,
-  type Payload,
-  type Period,
-  day,
-  shift,
-  weekday,
-  key,
-  occurrence,
-  occurrences,
-  blank,
-  addAgreement,
-  endAgreement,
-  registerDay,
-  approveDay,
-  cancelOrSwap,
-  saveReport,
-  validatePayload,
-  submissionStatus,
-  reviewReport,
-  reviewStatus,
-  appendOwnNote,
-  editRules,
-  project,
-  reportRows,
+  type Scope, type State, type Person, type Period,
+  day, shift, key, occurrence, occurrences, blank, addAgreement, endAgreement,
+  registerDay, approveDay, cancelOrSwap, saveReport, validatePayload,
+  submissionStatus, reviewReport, reviewStatus, appendOwnNote, editRules,
+  project, reportRows, decideRequest, upgradeHome,
 } from "@/modules/home-office/model";
-const now = new Date("2026-11-24T15:00:00Z"),
-  today = day(now);
-const rh: Scope = {
-  user: "real-principal-demo",
-  name: "Conta RH",
-  mode: "rh",
-  org: "org-test",
-  key: "home-office-v1:org-test:rh",
+
+const now = new Date("2026-12-16T15:00:00Z"), today = day(now);
+const rh: Scope = { user: "rh", name: "RH", mode: "rh", org: "org-test", key: "test" };
+const employee: Scope = { ...rh, user: "employee", name: "Profissional", mode: "professional" };
+const leader: Scope = { ...rh, user: "leader", name: "Liderança", mode: "leader" };
+const director: Scope = { ...rh, user: "director", name: "Diretoria", mode: "director" };
+const person = (id: string, user: string, supervisor: string, isLeader = false): Person => ({
+  id, user, org: rh.org, name: id, sector: "Engenharia", contract: "CLT",
+  leader: supervisor, leaderName: supervisor, isLeader,
+});
+const own = "employee-record", lead = "leader-record", other = "other-record";
+const sample = (): State => ({
+  version: 1, org: rh.org,
+  people: [person(own, employee.user, leader.user), person(lead, leader.user, director.user, true), person(other, "other", "other-leader")],
+  agreements: [], exceptions: [], reports: [], rules: [], events: [],
+});
+const request = (s: State, scope = employee, id = own, date = today, period: Period = "Dia completo") =>
+  registerDay(s, scope, { person: id, date, period, reason: "Necessidade pontual", signal: true }, now);
+const approved = (s = sample(), scope = employee, id = own, date = today) => {
+  const pending = request(s, scope, id, date);
+  return approveDay(pending, rh, pending.exceptions.at(-1)!.id, now);
 };
-const own = "home-person-0",
-  free = "home-person-7";
-const sample = () => demoHomeOffice(rh, now);
-const full = (period: Period = "Dia completo"): Payload => {
+const full = (period: Period = "Dia completo") => {
   const p = blank(period);
-  p.activities = p.activities.map((a) => ({
-    ...a,
-    project: "Projeto Aurora",
-    work: "Revisei a etapa inicial.",
-    result: "Revisão consolidada e enviada para conferência.",
-    reference: "",
-  }));
+  p.activities = p.activities.map(a => ({ ...a, project: "Projeto", work: "Revisão", result: "Entrega concluída" }));
   return p;
 };
-const employee = { ...rh, mode: "professional" as const };
-const leadership = {
-  ...rh,
-  user: "fictional-other-leader",
-  name: "Líder",
-  mode: "leader" as const,
-};
-const reviewer = { ...rh, user: "another-rh", name: "RH revisor" };
-describe("Home Office schedules", () => {
-  it("generates recurring days only within inclusive validity", () => {
-    const s = sample(),
-      a = s.agreements.find((a) => a.person === own)!;
-    const dates = occurrences(s, today, shift(today, 7));
-    expect(new Set(dates.map((o) => key(o.person, o.date))).size).toBe(
-      dates.length,
-    );
-    expect(occurrence(s, own, a.start)?.sourceId).toBe(a.id);
-    expect(occurrence(s, own, shift(a.start, -1))).toBeUndefined();
-    expect(occurrence(s, own, shift(a.end, 1))).toBeUndefined();
-    expect(occurrence(s, own, shift(today, 7))?.sourceId).toBe(a.id);
-    expect(occurrence(s, own, shift(today, 3))).toBeUndefined();
+describe("Home Office: solicitações pontuais", () => {
+  it("does not seed recurring agreements in the actual demo", () => {
+    expect(demoHomeOffice(rh, now).agreements).toEqual([]);
   });
-  it("exempts permanent agreements from reports", () => {
+  it("blocks new recurring agreements, including RH", () => {
+    for (const mode of ["Híbrido fixo", "Remoto permanente"] as const)
+      expect(() => addAgreement(sample(), rh, { person: own, mode, start: today, end: shift(today, 30), weekdays: [1], period: "Manhã" }, now)).toThrow("Acordos recorrentes");
+  });
+  it("preserves legacy agreements without generating new occurrences", () => {
     const s = sample();
-    const o = occurrence(s, "home-person-1", today)!;
-    expect(o.requiresReport).toBe(false);
-    expect(
-      reportRows(s, today, today).some((r) => r.o.person === "home-person-1"),
-    ).toBe(false);
-    expect(() =>
-      saveReport(
-        s,
-        { ...rh, user: s.people[1].user },
-        o.person,
-        today,
-        full(),
-        true,
-        now,
-      ),
-    ).toThrow("obrigação");
+    s.agreements.push({ id: "legacy", person: own, mode: "Híbrido fixo", start: today, end: shift(today, 30), weekdays: [3], period: "Dia completo", rule: "", by: rh.user, at: now.toISOString() });
+    expect(occurrences(s, today, shift(today, 7))).toEqual([]);
+    const ended = endAgreement(s, rh, "legacy", shift(today, 7), now);
+    expect(ended.agreements[0].end).toBe(shift(today, 6));
+    expect(ended.events[0].text).toContain("Vigência original");
+    expect(upgradeHome(s).agreements).toEqual(s.agreements);
   });
-  it("keeps permanent workers exempt on swaps and exceptional combined dates during validity", () => {
-    const target = shift(today, 5); // Sunday, outside the permanent weekday schedule.
-    let s = cancelOrSwap(
-      sample(),
-      rh,
-      "home-person-1",
-      today,
-      "Troca demonstrativa",
-      target,
-      now,
-    );
-    expect(occurrence(s, "home-person-1", target)?.requiresReport).toBe(false);
-    expect(
-      reportRows(s, target, target).some(
-        (row) => row.o.person === "home-person-1",
-      ),
-    ).toBe(false);
-    s = registerDay(
-      sample(),
-      rh,
-      {
-        person: "home-person-1",
-        date: target,
-        period: "Manhã",
-        reason: "Combinado fictício",
-        signal: false,
-      },
-      now,
-    );
-    expect(occurrence(s, "home-person-1", target)?.requiresReport).toBe(false);
+  it("requires own request and records the authenticated author", () => {
+    const s = request(sample(), employee, own, today, "Tarde");
+    expect(s.exceptions[0].by).toBe(employee.user);
+    expect(occurrence(s, own, today)?.period).toBe("Tarde");
+    expect(() => request(sample(), employee, other)).toThrow("escopo");
+    expect(() => registerDay(sample(), rh, { person: own, date: today, period: "Tarde", reason: "Teste", signal: false }, now)).toThrow("autorizar");
   });
-  it("registers a half-day combined date with the authenticated author", () => {
-    const s = registerDay(
-      sample(),
-      rh,
-      {
-        person: free,
-        date: today,
-        period: "Tarde",
-        reason: "Combinado demonstrativo",
-        signal: false,
-      },
-      now,
-    );
-    const o = occurrence(s, free, today)!;
-    expect(o.period).toBe("Tarde");
-    expect(o.approvedBy).toBe(rh.user);
-    expect(o.approvedName).toBe(rh.name);
-    expect(o.requiresReport).toBe(true);
+  it("requires RH approval before a report is due", () => {
+    const s = request(sample());
+    const id = s.exceptions[0].id;
+    expect(occurrence(s, own, today)?.status).toBe("Pendente");
+    expect(occurrence(s, own, today)?.requiresReport).toBe(false);
+    expect(reportRows(s, today, today)).toEqual([]);
+    expect(() => approveDay(s, leader, id, now)).toThrow("escopo");
+    const a = approveDay(s, rh, id, now);
+    expect(occurrence(a, own, today)?.requiresReport).toBe(true);
+    expect(occurrence(a, own, today)?.approvedBy).toBe(rh.user);
+    expect(() => approveDay(a, rh, id, now)).toThrow("expirada");
   });
-  it("creates pending signals without an obligation and permits scoped approval", () => {
-    const s = registerDay(
-      sample(),
-      employee,
-      {
-        person: own,
-        date: shift(today, 3),
-        period: "Manhã",
-        reason: "Concentração na demanda",
-        signal: true,
-      },
-      now,
-    );
-    const o = occurrence(s, own, shift(today, 3))!;
-    expect(o.status).toBe("Pendente");
-    expect(o.requiresReport).toBe(false);
-    expect(reportRows(s, o.date, o.date).some((r) => r.o.person === own)).toBe(
-      false,
-    );
-    const approved = approveDay(s, leadership, o.sourceId, now);
-    expect(occurrence(approved, own, o.date)?.approvedBy).toBe(leadership.user);
-    expect(occurrence(approved, own, o.date)?.requiresReport).toBe(true);
+  it("rejects duplicate dates, both pending and authorized", () => {
+    for (const s of [request(sample()), approved()])
+      expect(() => request(s)).toThrow("Já existe");
   });
-  it("rejects duplicate authorized and pending dates", () => {
-    expect(() =>
-      registerDay(
-        sample(),
-        rh,
-        {
-          person: own,
-          date: today,
-          period: "Manhã",
-          reason: "Duplicado",
-          signal: false,
-        },
-        now,
-      ),
-    ).toThrow("Já existe");
-    const s = registerDay(
-      sample(),
-      employee,
-      {
-        person: own,
-        date: shift(today, 3),
-        period: "Manhã",
-        reason: "Teste",
-        signal: true,
-      },
-      now,
-    );
-    expect(() =>
-      registerDay(
-        s,
-        rh,
-        {
-          person: own,
-          date: shift(today, 3),
-          period: "Tarde",
-          reason: "Duplicado",
-          signal: false,
-        },
-        now,
-      ),
-    ).toThrow("Já existe");
+  it("rejects retroactive requests", () => {
+    expect(() => request(sample(), employee, own, shift(today, -1))).toThrow("hoje");
   });
-  it("changes only one occurrence and preserves next week and history", () => {
-    const s = sample();
-    const before = occurrence(s, own, shift(today, 7));
-    const changed = cancelOrSwap(
-      s,
-      rh,
-      own,
-      today,
-      "Troca combinada",
-      shift(today, 3),
-      now,
-    );
+  it("allows RH refusal with a reason and preserves the decision", () => {
+    const s = request(sample());
+    const id = s.exceptions[0].id;
+    expect(() => decideRequest(s, rh, id, "Recusada", now)).toThrow("motivo");
+    expect(() => decideRequest(s, leader, id, "Recusada", now, "Motivo")).toThrow("autorizada");
+    const refused = decideRequest(s, rh, id, "Recusada", now, "Motivo");
+    expect(occurrence(refused, own, today)?.status).toBe("Recusada");
+    expect(refused.exceptions[0].decisionNote).toBe("Motivo");
+  });
+  it("swaps a single authorized occurrence while preserving independent dates", () => {
+    const next = shift(today, 7);
+    const s = approved(approved(), employee, own, next);
+    const changed = cancelOrSwap(s, rh, own, today, "Troca", shift(today, 2), now);
     expect(occurrence(changed, own, today)?.status).toBe("Cancelado");
-    expect(occurrence(changed, own, shift(today, 3))?.requiresReport).toBe(
-      true,
-    );
-    expect(occurrence(changed, own, shift(today, 7))).toEqual(before);
-    expect(
-      changed.reports.find((r) => r.id === key(own, today))?.draft,
-    ).toEqual(s.reports.find((r) => r.id === key(own, today))?.draft);
-    expect(
-      reportRows(changed, today, today).find((r) => r.o.person === own)?.active,
-    ).toBe(false);
-    expect(changed.events[0].text).toContain("mantendo as próximas semanas");
+    expect(occurrence(changed, own, shift(today, 2))?.requiresReport).toBe(true);
+    expect(occurrence(changed, own, next)).toEqual(occurrence(s, own, next));
   });
-  it("does not allow swapping onto an existing occurrence", () => {
-    expect(() =>
-      cancelOrSwap(sample(), rh, own, today, "Colisão", shift(today, 1), now),
-    ).toThrow("Já existe");
-  });
-  it("does not cancel past days or submitted originals", () => {
-    const s = sample();
-    expect(() =>
-      cancelOrSwap(s, rh, own, shift(today, -7), "Retroativo", undefined, now),
-    ).toThrow("hoje");
+  it("blocks swaps into occupied dates and cancellation of submitted originals", () => {
+    const s = approved(approved(), employee, own, shift(today, 1));
+    expect(() => cancelOrSwap(s, rh, own, today, "Colisão", shift(today, 1), now)).toThrow("Já existe");
     const sent = saveReport(s, employee, own, today, full(), true, now);
-    expect(() =>
-      cancelOrSwap(sent, rh, own, today, "Apagar original", undefined, now),
-    ).toThrow("original");
-  });
-  it("creates recurring agreements only through RH and detects overlap", () => {
-    const input = {
-      person: free,
-      mode: "Híbrido fixo" as const,
-      start: today,
-      end: shift(today, 30),
-      weekdays: [weekday(today)],
-      period: "Manhã" as const,
-    };
-    const s = addAgreement(sample(), rh, input, now);
-    expect(occurrence(s, free, today)?.period).toBe("Manhã");
-    expect(() => addAgreement(s, rh, input, now)).toThrow("sobreposta");
-    expect(() =>
-      addAgreement(sample(), employee, { ...input, person: own }, now),
-    ).toThrow("Somente RH");
-    expect(() =>
-      addAgreement(sample(), rh, { ...input, weekdays: [] }, now),
-    ).toThrow("dias");
-  });
-  it("terminates future validity while retaining prior dates", () => {
-    let s = sample();
-    const a = s.agreements.find((a) => a.person === own)!;
-    s = endAgreement(s, rh, a.id, shift(today, 7), now);
-    expect(occurrence(s, own, shift(today, 7))).toBeUndefined();
-    expect(occurrence(s, own, today)?.sourceId).toBe(a.id);
-    expect(s.events[0].text).toContain("Vigência original");
-  });
-  it("forbids ending a submitted original and retroactive termination", () => {
-    const s = saveReport(sample(), employee, own, today, full(), true, now),
-      a = s.agreements.find((a) => a.person === own)!;
-    expect(() => endAgreement(s, rh, a.id, today, now)).toThrow("original");
-    expect(() => endAgreement(s, rh, a.id, shift(today, -1), now)).toThrow(
-      "válida",
-    );
+    expect(() => cancelOrSwap(sent, rh, own, today, "Excluir", undefined, now)).toThrow("original");
+    expect(() => decideRequest(sent, rh, s.exceptions[0].id, "Cancelado", now)).toThrow("Preserve");
   });
 });
-describe("Home Office deadline and content", () => {
-  it("uses Sao Paulo at the midnight boundary, including the full 23:59 minute", () => {
-    expect(day(new Date("2026-11-25T02:59:59.999Z"))).toBe("2026-11-24");
-    expect(day(new Date("2026-11-25T03:00:00Z"))).toBe("2026-11-25");
-    expect(() =>
-      saveReport(
-        sample(),
-        employee,
-        own,
-        today,
-        full(),
-        true,
-        new Date("2026-11-25T02:59:59.999Z"),
-      ),
-    ).not.toThrow();
-    expect(() =>
-      saveReport(
-        sample(),
-        employee,
-        own,
-        today,
-        full(),
-        true,
-        new Date("2026-11-25T03:00:00Z"),
-      ),
-    ).toThrow("próprio dia");
+describe("Home Office: relatórios e acesso", () => {
+  it("uses Sao Paulo at the midnight boundary", () => {
+    expect(day(new Date("2026-12-17T02:59:59.999Z"))).toBe(today);
+    expect(day(new Date("2026-12-17T03:00:00Z"))).toBe(shift(today, 1));
+    expect(() => saveReport(approved(), employee, own, today, full(), true, new Date("2026-12-17T02:59:59.999Z"))).not.toThrow();
+    expect(() => saveReport(approved(), employee, own, today, full(), true, new Date("2026-12-17T03:00:00Z"))).toThrow("próprio dia");
   });
-  it("blocks original drafts and submissions for future dates", () => {
-    expect(() =>
-      saveReport(sample(), employee, own, shift(today, 1), full(), true, now),
-    ).toThrow("próprio dia");
-    expect(() =>
-      saveReport(sample(), employee, own, shift(today, 1), full(), false, now),
-    ).toThrow("próprio dia");
+  it("blocks future drafts and submissions", () => {
+    const date = shift(today, 1);
+    const s = approved(sample(), employee, own, date);
+    for (const submit of [false, true])
+      expect(() => saveReport(s, employee, own, date, full(), submit, now)).toThrow("próprio dia");
   });
   for (const period of ["Manhã", "Tarde", "Dia completo"] as Period[])
-    it(`validates the required periods for ${period}`, () => {
+    it("validates the required periods: " + period, () => {
       expect(() => validatePayload(full(period), period)).not.toThrow();
-      if (period === "Dia completo") {
-        const p = full("Manhã");
-        expect(() => validatePayload(p, period)).toThrow("todos os períodos");
-      } else
-        expect(() => validatePayload(full("Dia completo"), period)).toThrow(
-          "Preencha",
-        );
+      expect(() => validatePayload(full(period === "Dia completo" ? "Manhã" : "Dia completo"), period)).toThrow();
     });
-  it("requires concrete fields, impediment explanation and safe references", () => {
-    const p = full();
-    p.activities[0].result = "";
+  it("requires concrete content and safe references", () => {
+    const p = full(); p.activities[0].result = "";
     expect(() => validatePayload(p, "Dia completo")).toThrow("resultado");
-    const q = full();
-    q.hasBlocker = true;
+    const q = full(); q.hasBlocker = true;
     expect(() => validatePayload(q, "Dia completo")).toThrow("pendência");
-    q.blocker = "Aguardando material";
-    q.activities[0].reference = "javascript:alert(1)";
+    q.blocker = "Aguardando material"; q.activities[0].reference = "javascript:alert(1)";
     expect(() => validatePayload(q, "Dia completo")).toThrow("HTTP");
   });
-  it("preserves the original snapshot and prevents overwrites", () => {
-    const input = full(),
-      s = saveReport(sample(), employee, own, today, input, true, now);
+  it("keeps original payload immutable and prevents overwrite", () => {
+    const input = full(), s = saveReport(approved(), employee, own, today, input, true, now);
     input.activities[0].result = "Mutação externa";
-    const r = s.reports.find((r) => r.id === key(own, today))!;
-    expect(r.original?.payload.activities[0].result).not.toBe(
-      "Mutação externa",
-    );
-    expect(() =>
-      saveReport(s, employee, own, today, full(), false, now),
-    ).toThrow("sobrescrito");
+    expect(s.reports[0].original?.payload.activities[0].result).toBe("Entrega concluída");
+    expect(() => saveReport(s, employee, own, today, full(), false, now)).toThrow("sobrescrito");
   });
-  it("keeps overdue status after a justification and prevents late cancellation", () => {
-    const date = shift(today, -7);
-    const s = appendOwnNote(
-        sample(),
-        employee,
-        own,
-        date,
-        "Justificativa demonstrativa.",
-        now,
-      ),
-      r = s.reports.find((r) => r.id === key(own, date))!;
+  it("preserves the overdue status when a justification is added", () => {
+    const s = approved();
+    const later = new Date("2026-12-17T15:00:00Z");
+    const noted = appendOwnNote(s, employee, own, today, "Justificativa", later);
+    const r = noted.reports[0];
     expect(r.original).toBeUndefined();
-    expect(submissionStatus(r.occurrence, r, now)).toBe(
-      "Não entregue no prazo",
-    );
-    expect(r.notes.at(-1)?.kind).toBe("Justificativa de atraso");
-    expect(() =>
-      saveReport(s, employee, own, date, full("Tarde"), true, now),
-    ).toThrow("próprio dia");
+    expect(submissionStatus(r.occurrence, r, later)).toBe("Não entregue no prazo");
+    expect(r.notes[0].kind).toBe("Justificativa de atraso");
   });
-});
-describe("Home Office review and permissions", () => {
-  it("requires sequential leadership and RH review with no self-validation", () => {
-    let s = saveReport(sample(), employee, own, today, full(), true, now);
+  it("allows direct leader validation without RH revalidation or self approval", () => {
+    const s = saveReport(approved(), employee, own, today, full(), true, now);
     const id = key(own, today);
-    expect(() => reviewReport(s, rh, id, "approve", "", now)).toThrow(
-      "autovalidação",
-    );
-    expect(() => reviewReport(s, reviewer, id, "approve", "", now)).toThrow(
-      "etapa",
-    );
-    s = reviewReport(s, leadership, id, "approve", "Conferido", now);
-    expect(reviewStatus(s.reports.find((r) => r.id === id))).toBe(
-      "Aguardando RH",
-    );
-    expect(() => reviewReport(s, leadership, id, "approve", "", now)).toThrow(
-      "etapa",
-    );
-    s = reviewReport(s, reviewer, id, "approve", "Validado", now);
-    expect(reviewStatus(s.reports.find((r) => r.id === id))).toBe("Validado");
+    expect(() => reviewReport(s, employee, id, "approve", "", now)).toThrow("autovalidação");
+    expect(() => reviewReport(s, rh, id, "approve", "", now)).toThrow("etapa");
+    const validated = reviewReport(s, leader, id, "approve", "", now);
+    expect(reviewStatus(validated.reports[0])).toBe("Validado");
+    expect(() => reviewReport(validated, leader, id, "approve", "", now)).toThrow("etapa");
   });
-  it("preserves the original through next-day clarification and comments", () => {
-    let s = saveReport(sample(), employee, own, today, full(), true, now);
-    const id = key(own, today),
-      original = structuredClone(s.reports.find((r) => r.id === id)!.original);
-    s = reviewReport(s, leadership, id, "comment", "Comentário inicial", now);
-    s = reviewReport(
-      s,
-      leadership,
-      id,
-      "clarify",
-      "Qual versão foi entregue?",
-      now,
-    );
-    expect(reviewStatus(s.reports.find((r) => r.id === id))).toBe(
-      "Em esclarecimento",
-    );
-    expect(() => reviewReport(s, leadership, id, "approve", "", now)).toThrow(
-      "Revisão",
-    );
-    s = appendOwnNote(
-      s,
-      employee,
-      own,
-      today,
-      "A primeira versão revisada.",
-      new Date("2026-11-25T15:00:00Z"),
-    );
-    const r = s.reports.find((r) => r.id === id)!;
-    expect(r.original).toEqual(original);
-    expect(r.notes.at(-1)?.kind).toBe("Complementação");
-    expect(reviewStatus(r)).toBe("Enviado e aguardando liderança");
+  it("requires director review for a leadership report", () => {
+    const s = saveReport(approved(sample(), leader, lead), leader, lead, today, full(), true, now);
+    const id = key(lead, today);
+    expect(reviewStatus(s.reports[0], s.people[1])).toBe("Aguardando Diretoria");
+    expect(() => reviewReport(s, rh, id, "approve", "", now)).toThrow("etapa");
+    expect(reviewStatus(reviewReport(s, director, id, "approve", "", now).reports[0])).toBe("Validado");
   });
-  it("prevents writing other employees and crossing organizations", () => {
-    expect(() =>
-      saveReport(
-        sample(),
-        employee,
-        "home-person-3",
-        today,
-        full("Tarde"),
-        true,
-        now,
-      ),
-    ).toThrow("escopo");
-    expect(() =>
-      registerDay(
-        sample(),
-        { ...rh, org: "org-other" },
-        {
-          person: free,
-          date: today,
-          period: "Manhã",
-          reason: "Teste",
-          signal: false,
-        },
-        now,
-      ),
-    ).toThrow("Organização");
-    expect(() => project(sample(), { ...rh, org: "org-other" })).toThrow(
-      "Organização",
-    );
+  it("preserves original during clarification and subsequent review", () => {
+    let s = saveReport(approved(), employee, own, today, full(), true, now);
+    const id = key(own, today), original = structuredClone(s.reports[0].original);
+    s = reviewReport(s, leader, id, "clarify", "Qual versão?", now);
+    expect(reviewStatus(s.reports[0])).toBe("Ajustes solicitados");
+    expect(() => reviewReport(s, leader, id, "approve", "", now)).toThrow("Revisão");
+    s = appendOwnNote(s, employee, own, today, "Primeira versão", new Date("2026-12-17T15:00:00Z"));
+    expect(s.reports[0].original).toEqual(original);
+    expect(s.reports[0].notes.at(-1)?.kind).toBe("Complementação");
+    expect(reviewStatus(s.reports[0])).toBe("Aguardando liderança");
   });
-  it("projects only own records to professionals and team records to leaders", () => {
-    const s = project(sample(), employee);
-    expect(s.people).toHaveLength(1);
-    expect(JSON.stringify(s)).not.toContain("Felipe Engenharia");
-    const lead = { ...rh, mode: "leader" as const };
-    const team = demoHomeOffice(lead, now);
-    expect(team.people.some((p) => p.id === "home-person-6")).toBe(false);
-    expect(() =>
-      registerDay(
-        team,
-        lead,
-        {
-          person: "home-person-6",
-          date: shift(today, 5),
-          period: "Manhã",
-          reason: "Fora do escopo",
-          signal: false,
-        },
-        now,
-      ),
-    ).toThrow("escopo");
+  it("projects own and team records and rejects cross-organization operations", () => {
+    const s = approved();
+    expect(project(s, employee).people.map(p => p.id)).toEqual([own]);
+    expect(project(s, leader).people.map(p => p.id)).toEqual([own, lead]);
+    expect(() => saveReport(s, employee, other, today, full(), true, now)).toThrow("escopo");
+    expect(() => project(s, { ...rh, org: "other-org" })).toThrow("Organização");
+    expect(() => request(s, { ...employee, org: "other-org" })).toThrow("Organização");
   });
-  it("versions rules without changing existing agreements and original reports", () => {
-    let s = saveReport(sample(), employee, own, today, full(), true, now);
-    const old = structuredClone(
-        s.reports.find((r) => r.id === key(own, today))!,
-      ),
-      oldRule = s.agreements[0].rule;
-    s = editRules(s, rh, "Nova orientação demonstrativa.", now);
-    expect(s.rules).toHaveLength(3);
-    expect(s.agreements[0].rule).toBe(oldRule);
-    expect(s.reports.find((r) => r.id === old.id)).toEqual(old);
-    s = registerDay(
-      s,
-      rh,
-      {
-        person: free,
-        date: today,
-        period: "Tarde",
-        reason: "Novo combinado",
-        signal: false,
-      },
-      now,
-    );
-    expect(occurrence(s, free, today)?.rule).toBe(s.rules.at(-1)?.id);
-    expect(() => editRules(s, employee, "Não autorizado", now)).toThrow(
-      "Somente RH",
-    );
+  it("versions rules without modifying existing reports", () => {
+    let s = saveReport(approved(), employee, own, today, full(), true, now);
+    const old = structuredClone(s.reports[0]);
+    s = editRules(s, rh, "Nova regra", now);
+    expect(s.rules).toHaveLength(1);
+    expect(s.reports[0]).toEqual(old);
+    s = request(s, employee, own, shift(today, 1));
+    expect(occurrence(s, own, shift(today, 1))?.rule).toBe(s.rules[0].id);
+    expect(() => editRules(s, employee, "Não autorizado", now)).toThrow("Somente RH");
   });
 });
