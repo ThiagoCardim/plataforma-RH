@@ -1,0 +1,51 @@
+name: Hostinger image build
+on:
+  push:
+    branches: [feat/people-supabase-persistence]
+    paths: ['.github/workflows/hostinger-image-build.yml', 'Dockerfile', '.dockerignore', 'src/**', 'package*.json', 'next.config.ts']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: people-image-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate public build configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NEXT_PUBLIC_SUPABASE_URL" = "https://rytpjxmauvpbyhgtlzyt.supabase.co"
+          [[ "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build production image
+        run: |
+          docker build --platform linux/amd64 --build-arg NEXT_PUBLIC_SUPABASE_URL --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY -t youcon-people:ci .
+      - name: Smoke test image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name people-ci -p 127.0.0.1:3000:3000 -e NEXT_PUBLIC_SUPABASE_URL -e NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY youcon-people:ci
+          trap 'docker rm -f people-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 5 http://127.0.0.1:3000/login >/dev/null; then
+              echo "Login endpoint reachable."
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
