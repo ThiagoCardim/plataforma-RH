@@ -2,7 +2,7 @@ name: Hostinger image build
 on:
   push:
     branches: [feat/people-supabase-persistence]
-    paths: ['.github/workflows/hostinger-image-build.yml', 'Dockerfile', '.dockerignore', 'src/**', 'package*.json', 'next.config.ts']
+    paths: ['.github/workflows/hostinger-image-build.yml', 'Dockerfile', '.dockerignore', 'src/**', 'tests/**', 'package*.json', 'next.config.ts']
   workflow_dispatch:
 permissions:
   contents: read
