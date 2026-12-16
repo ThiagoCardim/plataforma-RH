@@ -18,8 +18,14 @@ if 'YOUCON_PEOPLE_MAIN_DEPLOY_OK' in original:
 updated, targets = re.subn(r'(?m)^([ \t]*)youcon-people-preview([ \t]*)$', r'\1youcon-people\2', original)
 updated, checks = re.subn(r'echo "YOUCON_PEOPLE_DEPLOY_OK"', 'echo "YOUCON_PEOPLE_MAIN_DEPLOY_OK"', updated)
 update_line = '/usr/bin/docker service update \\\n'
+if '--detach' not in updated:
+    update_command = '/usr/bin/docker service update --detach=false \\\n'
+elif updated.count('--detach') == 1 and re.search(r'(?m)^[ \t]*--detach=false[ \t]*\\$', updated):
+    update_command = update_line
+else:
+    raise SystemExit('Interrompido: conferir a opção detach antes de alterar o script.')
 if (targets != 1 or checks != 1 or updated.count(update_line) != 1
-        or '--detach' in updated or updated.rstrip().splitlines()[-1].strip() != 'youcon-people'):
+        or updated.rstrip().splitlines()[-1].strip() != 'youcon-people'):
     raise SystemExit('Interrompido sem alterações: o script difere da estrutura esperada.')
 
 before = '''youcon_previous_image=$(/usr/bin/docker service inspect youcon-people --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')
@@ -29,7 +35,7 @@ if [[ ! "$youcon_previous_image" =~ ^ghcr\\.io/thiagocardim/plataforma-rh@sha256
 fi
 printf 'YOUCON_PEOPLE_PREVIOUS_IMAGE=%s\\n' "$youcon_previous_image"
 '''
-updated = updated.replace(update_line, before + '/usr/bin/docker service update --detach=false \\\n')
+updated = updated.replace(update_line, before + update_command)
 updated += '''
 youcon_current_image=$(/usr/bin/docker service inspect youcon-people --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}')
 test "$youcon_current_image" = "$image"
