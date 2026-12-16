@@ -397,7 +397,9 @@ export function ProfessionalDossier({
                       className="flex w-full items-center justify-between gap-2 rounded-lg py-2 text-left hover:bg-orange-50"
                     >
                       <span className="text-xs">
-                        {kindLabel(e)}
+                        {p.contract === "PJ"
+                          ? "Qualidade das Entregas"
+                          : kindLabel(e)}
                         <span className="block text-stone-500">{e.status}</span>
                       </span>
                       <strong>{grade(monthlyScore(e))}</strong>
