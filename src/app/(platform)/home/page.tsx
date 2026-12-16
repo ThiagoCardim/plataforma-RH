@@ -12,12 +12,15 @@ export default async function Home() {
     leader = a.roles.includes("leadership"),
     employee = a.membership.contract_type !== "pj";
   const access: HomeAccess = {
+    contract: ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+      a.membership.contract_type
+    ],
     people: a.permissions.includes("people.management.view"),
     dashboard: a.permissions.includes("people.dashboard.view"),
     management,
     leader,
     career: management || employee,
-    pdi: management || leader || employee,
+    pdi: management || employee,
     performance: true,
     offboarding: management || leader,
     recruitment: management

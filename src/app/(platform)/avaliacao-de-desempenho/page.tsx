@@ -18,7 +18,10 @@ export default async function Page({
   const scope = await careerScope();
   const access = await getAccess();
   const params = await searchParams;
-  const p = admin(scope) || scope.leader ? demoPdi(scope) : null;
+  const p =
+    admin(scope) || (scope.leader && scope.contract !== "PJ")
+      ? demoPdi(scope)
+      : null;
   return (
     <MonthlyWorkspace
       key={scope.key}

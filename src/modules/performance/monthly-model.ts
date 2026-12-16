@@ -9,7 +9,43 @@ import {
   score,
 } from "./model";
 import { initialLeaderGoals, type LeaderGoal } from "./leader-goals-model";
-export type MonthlyTemplate = Template & { monthly: true; owner?: string };
+export type MonthlyTemplate = Template & {
+  monthly: true;
+  owner?: string;
+  serviceOnly?: boolean;
+};
+export const serviceDimensions = [
+  "Qualidade técnica",
+  "Conformidade com o escopo",
+  "Prazos acordados",
+  "Comunicação sobre as entregas",
+] as const;
+export function serviceModel(): MonthlyTemplate {
+  return {
+    ...defaultModels()[0],
+    id: "monthly-model-pj",
+    name: "Qualidade das Entregas",
+    contracts: ["PJ"],
+    serviceOnly: true,
+    criteria: serviceDimensions.map((name, i) => ({
+      id: `monthly-pj-${i}`,
+      name,
+      dimension: name,
+      question: name,
+      weight: 1,
+      target: 10,
+      direction: "Maior é melhor",
+      unit: "Nota",
+    })),
+  };
+}
+export function serviceCompatible(t: Template) {
+  return (
+    !!(t as MonthlyTemplate).serviceOnly &&
+    t.kind === "Operacional" &&
+    t.criteria.every((cr) => serviceDimensions.some((d) => d === cr.dimension))
+  );
+}
 export type MonthlyEvaluation = Evaluation & {
   monthly?: true;
   sectorSnapshot?: string;
@@ -17,6 +53,7 @@ export type MonthlyEvaluation = Evaluation & {
   improvements?: string;
   feedback?: string;
   observations?: string;
+  priorTemplates?: { at: string; template: Template; answers: Answer[] }[];
   internalNotes?: { at: string; by: string; text: string }[];
 };
 export type GoalResult = {
@@ -68,11 +105,13 @@ export const month = (offset = 0) => {
   return d.toISOString().slice(0, 7);
 };
 export const kindLabel = (e: Evaluation) =>
-  e.template.kind === "Comportamental"
-    ? "Comportamental"
-    : e.template.kind === "Liderança"
-      ? "Liderança (histórico)"
-      : "Técnica";
+  (e.template as MonthlyTemplate).serviceOnly
+    ? "Qualidade das Entregas"
+    : e.template.kind === "Comportamental"
+      ? "Comportamental"
+      : e.template.kind === "Liderança"
+        ? "Liderança (histórico)"
+        : "Técnica";
 export function monthlyScore(e: Evaluation): number | null {
   if (!(e as MonthlyEvaluation).monthly)
     return score(e) === null ? null : score(e)! / 10;
@@ -94,6 +133,18 @@ export function monthlyMayEdit(s: MonthlyState, c: Scope, p: Member) {
 }
 export function monthlyProjection(s: MonthlyState, c: Scope): MonthlyState {
   assert(s.org === c.org, "Organização não autorizada.");
+  s = {
+    ...s,
+    evaluations: s.evaluations.filter(
+      (e) =>
+        !s.people.some(
+          (p) =>
+            p.id === e.person &&
+            p.contract === "PJ" &&
+            e.template.kind !== "Operacional",
+        ),
+    ),
+  };
   if (admin(c)) return s;
   const people = s.people.filter(
     (p) =>
@@ -193,7 +244,7 @@ function defaultModels(): MonthlyTemplate[] {
     kind: kind as Template["kind"],
     sector: "",
     functionId: "",
-    contracts: i ? ["CLT", "Estágio"] : ["CLT", "Estágio", "PJ"],
+    contracts: ["CLT", "Estágio"],
     leaderPerson: "",
     version: 1,
     min: 0,
@@ -330,6 +381,50 @@ export function prepareMonthly(
       ),
     ],
   };
+  const models = s.monthly!.models;
+  s.monthly = {
+    ...s.monthly!,
+    models: [
+      ...models.map((t) =>
+        t.serviceOnly
+          ? t
+          : { ...t, contracts: t.contracts.filter((x) => x !== "PJ") },
+      ),
+      ...(models.some((t) => t.serviceOnly && t.contracts.includes("PJ"))
+        ? []
+        : [serviceModel()]),
+    ],
+  };
+  s.evaluations = s.evaluations.map((e) => {
+    const p = canonical.find((p) => p.id === e.person);
+    if (
+      p?.contract !== "PJ" ||
+      e.status === "Publicada" ||
+      !(e as MonthlyEvaluation).monthly ||
+      serviceCompatible(e.template)
+    )
+      return e;
+    if (e.template.kind !== "Operacional") return e;
+    const t = s.monthly!.models.find((t) => t.serviceOnly)!;
+    return {
+      ...e,
+      template: structuredClone(t),
+      answers: t.criteria.map((cr) => ({
+        criterion: cr.id,
+        value: null,
+        justification: "",
+        evidence: "",
+      })),
+      priorTemplates: [
+        ...((e as MonthlyEvaluation).priorTemplates ?? []),
+        {
+          at: new Date().toISOString(),
+          template: structuredClone(e.template),
+          answers: structuredClone(e.answers),
+        },
+      ],
+    };
+  });
   s.participants ??= [
     ...new Set(
       old.evaluations
@@ -360,14 +455,18 @@ export function prepareMonthly(
           (e) =>
             (e as MonthlyEvaluation).monthly &&
             e.cycle.id === cy.id &&
-            e.template.kind === t.kind,
+            e.template.id === t.id,
         )?.template ?? t,
     );
     for (const p of canonical.filter((p) => s.participants!.includes(p.id))) {
       const record = registry.people.find((x) => x.id === p.id)!,
         contract = current(record)!;
       if (contract.start > cy.end) continue;
-      for (const t of models.filter((t) => t.contracts.includes(p.contract))) {
+      for (const t of models.filter(
+        (t) =>
+          t.contracts.includes(p.contract) &&
+          (p.contract !== "PJ" || serviceCompatible(t)),
+      )) {
         if (
           evaluations.some(
             (e) =>
@@ -460,6 +559,10 @@ export function saveMonthlyModel(
     t.kind === "Operacional" || t.kind === "Comportamental",
     "Tipo inválido.",
   );
+  assert(
+    !t.serviceOnly || serviceCompatible(t),
+    "Use dimensões relacionadas aos serviços contratados.",
+  );
   const models = s.monthly!.models,
     old = models.find((x) => x.id === t.id);
   return {
@@ -474,10 +577,7 @@ export function saveMonthlyModel(
               max: 10,
               periodicity: "Mensal",
               version: (old?.version ?? 0) + 1,
-              contracts:
-                t.kind === "Operacional"
-                  ? ["CLT", "Estágio", "PJ"]
-                  : ["CLT", "Estágio"],
+              contracts: t.serviceOnly ? ["PJ"] : ["CLT", "Estágio"],
               updatedAt: new Date().toISOString(),
             }
           : x,
@@ -511,7 +611,7 @@ export function createMonthlyEvaluation(
     (t) => t.kind === kind && t.contracts.includes(p.contract),
   );
   assert(
-    template && (p.contract !== "PJ" || kind === "Operacional"),
+    template && (p.contract !== "PJ" || serviceCompatible(template)),
     "Modelo não aplicável ao vínculo.",
   );
   const cycle = cycleFor(reference, s.monthly?.deadline ?? 10);
@@ -561,6 +661,10 @@ export function saveMonthlyEvaluation(
   assert(
     e?.monthly && p && monthlyMayEdit(s, c, p) && e.status !== "Publicada",
     "Avaliação não editável neste perfil.",
+  );
+  assert(
+    p.contract !== "PJ" || serviceCompatible(e.template),
+    "PJ utiliza exclusivamente critérios dos serviços contratados.",
   );
   const competence = reference ?? e.cycle.start.slice(0, 7);
   assert(

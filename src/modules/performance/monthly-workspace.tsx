@@ -192,7 +192,11 @@ export function MonthlyWorkspace({
       className="min-w-0 space-y-4"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="page-title">Avaliação de Desempenho</h1>
+        <h1 className="page-title">
+          {scope.contract === "PJ" && !management
+            ? "Qualidade das Entregas"
+            : "Avaliação de Desempenho"}
+        </h1>
         <span className="rounded-full border bg-white px-3 py-1 text-xs">
           Demonstração local
         </span>
@@ -504,7 +508,10 @@ export function MonthlyWorkspace({
                 tab: "Avaliações Individuais",
               },
               {
-                name: "Técnica",
+                name:
+                  scope.contract === "PJ" && !management
+                    ? "Qualidade das Entregas"
+                    : "Técnica",
                 value:
                   grade(
                     average(
@@ -555,6 +562,7 @@ export function MonthlyWorkspace({
           </div>
           <div className="grid items-stretch gap-3 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,1fr)]">
             <EvolutionChart
+              serviceOnly={scope.contract === "PJ" && !management}
               rows={published.filter(
                 (e) => e.cycle.start.slice(0, 7) <= analysisMonth,
               )}
@@ -914,7 +922,11 @@ export function MonthlyWorkspace({
       )}
       {e && (
         <Modal
-          title="Avaliação individual"
+          title={
+            state.people.find((p) => p.id === e.person)?.contract === "PJ"
+              ? "Qualidade das Entregas"
+              : "Avaliação individual"
+          }
           close={() => setEvaluation(undefined)}
         >
           {feedback}
@@ -925,18 +937,21 @@ export function MonthlyWorkspace({
             scope={scope}
             act={act}
           />
-          {!e.monthly && bridgeTargets && management && (
-            <Button
-              className="mt-3"
-              variant="outline"
-              onClick={() => {
-                setEvaluation(undefined);
-                setBridge(e.id);
-              }}
-            >
-              Consultar vínculos com PDI e reconhecimento
-            </Button>
-          )}
+          {!e.monthly &&
+            bridgeTargets &&
+            management &&
+            state.people.find((p) => p.id === e.person)?.contract !== "PJ" && (
+              <Button
+                className="mt-3"
+                variant="outline"
+                onClick={() => {
+                  setEvaluation(undefined);
+                  setBridge(e.id);
+                }}
+              >
+                Consultar vínculos com PDI e reconhecimento
+              </Button>
+            )}
         </Modal>
       )}
       {model && management && (

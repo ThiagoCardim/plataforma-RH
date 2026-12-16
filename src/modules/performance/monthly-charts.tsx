@@ -12,10 +12,12 @@ export function EvolutionChart({
   rows,
   title = "Evolução mensal",
   compact = false,
+  serviceOnly = false,
 }: {
   rows: Evaluation[];
   title?: string;
   compact?: boolean;
+  serviceOnly?: boolean;
 }) {
   const months = [...new Set(rows.map((e) => e.cycle.start.slice(0, 7)))]
     .sort()
@@ -52,7 +54,10 @@ export function EvolutionChart({
                 </text>
               </g>
             ))}
-            {["Operacional", "Comportamental"].map((kind, k) => {
+            {(serviceOnly
+              ? ["Operacional"]
+              : ["Operacional", "Comportamental"]
+            ).map((kind, k) => {
               const points = months
                   .map((m, i) => ({
                     month: m,
@@ -93,7 +98,9 @@ export function EvolutionChart({
                         <title>
                           {p.month} ·{" "}
                           {kind === "Operacional"
-                            ? "Técnica"
+                            ? serviceOnly
+                              ? "Qualidade das Entregas"
+                              : "Técnica"
                             : "Comportamental"}
                           : {grade(p.value)}
                         </title>
@@ -138,10 +145,13 @@ export function EvolutionChart({
             ))}
           </svg>
           <div className="mt-2 flex flex-wrap gap-4 text-sm">
-            <span className="text-primary">● Técnica</span>
-            {rows.some((e) => e.template.kind === "Comportamental") && (
-              <span>● Comportamental</span>
-            )}
+            <span className="text-primary">
+              ● {serviceOnly ? "Qualidade das Entregas" : "Técnica"}
+            </span>
+            {!serviceOnly &&
+              rows.some((e) => e.template.kind === "Comportamental") && (
+                <span>● Comportamental</span>
+              )}
           </div>
         </>
       )}

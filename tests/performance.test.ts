@@ -510,3 +510,92 @@ describe("Manual development evidence links", () => {
     ).toBe("recognition");
   });
 });
+
+describe("Service delivery assessments for PJ", () => {
+  it("uses a separate contract-specific model and never rewrites published snapshots", async () => {
+    const { prepareMonthly, serviceCompatible, monthlyProjection } =
+      await import("@/modules/performance/monthly-model");
+    const { initialRegistry } = await import("@/modules/people/registry");
+    const r = initialRegistry(rh.org),
+      prepared = prepareMonthly(state(), r, rh);
+    const pj = prepared.people.find((p) => p.contract === "PJ" && !p.archived)!;
+    const { linkParticipant } =
+      await import("@/modules/performance/monthly-model");
+    const enrolled = prepared.participants?.includes(pj.id)
+      ? prepared
+      : linkParticipant(prepared, rh, pj.id, false);
+    const next = prepareMonthly(enrolled, r, rh);
+    expect(
+      next.monthly!.models.some((t) => t.serviceOnly && serviceCompatible(t)),
+    ).toBe(true);
+    expect(
+      next
+        .monthly!.models.filter((t) => !t.serviceOnly)
+        .every((t) => !t.contracts.includes("PJ")),
+    ).toBe(true);
+    const current = next.evaluations.filter(
+      (e) => e.person === pj.id && e.status !== "Publicada",
+    );
+    expect(current.length).toBeGreaterThan(0);
+    expect(current.every((e) => serviceCompatible(e.template))).toBe(true);
+    const original = next.evaluations.find(
+      (e) => e.person === pj.id && e.status === "Publicada",
+    );
+    if (original)
+      expect(
+        prepareMonthly(next, r, rh).evaluations.find(
+          (e) => e.id === original.id,
+        ),
+      ).toEqual(original);
+    const own = monthlyProjection(next, {
+      ...employee,
+      user: pj.user,
+      contract: "PJ",
+      leader: true,
+    });
+    expect(own.goalResults).toEqual([]);
+    expect(
+      own.evaluations.every(
+        (e) =>
+          e.person === pj.id &&
+          e.status === "Publicada" &&
+          e.template.kind === "Operacional",
+      ),
+    ).toBe(true);
+  });
+  it("blocks applying an employee template to a PJ even when forged to include that contract", async () => {
+    const { prepareMonthly } =
+      await import("@/modules/performance/monthly-model");
+    const { initialRegistry } = await import("@/modules/people/registry");
+    const { linkParticipant } =
+      await import("@/modules/performance/monthly-model");
+    const { applyTeamTemplate } =
+      await import("@/modules/performance/planning-model");
+    const r = initialRegistry(rh.org),
+      base = prepareMonthly(state(), r, rh),
+      pj = base.people.find((p) => p.contract === "PJ" && !p.archived)!;
+    const next = prepareMonthly(
+      base.participants?.includes(pj.id)
+        ? base
+        : linkParticipant(base, rh, pj.id, false),
+      r,
+      rh,
+    );
+    const e = next.evaluations.find(
+      (e) => e.person === pj.id && e.status !== "Publicada",
+    )!;
+    const incompatible = {
+      ...next.monthly!.models.find(
+        (t) => !t.serviceOnly && t.kind === "Operacional",
+      )!,
+      id: "invalid-mixed",
+      contracts: ["CLT", "PJ"] as const,
+    };
+    next.teamModels = [
+      { ...incompatible, contracts: [...incompatible.contracts] },
+    ];
+    expect(() => applyTeamTemplate(next, rh, e.id, incompatible.id)).toThrow(
+      "não autorizado",
+    );
+  });
+});

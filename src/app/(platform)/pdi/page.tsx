@@ -9,8 +9,7 @@ export default async function Page() {
   await redirectSimulation(`/pdi`);
 
   const scope = await careerScope();
-  if (!admin(scope) && !scope.leader && scope.contract === "PJ")
-    redirect("/acesso-negado");
+  if (!admin(scope) && scope.contract === "PJ") redirect("/acesso-negado");
   return (
     <PdiWorkspace key={scope.key} scope={scope} initial={demoPdi(scope)} />
   );

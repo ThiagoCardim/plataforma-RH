@@ -12,6 +12,8 @@ import {
   type MonthlyState,
   type MonthlyEvaluation,
   monthlyMayEdit,
+  serviceCompatible,
+  serviceDimensions,
   monthlyScore,
   saveMonthlyEvaluation,
 } from "./monthly-model";
@@ -66,7 +68,9 @@ export function MonthlyModelForm({
                             ...c,
                             name: e.target.value,
                             question: e.target.value,
-                            dimension: e.target.value,
+                            dimension: draft.serviceOnly
+                              ? c.dimension
+                              : e.target.value,
                           }
                         : c,
                     ),
@@ -74,6 +78,28 @@ export function MonthlyModelForm({
                 }
               />
             </label>
+            {draft.serviceOnly && (
+              <label className="min-w-48 flex-1 text-xs">
+                Dimensão da entrega
+                <Select
+                  value={cr.dimension}
+                  onChange={(e) =>
+                    set({
+                      ...draft,
+                      criteria: draft.criteria.map((c) =>
+                        c.id === cr.id
+                          ? { ...c, dimension: e.target.value }
+                          : c,
+                      ),
+                    })
+                  }
+                >
+                  {serviceDimensions.map((d) => (
+                    <option key={d}>{d}</option>
+                  ))}
+                </Select>
+              </label>
+            )}
             <label className="w-20 text-xs">
               Peso
               <Input
@@ -145,7 +171,9 @@ export function MonthlyModelForm({
               {
                 id: uid(),
                 name: "Novo critério",
-                dimension: "Novo critério",
+                dimension: draft.serviceOnly
+                  ? serviceDimensions[0]
+                  : "Novo critério",
                 question: "Novo critério",
                 weight: 1,
                 target: 10,
@@ -203,7 +231,7 @@ export function MonthlyEvaluationForm({
           <p className="text-sm text-orange-200">
             {e.template.kind === "Operacional"
               ? p.contract === "PJ"
-                ? "Entregas contratuais"
+                ? "Qualidade das Entregas"
                 : "Avaliação técnica"
               : e.template.kind === "Liderança"
                 ? "Avaliação de liderança (histórico)"
@@ -234,7 +262,8 @@ export function MonthlyEvaluationForm({
                 (t) =>
                   t.kind === e.template.kind &&
                   t.id !== e.template.id &&
-                  t.contracts.includes(p.contract),
+                  t.contracts.includes(p.contract) &&
+                  (p.contract !== "PJ" || serviceCompatible(t)),
               )
               .map((t) => (
                 <option key={t.id} value={t.id}>
@@ -314,8 +343,18 @@ export function MonthlyEvaluationForm({
       })}
       <div className="grid gap-3 sm:grid-cols-2">
         {[
-          ["strengths", "Pontos fortes"],
-          ["improvements", "Oportunidades de melhoria"],
+          [
+            "strengths",
+            p.contract === "PJ"
+              ? "Pontos fortes das entregas"
+              : "Pontos fortes",
+          ],
+          [
+            "improvements",
+            p.contract === "PJ"
+              ? "Oportunidades de melhoria nos serviços"
+              : "Oportunidades de melhoria",
+          ],
         ].map(([field, label]) => (
           <label key={field} className="text-sm">
             {label}

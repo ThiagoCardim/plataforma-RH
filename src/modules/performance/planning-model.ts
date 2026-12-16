@@ -1,7 +1,7 @@
 import { admin, assert, uid, type Scope } from "../career/model";
 import type { LeaderGoal } from "./leader-goals-model";
 import type { MonthlyState, MonthlyTemplate } from "./monthly-model";
-import { monthlyMayEdit } from "./monthly-model";
+import { monthlyMayEdit, serviceCompatible } from "./monthly-model";
 export function saveTeamTemplate(
   s: MonthlyState,
   c: Scope,
@@ -25,6 +25,10 @@ export function saveTeamTemplate(
       ),
     "Informe critérios e pesos válidos.",
   );
+  assert(
+    !t.serviceOnly || serviceCompatible(t),
+    "Use critérios dos serviços contratados para PJ.",
+  );
   const model: MonthlyTemplate = {
     ...structuredClone(t),
     owner: old?.owner ?? c.user,
@@ -32,8 +36,7 @@ export function saveTeamTemplate(
     max: 10,
     version: (old?.version ?? 0) + 1,
     periodicity: "Mensal",
-    contracts:
-      t.kind === "Operacional" ? ["CLT", "Estágio", "PJ"] : ["CLT", "Estágio"],
+    contracts: t.serviceOnly ? ["PJ"] : ["CLT", "Estágio"],
   };
   return {
     ...s,
@@ -59,6 +62,7 @@ export function applyTeamTemplate(
       t &&
       t.kind === e.template.kind &&
       t.contracts.includes(p.contract) &&
+      (p.contract !== "PJ" || serviceCompatible(t)) &&
       (!t.owner || t.owner === p.leader),
     "Modelo não autorizado para esta avaliação.",
   );

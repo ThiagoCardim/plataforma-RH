@@ -1,27 +1,14 @@
 "use client";
 import { useState, type CSSProperties } from "react";
-import {
-  Trophy,
-  Medal,
-  TrendingUp,
-  CalendarDays,
-  ArrowUpRight,
-  SlidersHorizontal,
-  Sparkles,
-} from "lucide-react";
+import { Medal, ArrowUpRight, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/fields";
 import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
 import { Portrait } from "./ceremony";
-import { generalRanking } from "./hall-model";
+import { generalRanking, publishedAwards } from "./hall-model";
+import { HallOverview, AchievementTotals } from "./hall-overview";
 import type { PerformanceState, Award } from "./model";
 import type { Scope } from "../career/model";
-const tabs = [
-  "Destaques do Mês",
-  "Ranking Geral",
-  "Histórico",
-  "Minhas Conquistas",
-];
 export function HallViews({
   state,
   scope,
@@ -44,7 +31,7 @@ export function HallViews({
     [category, setCategory] = useState(""),
     [year, setYear] = useState(""),
     [rankMonth, setRankMonth] = useState("");
-  const published = state.awards.filter((a) => a.status === "Publicado"),
+  const published = publishedAwards(state),
     own = state.people.find((p) => p.user === scope.user),
     mine = published
       .filter((a) => a.person === own?.id)
@@ -53,7 +40,7 @@ export function HallViews({
     sectorName = (id: string) =>
       state.areas.find((a) => a.id === id)?.name ?? id;
   const match = (a: Award) =>
-    (!category || a.category.id === category) &&
+    (tab !== "Histórico" || !category || a.category.id === category) &&
     (!sector || person(a)?.sector === sector);
   const monthly = published.filter((a) => a.month === month && match(a)),
     cultural = monthly.filter((a) => a.category.kind === "Comportamental");
@@ -72,56 +59,36 @@ export function HallViews({
         key={a.id}
         aria-label={`Ver conquista de ${p.name}: ${a.category.name}, ${periodLabel(a.month)}`}
         onClick={() => open(a)}
-        className="hall-compact-card flex min-w-0 items-center gap-3 rounded-xl border border-stone-200 bg-white p-4 text-left shadow-sm"
+        className={`hall-compact-card flex min-w-0 flex-col items-center gap-3 rounded-2xl border p-4 text-center shadow-sm ${a.category.kind === "Comportamental" ? "hall-cultural border-[#C4A064]/60 bg-gradient-to-br from-[#151310] to-[#292521] text-white" : "border-stone-200 bg-white"}`}
       >
         <Portrait
           photo={p.photo ?? a.photo}
           name={p.name}
-          className="aspect-square size-14 shrink-0 rounded-full"
+          className="aspect-square size-24 shrink-0 rounded-full ring-2 ring-[#C4A064]/30"
         />
         <span className="min-w-0 flex-1">
           <strong className="block text-base">{p.name}</strong>
-          <span className="mt-0.5 block text-sm text-stone-600">
+          <span
+            className={`mt-0.5 block text-sm ${a.category.kind === "Comportamental" ? "text-stone-200" : "text-stone-600"}`}
+          >
             {sectorName(p.sector)}
           </span>
-          <span className="mt-1 block text-sm text-[#936b2e]">
+          <span
+            className={`mt-1 block text-sm ${a.category.kind === "Comportamental" ? "text-[#C4A064]" : "text-[#936b2e]"}`}
+          >
             {a.category.name}
           </span>
         </span>
-        <ArrowUpRight size={18} className="shrink-0 text-[#C54108]" />
+        <ArrowUpRight size={18} className="shrink-0 self-end text-[#C54108]" />
       </button>
     );
   }
   function groups(rows: Award[]) {
-    return [...new Set(rows.map((a) => person(a)?.sector ?? a.category.sector))]
-      .sort((a, b) => sectorName(a).localeCompare(sectorName(b), "pt-BR"))
-      .map((s) => (
-        <section key={s} className="space-y-3">
-          <h3 className="font-semibold">{sectorName(s) || "Institucional"}</h3>
-          {[
-            ...new Set(
-              rows
-                .filter((a) => (person(a)?.sector ?? a.category.sector) === s)
-                .map((a) => a.category.id),
-            ),
-          ].map((id) => (
-            <div key={id} className="space-y-2">
-              <h4 className="text-sm font-medium text-stone-600">
-                {rows.find((a) => a.category.id === id)?.category.name}
-              </h4>
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {rows
-                  .filter(
-                    (a) =>
-                      (person(a)?.sector ?? a.category.sector) === s &&
-                      a.category.id === id,
-                  )
-                  .map(card)}
-              </div>
-            </div>
-          ))}
-        </section>
-      ));
+    return (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {rows.map(card)}
+      </div>
+    );
   }
   function filterPanel() {
     return (
@@ -188,7 +155,7 @@ export function HallViews({
                 </option>
               ))}
           </Select>
-          {tab !== "Ranking Geral" && (
+          {tab === "Histórico" && (
             <Select
               className="w-full sm:w-72"
               aria-label="Categoria do Hall"
@@ -237,62 +204,12 @@ export function HallViews({
   );
   if (tab === "Visão Geral")
     return (
-      <div className="space-y-4">
-        <section className="hall-welcome relative isolate flex min-h-64 items-center overflow-hidden rounded-2xl bg-[#151310] p-6 text-white sm:px-8">
-          <div
-            className="hall-welcome-light pointer-events-none absolute inset-0"
-            aria-hidden="true"
-          />
-          <div className="relative z-10 max-w-xl">
-            <p className="mb-3 flex items-center gap-2 text-sm font-medium tracking-wide text-[#C4A064]">
-              <Sparkles size={16} />
-              HALL DE DESTAQUES
-            </p>
-            <h2 className="text-3xl font-semibold leading-tight sm:text-4xl">
-              Grandes atitudes.
-              <br />
-              Grandes conquistas.
-            </h2>
-            <p className="mt-4 max-w-md text-sm leading-6 text-stone-200">
-              Reconhecimentos que celebram quem faz a diferença.
-            </p>
-          </div>
-          <div
-            className="hall-hero-trophy absolute right-5 top-5 flex size-10 shrink-0 items-center justify-center sm:relative sm:right-auto sm:top-auto sm:ml-auto sm:size-48 lg:mr-12"
-            aria-hidden="true"
-          >
-            <div className="absolute inset-0 rounded-full border border-[#C4A064]/25 shadow-[0_0_70px_#C4A06430]" />
-            <Trophy size={126} strokeWidth={1.3} className="text-[#C4A064]" />
-            {Array.from({ length: 9 }, (_, i) => (
-              <span
-                key={i}
-                className="hall-gold-particle absolute size-1 rounded-full bg-[#C4A064]"
-                style={{
-                  left: `${8 + ((i * 23) % 90)}%`,
-                  top: `${5 + ((i * 31) % 90)}%`,
-                  animationDelay: `${i * 0.3}s`,
-                }}
-              />
-            ))}
-          </div>
-        </section>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {tabs.map((t, i) => {
-            const Icon = [Trophy, TrendingUp, CalendarDays, Medal][i];
-            return (
-              <button
-                key={t}
-                onClick={() => navigate(t)}
-                className="hall-compact-card flex flex-col items-start gap-3 rounded-xl border bg-white p-5 text-left"
-              >
-                <Icon size={28} className="text-[#C54108]" />
-                <strong>{t}</strong>
-                <ArrowUpRight size={16} className="self-end text-[#C54108]" />
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <HallOverview
+        state={state}
+        scope={scope}
+        navigate={navigate}
+        open={open}
+      />
     );
   if (tab === "Destaques do Mês")
     return (
@@ -305,47 +222,10 @@ export function HallViews({
           </div>
         </header>
         {filterPanel()}
-        {cultural.length > 0 && (
-          <section className="space-y-3">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Sparkles size={18} className="text-[#936b2e]" />
-              Destaque Cultural
-            </h3>
-            <div
-              className={`grid gap-3 ${cultural.length > 1 ? "lg:grid-cols-2" : ""}`}
-            >
-              {cultural.map((a) => {
-                const p = person(a);
-                return (
-                  p && (
-                    <button
-                      key={a.id}
-                      onClick={() => open(a)}
-                      className="hall-cultural flex items-center gap-4 overflow-hidden rounded-2xl border border-[#C4A064]/60 bg-gradient-to-br from-[#151310] via-[#292521] to-[#62421f] p-5 text-left text-white"
-                    >
-                      <Portrait
-                        photo={p.photo ?? a.photo}
-                        name={p.name}
-                        className="aspect-square size-20 shrink-0 rounded-full ring-2 ring-[#C4A064]"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <strong className="block text-xl">{p.name}</strong>
-                        <span className="mt-1 block text-sm text-stone-200">
-                          {sectorName(p.sector)}
-                        </span>
-                        <span className="mt-2 block text-sm text-[#C4A064]">
-                          {a.category.name}
-                        </span>
-                      </span>
-                      <Trophy size={38} className="shrink-0 text-[#C4A064]" />
-                    </button>
-                  )
-                );
-              })}
-            </div>
-          </section>
-        )}
-        {groups(monthly.filter((a) => a.category.kind !== "Comportamental"))}
+        {groups([
+          ...cultural,
+          ...monthly.filter((a) => a.category.kind !== "Comportamental"),
+        ])}
         {!monthly.length && (
           <p className="rounded-xl border bg-white p-6 text-center text-sm">
             Nenhum reconhecimento publicado neste período.
@@ -484,12 +364,8 @@ export function HallViews({
           {filterButton}
         </header>
         {filterPanel()}
-        {months.map((m, i) => (
-          <details
-            key={m}
-            open={i === 0}
-            className="rounded-xl border bg-white p-4"
-          >
+        {months.map((m) => (
+          <details key={m} className="rounded-xl border bg-white p-4">
             <summary className="cursor-pointer font-semibold marker:text-[#C54108]">
               {periodLabel(m)}
               <span className="ml-2 text-sm font-normal text-stone-600">
@@ -523,29 +399,10 @@ export function HallViews({
           <p className="text-sm">{own?.name ?? "Minhas Conquistas"}</p>
         </div>
       </header>
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          ["Total de conquistas", mine.length],
-          [
-            "Culturais",
-            mine.filter((a) => a.category.kind === "Comportamental").length,
-          ],
-          [
-            "Setoriais",
-            mine.filter((a) => a.category.kind === "Operacional").length,
-          ],
-        ].map(([label, count]) => (
-          <section
-            key={label}
-            className="rounded-xl border bg-white p-3 sm:p-4"
-          >
-            <strong className="block text-3xl font-semibold text-[#936b2e]">
-              {count}
-            </strong>
-            <span className="mt-1 block text-sm">{label}</span>
-          </section>
-        ))}
-      </div>
+      <AchievementTotals
+        awards={mine}
+        contract={own?.contract ?? scope.contract}
+      />
       <h3 className="font-semibold">Minha coleção</h3>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {mine.map((a) => (

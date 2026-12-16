@@ -2,6 +2,8 @@ import { admin, assert, dateNow, type Scope } from "../career/model";
 import { current, type Registry } from "../people/registry";
 import {
   eligible,
+  validateAward,
+  publishAward,
   type PerformanceState,
   type Award,
   type Member,
@@ -10,8 +12,21 @@ export type HallState = PerformanceState & {
   hallDeleted?: string[];
   hallImports?: string[];
 };
-export function prepareHall(s: HallState, r: Registry, c: Scope): HallState {
+export function prepareHall(
+  s: HallState,
+  r: Registry,
+  c: Scope,
+  synthetic = false,
+): HallState {
   assert(s.org === c.org, "Organização não autorizada.");
+  const priorOwn = s.people.find((p) => p.user === c.user);
+  const own =
+    r.people.find((p) => p.id === priorOwn?.id) ??
+    r.people.find(
+      (p) =>
+        current(p)?.type ===
+        ({ CLT: "clt", Estágio: "intern", PJ: "pj" } as const)[c.contract],
+    );
   const canonical: Member[] = r.people
     .filter((p) => p.organizationId === c.org && current(p))
     .map((p) => {
@@ -19,7 +34,7 @@ export function prepareHall(s: HallState, r: Registry, c: Scope): HallState {
       return {
         id: p.id,
         org: c.org,
-        user: `demo-account:${p.id}`,
+        user: !synthetic && p.id === own?.id ? c.user : `demo-account:${p.id}`,
         name: p.name,
         photo: p.photo,
         sector:
@@ -83,24 +98,22 @@ export function hallPublic(s: HallState, c: Scope): HallState {
         user: p.user === c.user ? c.user : "",
         leader: "",
       })),
-    awards: s.awards
-      .filter((a) => a.status === "Publicado")
-      .map((a) => ({
-        ...a,
-        source: undefined,
-        author: "",
-        validatedBy: undefined,
-        events: [],
-        regulation: undefined,
-        category: { ...a.category, criteria: "" },
-        campaign: { ...a.campaign, tieOrder: [], prize: "", points: 0 },
-        points: 0,
-      })),
+    awards: publishedAwards(s).map((a) => ({
+      ...a,
+      source: undefined,
+      author: "",
+      validatedBy: undefined,
+      events: [],
+      regulation: undefined,
+      category: { ...a.category, criteria: "" },
+      campaign: { ...a.campaign, tieOrder: [], prize: "", points: 0 },
+      points: 0,
+    })),
   };
 }
 export function generalRanking(s: PerformanceState, period = "", sector = "") {
-  const awards = s.awards.filter(
-    (a) => a.status === "Publicado" && (!period || a.month === period),
+  const awards = publishedAwards(s).filter(
+    (a) => !period || a.month === period,
   );
   const people = s.people.filter(
     (p) =>
@@ -122,6 +135,97 @@ export function generalRanking(s: PerformanceState, period = "", sector = "") {
     ...r,
     position: 1 + rows.filter((x) => x.count > r.count).length,
   }));
+}
+/** Published display data only; incompatible legacy PJ awards stay stored, never shown. */
+export function publishedAwards(s: PerformanceState) {
+  return s.awards.filter(
+    (a) =>
+      a.status === "Publicado" &&
+      s.people.some(
+        (p) =>
+          p.id === a.person &&
+          p.org === s.org &&
+          (p.contract !== "PJ" || a.category.kind === "Operacional"),
+      ),
+  );
+}
+export function latestPublishedMonth(s: PerformanceState) {
+  return (
+    publishedAwards(s)
+      .map((a) => a.month)
+      .sort()
+      .at(-1) ?? ""
+  );
+}
+export function movePreparation(
+  s: HallState,
+  c: Scope,
+  id: string,
+  direction: -1 | 1,
+): HallState {
+  assert(s.org === c.org && admin(c), "Gestão restrita.");
+  const award = s.awards.find((a) => a.id === id);
+  assert(
+    award && award.status !== "Publicado",
+    "Somente preparações podem ser reorganizadas.",
+  );
+  const rows = s.awards
+    .filter((a) => a.month === award.month && a.status !== "Publicado")
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const index = rows.findIndex((a) => a.id === id),
+    target = index + direction;
+  assert(target >= 0 && target < rows.length, "Posição indisponível.");
+  [rows[index], rows[target]] = [rows[target], rows[index]];
+  return {
+    ...s,
+    awards: s.awards.map((a) => {
+      const i = rows.findIndex((r) => r.id === a.id);
+      return i < 0 ? a : { ...a, order: i + 1 };
+    }),
+  };
+}
+/** One local transaction: validation/publication is all-or-nothing and explicitly confirmed. */
+export function releaseCeremony(
+  s: HallState,
+  c: Scope,
+  reference: string,
+  ids: string[],
+  consent: boolean,
+): HallState {
+  assert(
+    s.org === c.org && admin(c) && consent,
+    "Confirme a liberação dos reconhecimentos.",
+  );
+  assert(
+    ids.length > 0 && new Set(ids).size === ids.length,
+    "Não há reconhecimentos novos para liberar.",
+  );
+  let next = s;
+  for (const id of ids) {
+    const a = next.awards.find((a) => a.id === id),
+      p = next.people.find((p) => p.id === a?.person);
+    assert(
+      a &&
+        a.month === reference &&
+        a.status !== "Publicado" &&
+        p &&
+        eligible(a.category, p),
+      "Preparação já publicada, alterada ou inelegível. Confira a cerimônia.",
+    );
+    assert(
+      !next.awards.some(
+        (x) =>
+          x.id !== a.id &&
+          x.month === a.month &&
+          x.category.id === a.category.id &&
+          x.status === "Publicado",
+      ),
+      "Já existe reconhecimento publicado nesta categoria e competência.",
+    );
+    if (a.status === "Rascunho") next = validateAward(next, c, id);
+    next = publishAward(next, c, id, true);
+  }
+  return next;
 }
 export function deletePreparation(s: HallState, c: Scope, id: string) {
   assert(s.org === c.org && admin(c), "Gestão restrita.");

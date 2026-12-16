@@ -4,7 +4,7 @@ import { useProfileSimulation } from "@/modules/profile-simulation/selector";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { routeLabel } from "@/modules/navigation/catalog";
-export function Breadcrumbs() {
+export function Breadcrumbs({ contract }: { contract?: string } = {}) {
   const raw = usePathname(),
     simulation = useProfileSimulation();
   const pathname = simulation
@@ -42,7 +42,9 @@ export function Breadcrumbs() {
           </>
         )}
         <li aria-current="page" className="font-medium text-foreground">
-          {routeLabel(pathname)}
+          {contract === "PJ" && pathname === "/avaliacao-de-desempenho"
+            ? "Qualidade das Entregas"
+            : routeLabel(pathname)}
         </li>
       </ol>
     </nav>

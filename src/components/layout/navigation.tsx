@@ -14,6 +14,7 @@ export function Navigation({
   career = false,
   pdi = false,
   performance = false,
+  performanceLabel = "Avaliação de Desempenho",
   recruitment = null,
   simulation = false,
 }: {
@@ -24,6 +25,7 @@ export function Navigation({
   career?: boolean;
   pdi?: boolean;
   performance?: boolean;
+  performanceLabel?: string;
   recruitment?: "hr" | "director" | "leader" | null;
 }) {
   const rawPathname = usePathname();
@@ -96,7 +98,7 @@ export function Navigation({
                 ? [
                     {
                       href: "/avaliacao-de-desempenho",
-                      label: "Avaliação de Desempenho",
+                      label: performanceLabel,
                       icon: "performance" as const,
                     },
                   ]

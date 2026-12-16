@@ -317,3 +317,63 @@ describe("Category rankings and semester rollover", () => {
     );
   });
 });
+
+// Security and consistency of the explicit ceremony release (local demonstration only).
+describe("Ceremony release and public Hall", () => {
+  it("keeps drafts out of latest month, ranking and public data until explicit release", async () => {
+    const {
+      releaseCeremony,
+      hallPublic,
+      latestPublishedMonth,
+      generalRanking,
+    } = await import("@/modules/performance/hall-model");
+    const s = state(),
+      a = s.awards.find((a) => a.id === "award-draft")!;
+    const prior = latestPublishedMonth(s);
+    expect(hallPublic(s, employee).awards.some((x) => x.id === a.id)).toBe(
+      false,
+    );
+    expect(() => releaseCeremony(s, employee, a.month, [a.id], true)).toThrow();
+    expect(() => releaseCeremony(s, rh, a.month, [a.id], false)).toThrow();
+    expect(latestPublishedMonth(s)).toBe(prior);
+    const next = releaseCeremony(s, rh, a.month, [a.id], true);
+    expect(hallPublic(next, employee).awards.some((x) => x.id === a.id)).toBe(
+      true,
+    );
+    expect(
+      generalRanking(next).find((r) => r.person.id === a.person)!.count,
+    ).toBe(generalRanking(s).find((r) => r.person.id === a.person)!.count + 1);
+    expect(() => releaseCeremony(next, rh, a.month, [a.id], true)).toThrow();
+  });
+  it("does not partially publish a batch when a later preparation is invalid", async () => {
+    const { releaseCeremony } =
+      await import("@/modules/performance/hall-model");
+    const s = state(),
+      before = structuredClone(s),
+      a = s.awards.find((a) => a.id === "award-draft")!;
+    expect(() =>
+      releaseCeremony(s, rh, a.month, [a.id, "missing"], true),
+    ).toThrow();
+    expect(s).toEqual(before);
+  });
+  it("keeps incompatible PJ cultural records stored but excludes them from public results", async () => {
+    const { publishedAwards, generalRanking } =
+      await import("@/modules/performance/hall-model");
+    const s = state(),
+      pj = s.people.find((p) => p.contract === "PJ")!,
+      base = s.awards.find((a) => a.status === "Publicado")!;
+    s.awards.push({
+      ...structuredClone(base),
+      id: "incompatible-legacy",
+      person: pj.id,
+      category: { ...base.category, kind: "Comportamental" },
+    });
+    expect(publishedAwards(s).some((a) => a.id === "incompatible-legacy")).toBe(
+      false,
+    );
+    expect(s.awards.some((a) => a.id === "incompatible-legacy")).toBe(true);
+    expect(
+      generalRanking(s).find((r) => r.person.id === pj.id)?.count ?? 0,
+    ).toBe(publishedAwards(s).filter((a) => a.person === pj.id).length);
+  });
+});

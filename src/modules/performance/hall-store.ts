@@ -34,7 +34,12 @@ export function useHall(
         loadLocalDemo<HallState>(key),
         registry(),
       ]);
-      const next = prepareHall(ensureSeason(saved ?? initial), r, scope);
+      const next = prepareHall(
+        ensureSeason(saved ?? initial),
+        r,
+        scope,
+        !!context.sharedKey,
+      );
       if (alive.current && n === sequence.current) {
         set(admin(scope) ? next : hallPublic(next, scope));
         setReady(true);
@@ -42,7 +47,7 @@ export function useHall(
     } catch (e) {
       if (alive.current) setError((e as Error).message);
     }
-  }, [key, registry, initial, scope]);
+  }, [key, registry, initial, scope, context.sharedKey]);
   useEffect(() => {
     alive.current = true;
     (async () => {
@@ -90,6 +95,10 @@ export function useHall(
                 ],
               },
         );
+        const r = await registry();
+        await mutateLocalDemo<HallState>(key, initial, (s) =>
+          prepareHall(ensureSeason(s), r, scope, !!context.sharedKey),
+        );
         await refresh();
       } catch (e) {
         if (alive.current) setError((e as Error).message);
@@ -103,7 +112,7 @@ export function useHall(
       window.removeEventListener("youcon-local-demo-saved", listener);
       window.removeEventListener("focus", listener);
     };
-  }, [key, initial, scope, refresh]);
+  }, [key, initial, scope, refresh, registry, context.sharedKey]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(""), 3500);
@@ -119,7 +128,7 @@ export function useHall(
       if (!admin(scope)) throw Error("Gestão restrita ao RH e Diretoria.");
       const r = await registry();
       await mutateLocalDemo<HallState>(key, initial, (s) =>
-        fn(prepareHall(ensureSeason(s), r, scope)),
+        fn(prepareHall(ensureSeason(s), r, scope, !!context.sharedKey)),
       );
       setError("");
       setNotice(message);

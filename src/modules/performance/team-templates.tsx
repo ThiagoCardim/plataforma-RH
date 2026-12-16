@@ -40,7 +40,11 @@ export function TeamTemplates({
                   }
                 >
                   Novo template{" "}
-                  {t.kind === "Operacional" ? "técnico" : "comportamental"}
+                  {t.serviceOnly
+                    ? "de entregas PJ"
+                    : t.kind === "Operacional"
+                      ? "técnico"
+                      : "comportamental"}
                 </Button>
               ))}
             </div>

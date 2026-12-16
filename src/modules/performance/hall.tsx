@@ -1,7 +1,17 @@
 "use client";
 import { useState, useCallback, useRef } from "react";
-import Link from "next/link";
-import { Trophy, Plus, Play, MoreHorizontal, Settings2 } from "lucide-react";
+import {
+  Trophy,
+  Plus,
+  Play,
+  MoreHorizontal,
+  Settings,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
@@ -13,7 +23,6 @@ import {
   ensureSeason,
   saveAward,
   validateAward,
-  publishAward,
   saveCategory,
   saveCampaign,
   type PerformanceState,
@@ -26,6 +35,9 @@ import { useHall } from "./hall-store";
 import {
   deletePreparation,
   reopenPreparation,
+  movePreparation,
+  releaseCeremony,
+  latestPublishedMonth,
   type AwardDraft,
 } from "./hall-model";
 import { CategoryEditor, CampaignEditor } from "./hall-settings";
@@ -44,25 +56,36 @@ export function HallWorkspace({
   const { state, ready, act, error, notice } = useHall(initial, scope, context),
     management = admin(scope);
   const [tab, setTab] = useState("Visão Geral"),
-    [month, setMonth] = useState(dateNow().slice(0, 7)),
-    [manage, setManage] = useState(false),
-    [status, setStatus] = useState("Rascunho"),
-    [draft, setDraft] = useState<Partial<Award>>(),
-    [detail, setDetail] = useState<Award>(),
-    [confirm, setConfirm] = useState<{
-      id: string;
-      action: "delete" | "publish" | "validate" | "reopen";
-    }>(),
-    [ceremony, setCeremony] = useState(false),
-    [preview, setPreview] = useState(false),
-    [settings, setSettings] = useState(false),
-    [category, setCategory] = useState<Category>(),
+    [selection, setSelection] = useState("");
+  const month =
+    selection || latestPublishedMonth(state) || dateNow().slice(0, 7);
+  const [manage, setManage] = useState(false),
+    [ceremonyMonth, setCeremonyMonth] = useState(dateNow().slice(0, 7));
+  const [draft, setDraft] = useState<Partial<Award>>(),
+    [detail, setDetail] = useState<Award>();
+  const [confirm, setConfirm] = useState<
+    | { action: "delete" | "validate"; id: string }
+    | { action: "publish"; month: string; ids: string[] }
+  >();
+  const [ceremony, setCeremony] = useState(false),
+    [preview, setPreview] = useState(false);
+  const [category, setCategory] = useState<Category>(),
     [campaign, setCampaign] = useState<Campaign>();
-  const trigger = useRef<HTMLButtonElement>(null),
-    closeCeremony = useCallback(() => {
-      setCeremony(false);
-      trigger.current?.focus();
-    }, []);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeCeremony = useCallback(() => {
+    setCeremony(false);
+    trigger.current?.focus();
+  }, []);
+  const prepared = state.awards
+    .filter((a) => a.month === ceremonyMonth)
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const pending = prepared.filter((a) => a.status !== "Publicado");
+  const start = (privatePreview: boolean) => {
+    setManage(false);
+    setDraft(undefined);
+    setPreview(privatePreview);
+    setCeremony(true);
+  };
   if (!ready) return <p role="status">Carregando reconhecimentos…</p>;
   return (
     <div className="hall-refreshed min-w-0 space-y-4">
@@ -73,47 +96,38 @@ export function HallWorkspace({
             Demonstração local · dados fictícios neste navegador
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/politicas-compliance"
-            className="self-center px-2 text-sm underline"
-          >
-            Políticas Internas
-          </Link>
-          {management && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                ref={trigger}
-                onClick={() => {
-                  setPreview(false);
-                  setCeremony(true);
-                }}
-              >
-                <Play />
-                Modo Cerimônia
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setManage(true);
-                  setDraft({ month, order: 1 });
-                }}
-              >
-                <Plus />
-                Preparar reconhecimento
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setManage(true)}
-              >
-                Gerenciar
-              </Button>
-            </>
-          )}
-        </div>
+        {management && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              ref={trigger}
+              onClick={() => setManage(true)}
+            >
+              <Play size={16} />
+              Modo Cerimônia
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setManage(true);
+                setDraft({ month: ceremonyMonth, order: pending.length + 1 });
+              }}
+            >
+              <Plus size={16} />
+              Preparar reconhecimento
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Gerenciar Hall de Destaques"
+              title="Gerenciar Hall de Destaques"
+              onClick={() => setManage(true)}
+            >
+              <Settings size={18} />
+            </Button>
+          </div>
+        )}
       </header>
       <nav
         aria-label="Abas do Hall de Destaques"
@@ -138,7 +152,7 @@ export function HallWorkspace({
           </Button>
         ))}
       </nav>
-      {notice && (
+      {notice && !ceremony && (
         <p
           role="status"
           className="fixed bottom-6 right-6 z-[110] rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-lg"
@@ -146,7 +160,7 @@ export function HallWorkspace({
           {notice}
         </p>
       )}
-      {error && (
+      {error && !ceremony && (
         <p
           role="alert"
           className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900"
@@ -160,138 +174,217 @@ export function HallWorkspace({
         tab={tab}
         navigate={setTab}
         month={month}
-        setMonth={setMonth}
+        setMonth={setSelection}
         open={setDetail}
       />
       {management && manage && (
         <Modal
           wide
-          title="Preparar e gerenciar reconhecimentos"
-          close={() => setManage(false)}
+          title="Preparar cerimônia"
+          close={() => {
+            setManage(false);
+            setDraft(undefined);
+          }}
         >
-          <div className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setDraft({ month, order: 1 })}>
-                <Plus />
-                Novo reconhecimento
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setManage(false);
-                  setPreview(true);
-                  setCeremony(true);
-                }}
-              >
-                <Play />
-                Prévia da cerimônia
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setSettings(true)}
-              >
-                <Settings2 />
-                Configurações
-              </Button>
-              <Select
-                className="w-auto"
-                aria-label="Situação dos reconhecimentos"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option>Rascunho</option>
-                <option>Validado</option>
-                <option>Publicado</option>
-              </Select>
-            </div>
-            {state.awards
-              .filter((a) => a.status === status)
-              .map((a) => (
-                <article
-                  key={a.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3"
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <PeriodSelect
+                value={ceremonyMonth}
+                onChange={setCeremonyMonth}
+                label="Competência da cerimônia"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setDraft({
+                      month: ceremonyMonth,
+                      order: pending.length + 1,
+                    })
+                  }
                 >
-                  <div>
-                    <strong className="text-sm">
-                      {state.people.find((p) => p.id === a.person)?.name}
-                    </strong>
-                    <p className="text-xs">
-                      {a.category.name} · {periodLabel(a.month)} · Ordem{" "}
-                      {a.order}
-                    </p>
-                  </div>
-                  <details className="relative">
-                    <summary
-                      className="cursor-pointer list-none rounded-lg border p-2"
-                      aria-label={`Ações de ${state.people.find((p) => p.id === a.person)?.name}`}
-                    >
-                      <MoreHorizontal size={18} />
-                    </summary>
-                    <div className="absolute right-0 z-20 grid min-w-44 gap-1 rounded-xl border bg-white p-2 shadow-lg">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setDetail(a)}
-                      >
-                        Pré-visualizar
-                      </Button>
-                      {a.status === "Rascunho" && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setDraft(a)}
-                          >
-                            Editar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setConfirm({ id: a.id, action: "validate" })
-                            }
-                          >
-                            Revisar vencedor
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setConfirm({ id: a.id, action: "delete" })
-                            }
-                          >
-                            Excluir
-                          </Button>
-                        </>
-                      )}
-                      {a.status === "Validado" && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setConfirm({ id: a.id, action: "publish" })
-                            }
-                          >
-                            Publicar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setConfirm({ id: a.id, action: "reopen" })
-                            }
-                          >
-                            Voltar para edição
-                          </Button>
-                        </>
-                      )}
+                  <Plus size={16} />
+                  Novo reconhecimento
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!prepared.length}
+                  onClick={() => start(true)}
+                >
+                  <Eye size={16} />
+                  Pré-visualizar
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!prepared.length}
+                  onClick={() => start(false)}
+                >
+                  <Play size={16} />
+                  Iniciar cerimônia
+                </Button>
+              </div>
+            </div>
+            <div className="flex gap-4 text-sm">
+              <span>{pending.length} preparados</span>
+              <span>{prepared.length - pending.length} publicados</span>
+            </div>
+            <div className="space-y-2">
+              {prepared.map((a) => {
+                const p = state.people.find((p) => p.id === a.person),
+                  index = pending.findIndex((x) => x.id === a.id);
+                return (
+                  <article
+                    key={a.id}
+                    className="flex items-center gap-3 rounded-xl border bg-white p-3"
+                  >
+                    <Portrait
+                      photo={p?.photo || a.photo}
+                      name={p?.name ?? "Profissional"}
+                      className="aspect-square size-12 shrink-0 rounded-full"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <strong className="block text-sm">{p?.name}</strong>
+                      <p className="text-sm text-stone-600">
+                        {a.category.name} · {a.status}
+                      </p>
                     </div>
-                  </details>
-                </article>
-              ))}
+                    <span className="text-sm text-stone-500">{a.order}º</span>
+                    <details className="relative">
+                      <summary
+                        className="cursor-pointer list-none rounded-lg border p-2"
+                        aria-label={`Ações de ${p?.name}`}
+                      >
+                        <MoreHorizontal size={18} />
+                      </summary>
+                      <div className="absolute right-0 z-20 grid min-w-48 gap-1 rounded-xl border bg-white p-2 shadow-lg">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDetail(a)}
+                        >
+                          <Eye size={15} />
+                          Ver reconhecimento
+                        </Button>
+                        {a.status !== "Publicado" && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setDraft(a)}
+                            >
+                              <Pencil size={15} />
+                              Editar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={index < 1}
+                              onClick={() =>
+                                void act((s) =>
+                                  movePreparation(s, scope, a.id, -1),
+                                )
+                              }
+                            >
+                              <ArrowUp size={15} />
+                              Mover para cima
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={index === pending.length - 1}
+                              onClick={() =>
+                                void act((s) =>
+                                  movePreparation(s, scope, a.id, 1),
+                                )
+                              }
+                            >
+                              <ArrowDown size={15} />
+                              Mover para baixo
+                            </Button>
+                            {a.status === "Rascunho" && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setConfirm({ action: "validate", id: a.id })
+                                }
+                              >
+                                Revisar vencedor
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                setConfirm({ action: "delete", id: a.id })
+                              }
+                            >
+                              <Trash2 size={15} />
+                              Excluir
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </details>
+                  </article>
+                );
+              })}
+            </div>
+            {!prepared.length && (
+              <p className="rounded-xl border border-dashed p-6 text-center text-sm">
+                Nenhum reconhecimento preparado nesta competência.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <details className="rounded-xl border p-3">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Categorias e campanhas
+              </summary>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    setCategory({
+                      id: uid(),
+                      name: "",
+                      kind: "Operacional",
+                      sector: state.areas[0]?.id ?? "",
+                      contracts: ["CLT", "Estágio", "PJ"],
+                      badge: "",
+                      criteria: "Consultar Políticas Internas.",
+                      enabled: true,
+                    })
+                  }
+                >
+                  Nova categoria
+                </Button>
+                {state.categories.map((c) => (
+                  <Button
+                    key={c.id}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCategory(c)}
+                  >
+                    {c.name}
+                  </Button>
+                ))}
+                {state.campaigns.map((c) => (
+                  <Button
+                    key={c.id}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setCampaign(c)}
+                  >
+                    {c.name}
+                  </Button>
+                ))}
+              </div>
+            </details>
           </div>
         </Modal>
       )}
@@ -306,18 +399,28 @@ export function HallWorkspace({
             </p>
           )}
           <Preparation
+            key={`${draft.id ?? "new"}:${draft.month}`}
             state={state}
             initial={draft}
             save={async (a, cat) => {
-              const next = ensureSeason(state, a.month + "-01"),
-                camp = next.campaigns.find(
-                  (c) =>
-                    c.year === Number(a.month.slice(0, 4)) &&
-                    c.semester === (Number(a.month.slice(5)) <= 6 ? 1 : 2),
-                )!;
-              const ok = await act((s) =>
-                saveAward(
-                  ensureSeason(s, a.month + "-01"),
+              const ok = await act((s) => {
+                const old = s.awards.find((x) => x.id === a.id),
+                  base =
+                    old?.status === "Validado"
+                      ? reopenPreparation(s, scope, a.id)
+                      : s;
+                const preparedState = ensureSeason(base),
+                  camp = preparedState.campaigns.find(
+                    (x) =>
+                      x.year === Number(a.month.slice(0, 4)) &&
+                      x.semester === (Number(a.month.slice(5)) <= 6 ? 1 : 2),
+                  );
+                if (!camp)
+                  throw Error(
+                    "Configure uma campanha para o semestre selecionado.",
+                  );
+                return saveAward(
+                  preparedState,
                   scope,
                   {
                     ...a,
@@ -327,9 +430,12 @@ export function HallWorkspace({
                   },
                   cat,
                   camp.id,
-                ),
-              );
-              if (ok) setDraft(undefined);
+                );
+              }, "Rascunho salvo. Reconhecimento ainda não publicado.");
+              if (ok) {
+                setDraft(undefined);
+                setCeremonyMonth(a.month);
+              }
               return ok;
             }}
           />
@@ -338,21 +444,18 @@ export function HallWorkspace({
       {management && confirm && (
         <Modal
           title={
-            {
-              delete: "Excluir rascunho?",
-              validate: "Confirmar revisão do vencedor?",
-              publish: "Publicar reconhecimento?",
-              reopen: "Voltar para edição?",
-            }[confirm.action]
+            confirm.action === "publish"
+              ? "Liberar reconhecimentos?"
+              : confirm.action === "delete"
+                ? "Excluir reconhecimento preparado?"
+                : "Revisar vencedor?"
           }
           close={() => setConfirm(undefined)}
         >
           <p className="mb-4 text-sm">
             {confirm.action === "publish"
-              ? "A homenagem ficará visível no Hall. Esta ação não realiza pagamentos nem altera a carreira."
-              : confirm.action === "delete"
-                ? "O rascunho será excluído."
-                : "Confirme para continuar."}
+              ? `${confirm.ids.length} reconhecimentos de ${periodLabel(confirm.month)} ficarão disponíveis no Hall e nas notificações demonstrativas dos homenageados.`
+              : "Confirme para continuar. Os reconhecimentos publicados serão preservados."}
           </p>
           {error && (
             <p role="alert" className="mb-3 text-sm text-destructive">
@@ -365,19 +468,43 @@ export function HallWorkspace({
             </Button>
             <Button
               onClick={async () => {
-                const ok = await act((s) =>
-                  confirm.action === "delete"
-                    ? deletePreparation(s, scope, confirm.id)
-                    : confirm.action === "validate"
-                      ? validateAward(s, scope, confirm.id)
-                      : confirm.action === "reopen"
+                const ok = await act(
+                  (s) => {
+                    if (confirm.action === "publish")
+                      return releaseCeremony(
+                        s,
+                        scope,
+                        confirm.month,
+                        confirm.ids,
+                        true,
+                      );
+                    if (confirm.action === "validate")
+                      return validateAward(s, scope, confirm.id);
+                    const a = s.awards.find((a) => a.id === confirm.id);
+                    return deletePreparation(
+                      a?.status === "Validado"
                         ? reopenPreparation(s, scope, confirm.id)
-                        : publishAward(s, scope, confirm.id, true),
+                        : s,
+                      scope,
+                      confirm.id,
+                    );
+                  },
+                  confirm.action === "publish"
+                    ? "Reconhecimentos liberados."
+                    : "Alteração salva.",
                 );
-                if (ok) setConfirm(undefined);
+                if (ok) {
+                  if (confirm.action === "publish") {
+                    setSelection("");
+                    setTab("Destaques do Mês");
+                  }
+                  setConfirm(undefined);
+                }
               }}
             >
-              Confirmar
+              {confirm.action === "publish"
+                ? "Liberar reconhecimentos"
+                : "Confirmar"}
             </Button>
           </div>
         </Modal>
@@ -386,7 +513,7 @@ export function HallWorkspace({
         <Modal
           title={
             detail.status === "Publicado"
-              ? "Reconhecimento publicado"
+              ? "Detalhe da conquista"
               : "Pré-visualização privada"
           }
           close={() => setDetail(undefined)}
@@ -394,69 +521,23 @@ export function HallWorkspace({
           <div className="flex flex-col items-center gap-4 text-center">
             <Portrait
               photo={
-                state.people.find((p) => p.id === detail.person)?.photo ??
+                state.people.find((p) => p.id === detail.person)?.photo ||
                 detail.photo
               }
               name={
-                state.people.find((p) => p.id === detail.person)?.name ?? ""
+                state.people.find((p) => p.id === detail.person)?.name ??
+                "Profissional"
               }
               className="aspect-square size-24 rounded-full"
             />
-            <Trophy className="text-amber-600" />
+            <Trophy className="text-[#C4A064]" />
             <h3 className="text-2xl font-semibold">
               {state.people.find((p) => p.id === detail.person)?.name}
             </h3>
-            <p className="font-medium text-primary">
+            <p className="font-medium">
               {detail.category.name} · {periodLabel(detail.month)}
             </p>
             <p className="whitespace-pre-wrap leading-7">{detail.message}</p>
-          </div>
-        </Modal>
-      )}
-      {management && settings && (
-        <Modal title="Configurações do Hall" close={() => setSettings(false)}>
-          <div className="space-y-3">
-            <h3 className="font-semibold">Categorias</h3>
-            <Button
-              size="sm"
-              onClick={() =>
-                setCategory({
-                  id: uid(),
-                  name: "",
-                  kind: "Operacional",
-                  sector: state.areas[0]?.id ?? "",
-                  contracts: ["CLT", "Estágio", "PJ"],
-                  badge: "",
-                  criteria: "Consultar Políticas Internas.",
-                  enabled: true,
-                })
-              }
-            >
-              Nova categoria
-            </Button>
-            {state.categories.map((c) => (
-              <Button
-                key={c.id}
-                variant="outline"
-                size="sm"
-                className="m-1"
-                onClick={() => setCategory(c)}
-              >
-                {c.name}
-              </Button>
-            ))}
-            <h3 className="font-semibold">Campanhas existentes</h3>
-            {state.campaigns.map((c) => (
-              <Button
-                size="sm"
-                variant="outline"
-                className="m-1"
-                key={c.id}
-                onClick={() => setCampaign(c)}
-              >
-                {c.name}
-              </Button>
-            ))}
           </div>
         </Modal>
       )}
@@ -490,12 +571,15 @@ export function HallWorkspace({
       )}
       {management && ceremony && (
         <Ceremony
+          awards={prepared}
           people={state.people}
-          awards={state.awards.filter(
-            (a) => a.month === month && (preview || a.status === "Publicado"),
-          )}
           preview={preview}
           close={closeCeremony}
+          sectorName={(id) => state.areas.find((a) => a.id === id)?.name ?? id}
+          onRelease={(ids) => {
+            closeCeremony();
+            setConfirm({ action: "publish", month: ceremonyMonth, ids });
+          }}
         />
       )}
     </div>

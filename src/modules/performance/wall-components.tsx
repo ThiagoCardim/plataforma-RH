@@ -144,7 +144,11 @@ export function ProfessionalWallCard({
           return (
             <div className="bg-stone-50/90 px-4 py-3" key={kind}>
               <p className="text-xs">
-                {kind === "Operacional" ? "Técnica" : "Comportamental"}
+                {p.contract === "PJ"
+                  ? "Qualidade das Entregas"
+                  : kind === "Operacional"
+                    ? "Técnica"
+                    : "Comportamental"}
               </p>
               <strong
                 className={`mt-1 block text-3xl tracking-tight ${kind === "Operacional" ? "text-primary" : "text-stone-800"}`}
@@ -203,7 +207,11 @@ export function ProfessionalDossier({
     [kind, setKind] = useState("Operacional");
   const m = period ?? localMonth,
     setMonth = onPeriodChange ?? setLocalMonth;
-  const all = state.evaluations.filter((e) => e.person === p.id),
+  const all = state.evaluations.filter(
+      (e) =>
+        e.person === p.id &&
+        (p.contract !== "PJ" || e.template.kind === "Operacional"),
+    ),
     rows = all.filter((e) => e.cycle.start.startsWith(m)),
     prior = all.filter((e) => e.cycle.start.startsWith(previousMonth(m)));
   const selected = rows.find((e) => e.template.kind === kind);
@@ -247,7 +255,9 @@ export function ProfessionalDossier({
             >
               <p className="text-sm font-semibold">
                 {k === "Operacional"
-                  ? "Avaliação técnica"
+                  ? p.contract === "PJ"
+                    ? "Qualidade das Entregas"
+                    : "Avaliação técnica"
                   : "Avaliação comportamental"}
               </p>
               <strong className="my-1 block text-2xl tracking-tight">
@@ -270,6 +280,7 @@ export function ProfessionalDossier({
         })}
       </div>
       <EvolutionChart
+        serviceOnly={p.contract === "PJ"}
         compact
         rows={all.filter(
           (e) => e.status === "Publicada" && e.cycle.start.slice(0, 7) <= m,

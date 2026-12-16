@@ -1,4 +1,5 @@
 export type HomeAccess = {
+  contract?: "CLT" | "Estágio" | "PJ";
   people: boolean;
   dashboard: boolean;
   management: boolean;
@@ -139,14 +140,17 @@ export function availableShortcuts(a: HomeAccess): Shortcut[] {
       ? [
           {
             id: "performance",
-            title: "Avaliação de Desempenho",
+            title:
+              a.contract === "PJ" && !a.management
+                ? "Qualidade das Entregas"
+                : "Avaliação de Desempenho",
             description: "Consulte as avaliações",
             href: "/avaliacao-de-desempenho",
             icon: "performance" as const,
           },
         ]
       : []),
-    ...(a.management || (a.leader && a.performance)
+    ...(a.management || (a.leader && a.performance && a.contract !== "PJ")
       ? [
           {
             id: "leader-goals",

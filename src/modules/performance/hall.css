@@ -72,43 +72,218 @@
 }
 
 /* Expanded podium: mobile rows become ascending pedestals on larger screens. */
-.hall-stair-grid { display: grid; gap: 12px; align-items: start; }
-.hall-step-face { display:grid; grid-template-columns:40px 64px 1fr; gap:8px; align-items:center; }
-.hall-step-face > [role=img], .hall-step-face > img { grid-column:2; grid-row:1 / span 3; }
-.hall-step-face > strong,.hall-step-face > span:not(:first-child) {grid-column:3;margin-top:0;}
-.hall-step-face > span:first-child {grid-column:1;grid-row:1 / span 3;}
-.hall-step-base {display:none;}
-@media(min-width:1024px){
- .hall-stair-grid {grid-template-columns:repeat(6,minmax(0,1fr));direction:rtl;gap:10px;}
- .hall-stair-person {direction:ltr;padding-top:calc(var(--stair) * 26px);min-width:0;}
- .hall-step-face {display:block;min-height:260px;}
- .hall-step-face > img,.hall-step-face > [role=img] {width:100%;}
- .hall-step-face > strong {margin-top:12px;}
- .hall-step-base {display:block;height:calc((5 - var(--stair)) * 26px + 18px);border-radius:0 0 12px 12px;margin:0 7px;background:linear-gradient(125deg,#6b4b28,#292524 75%);border-top:2px solid #bda06d;box-shadow:8px 9px 18px #0003;}
- .hall-stair-person:hover .hall-step-face {border-color:#d5b577;transform:translateY(-3px);}
+.hall-stair-grid {
+  display: grid;
+  gap: 12px;
+  align-items: start;
 }
-@media(prefers-reduced-motion:reduce){.hall-stair-person:hover .hall-step-face{transform:none;}}
+.hall-step-face {
+  display: grid;
+  grid-template-columns: 40px 64px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.hall-step-face > [role="img"],
+.hall-step-face > img {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+.hall-step-face > strong,
+.hall-step-face > span:not(:first-child) {
+  grid-column: 3;
+  margin-top: 0;
+}
+.hall-step-face > span:first-child {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+}
+.hall-step-base {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .hall-stair-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    direction: rtl;
+    gap: 10px;
+  }
+  .hall-stair-person {
+    direction: ltr;
+    padding-top: calc(var(--stair) * 26px);
+    min-width: 0;
+  }
+  .hall-step-face {
+    display: block;
+    min-height: 260px;
+  }
+  .hall-step-face > img,
+  .hall-step-face > [role="img"] {
+    width: 100%;
+  }
+  .hall-step-face > strong {
+    margin-top: 12px;
+  }
+  .hall-step-base {
+    display: block;
+    height: calc((5 - var(--stair)) * 26px + 18px);
+    border-radius: 0 0 12px 12px;
+    margin: 0 7px;
+    background: linear-gradient(125deg, #6b4b28, #292524 75%);
+    border-top: 2px solid #bda06d;
+    box-shadow: 8px 9px 18px #0003;
+  }
+  .hall-stair-person:hover .hall-step-face {
+    border-color: #d5b577;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hall-stair-person:hover .hall-step-face {
+    transform: none;
+  }
+}
 
 /* Storyboard refresh: local palette and compact recognition surfaces. */
-.hall-refreshed { background:#F7F5F1; border-radius:16px; padding:4px; color:#151310; }
-.hall-refreshed button[data-slot=button] { --primary:#C54108; }
-.hall-compact-card,.hall-cultural,.hall-medal-card,.hall-step-face {transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;}
-.hall-compact-card:hover,.hall-medal-card:hover {transform:translateY(-3px);box-shadow:0 8px 22px #15131012;border-color:#C4A064;}
-.hall-cultural:hover {box-shadow:0 0 24px #C4A06424;}
-.hall-welcome-light {background:radial-gradient(ellipse at 78% 40%,#C4A06425,transparent 50%),linear-gradient(115deg,transparent 30%,#C4A06415 50%,transparent 70%);background-size:100% 100%,220% 100%;animation:hallWelcomeLight 12s ease-in-out infinite alternate;}
-.hall-hero-trophy {animation:hallTrophyFloat 6s ease-in-out infinite;}
-.hall-gold-particle {animation:hallParticle 5s ease-in-out infinite;}
-.hall-stair-refined .hall-stair-person {animation:hallReveal .45s ease-out both;}
-@keyframes hallWelcomeLight {to{background-position:0 0,100% 0;}}
-@keyframes hallTrophyFloat {50%{transform:translateY(-7px) rotate(2deg);}}
-@keyframes hallParticle {0%,100%{opacity:.25;transform:translateY(5px);}50%{opacity:.9;transform:translateY(-8px);}}
-@media(min-width:1024px){
- .hall-stair-grid.hall-stair-refined {direction:ltr;}
- .hall-stair-refined .hall-stair-person {padding-top:calc(var(--stair) * 12px);}
- .hall-stair-refined .hall-step-face {min-height:235px;}
- .hall-stair-refined .hall-step-face > img,.hall-stair-refined .hall-step-face > [role=img] {width:64px;height:64px;margin:0 auto 8px;border-radius:999px;}
- .hall-stair-refined .hall-step-base {height:calc((5 - var(--stair)) * 12px + 15px);background:linear-gradient(125deg,#C4A064,#292521 85%);}
- .hall-stair-refined .hall-step-face {text-align:center;}
+.hall-refreshed {
+  background: #f7f5f1;
+  border-radius: 16px;
+  padding: 4px;
+  color: #151310;
 }
-@media(prefers-reduced-motion:reduce){.hall-welcome-light,.hall-hero-trophy,.hall-gold-particle,.hall-stair-refined .hall-stair-person{animation:none!important;}.hall-compact-card,.hall-cultural,.hall-medal-card,.hall-step-face{transition:none!important;transform:none!important;}}
-.hall-hero-trophy > svg {width:70%;height:70%;}
+.hall-refreshed button[data-slot="button"] {
+  --primary: #c54108;
+}
+.hall-compact-card,
+.hall-cultural,
+.hall-medal-card,
+.hall-step-face {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.hall-compact-card:hover,
+.hall-medal-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px #15131012;
+  border-color: #c4a064;
+}
+.hall-cultural:hover {
+  box-shadow: 0 0 24px #c4a06424;
+}
+.hall-welcome-light {
+  background:
+    radial-gradient(ellipse at 78% 40%, #c4a06425, transparent 50%),
+    linear-gradient(115deg, transparent 30%, #c4a06415 50%, transparent 70%);
+  background-size:
+    100% 100%,
+    220% 100%;
+  animation: hallWelcomeLight 12s ease-in-out infinite alternate;
+}
+.hall-hero-trophy {
+  animation: hallTrophyFloat 6s ease-in-out infinite;
+}
+.hall-gold-particle {
+  animation: hallParticle 5s ease-in-out infinite;
+}
+.hall-stair-refined .hall-stair-person {
+  animation: hallReveal 0.45s ease-out both;
+}
+@keyframes hallWelcomeLight {
+  to {
+    background-position:
+      0 0,
+      100% 0;
+  }
+}
+@keyframes hallTrophyFloat {
+  50% {
+    transform: translateY(-7px) rotate(2deg);
+  }
+}
+@keyframes hallParticle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(5px);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-8px);
+  }
+}
+@media (min-width: 1024px) {
+  .hall-stair-grid.hall-stair-refined {
+    direction: ltr;
+  }
+  .hall-stair-refined .hall-stair-person {
+    padding-top: calc(var(--stair) * 12px);
+  }
+  .hall-stair-refined .hall-step-face {
+    min-height: 235px;
+  }
+  .hall-stair-refined .hall-step-face > img,
+  .hall-stair-refined .hall-step-face > [role="img"] {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 8px;
+    border-radius: 999px;
+  }
+  .hall-stair-refined .hall-step-base {
+    height: calc((5 - var(--stair)) * 12px + 15px);
+    background: linear-gradient(125deg, #c4a064, #292521 85%);
+  }
+  .hall-stair-refined .hall-step-face {
+    text-align: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hall-welcome-light,
+  .hall-hero-trophy,
+  .hall-gold-particle,
+  .hall-stair-refined .hall-stair-person {
+    animation: none !important;
+  }
+  .hall-compact-card,
+  .hall-cultural,
+  .hall-medal-card,
+  .hall-step-face {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+.hall-hero-trophy > svg {
+  width: 70%;
+  height: 70%;
+}
+
+.hall-frame-photo {
+  background: linear-gradient(135deg, #c4a06488, #292521, #c4a06444);
+  box-shadow: 0 10px 45px #c4a06415;
+}
+.hall-digital-frame {
+  background:
+    radial-gradient(ellipse at 50% 28%, #c4a06420, transparent 65%), #151310;
+}
+.hall-frame-slide {
+  animation: hallFrameEnter 0.65s ease both;
+}
+@keyframes hallFrameEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hall-frame-slide {
+    animation: none !important;
+  }
+}
+
+/* Expand only the Hall surface; other module layouts keep their existing width. */
+#main-content:has(.hall-refreshed) {
+  max-width: 1600px;
+}

@@ -43,6 +43,7 @@ export async function renderSimulation(
     const { HomeWorkspace } = await import("../home/workspace");
     const { availableShortcuts } = await import("../home/model");
     const access = {
+      contract: v.contract,
       people: cap.management,
       dashboard: cap.management,
       management: cap.management,

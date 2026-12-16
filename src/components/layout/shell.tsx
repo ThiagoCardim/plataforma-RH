@@ -51,6 +51,7 @@ export async function Shell({
     employee = access.membership.contract_type !== "pj";
   const notificationAccess: HomeAccess = cap
     ? {
+        contract: view!.contract,
         people: cap.management,
         dashboard: cap.management,
         management: cap.management,
@@ -64,12 +65,15 @@ export async function Shell({
         recruitment: cap.recruitment,
       }
     : {
+        contract: ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+          access.membership.contract_type
+        ],
         people: hasPermission(access.permissions, "people.management.view"),
         dashboard: hasPermission(access.permissions, "people.dashboard.view"),
         management: realManagement,
         leader: realLeader,
         career: realManagement || employee,
-        pdi: realManagement || realLeader || employee,
+        pdi: realManagement || employee,
         performance: true,
         offboarding: realManagement || realLeader,
         recruitment: realManagement
@@ -108,14 +112,17 @@ export async function Shell({
   const navigation = (
     <Navigation
       simulation={!!view}
-      performance={cap?.performance ?? access.membership.contract_type !== "pj"}
-      career={cap?.career ?? access.membership.contract_type !== "pj"}
-      pdi={
-        cap
-          ? cap.pdi
-          : access.membership.contract_type !== "pj" ||
-            access.roles.includes("leadership")
+      performance={cap?.performance ?? true}
+      performanceLabel={
+        (view?.contract ??
+          ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+            access.membership.contract_type
+          ]) === "PJ"
+          ? "Qualidade das Entregas"
+          : "Avaliação de Desempenho"
       }
+      career={cap?.career ?? access.membership.contract_type !== "pj"}
+      pdi={cap ? cap.pdi : access.membership.contract_type !== "pj"}
       recruitment={
         cap
           ? cap.recruitment
@@ -169,7 +176,14 @@ export async function Shell({
         }
         header={
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-            <Breadcrumbs />
+            <Breadcrumbs
+              contract={
+                view?.contract ??
+                ({ clt: "CLT", intern: "Estágio", pj: "PJ" } as const)[
+                  access.membership.contract_type
+                ]
+              }
+            />
             <div className="flex shrink-0 items-center gap-2">
               {available && (
                 <ProfileSimulationSelector

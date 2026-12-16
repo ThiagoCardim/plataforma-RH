@@ -198,7 +198,7 @@ export type PerformanceState = {
 };
 export const evaluationLabel = (e: Pick<Evaluation, "template">, p: Member) =>
   p.contract === "PJ"
-    ? "Indicadores de Entregas Contratuais"
+    ? "Qualidade das Entregas"
     : `Desempenho ${e.template.kind}`;
 const evt = (ctx: Scope, text: string): Event => ({
   id: uid(),
@@ -858,7 +858,7 @@ export function eligible(cat: Category, p: Member) {
     (!cat.sector || cat.sector === p.sector) &&
     (cat.kind === "Liderança"
       ? p.isLeader && p.contract !== "PJ"
-      : !p.isLeader) &&
+      : !p.isLeader || p.contract === "PJ") &&
     (cat.kind !== "Comportamental" || p.contract !== "PJ")
   );
 }
