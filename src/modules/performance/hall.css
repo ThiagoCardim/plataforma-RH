@@ -287,3 +287,17 @@
 #main-content:has(.hall-refreshed) {
   max-width: 1600px;
 }
+
+/* Four columns when the available Hall surface allows readable cards. */
+.hall-award-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(208px, calc((100% - 30px) / 4))), 1fr)
+  );
+}
+#main-content:has(.hall-refreshed) {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}

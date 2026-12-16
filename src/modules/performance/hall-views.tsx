@@ -63,15 +63,15 @@ export function HallViews({
         key={a.id}
         aria-label={`Ver conquista de ${p.name}: ${a.category.name}, ${periodLabel(a.month)}`}
         onClick={() => open(a)}
-        className={`hall-compact-card flex min-w-0 flex-col items-center gap-3 rounded-2xl border p-4 text-center shadow-sm ${a.category.kind === "Comportamental" ? "hall-cultural border-[#C4A064]/60 bg-gradient-to-br from-[#151310] to-[#292521] text-white" : "border-stone-200 bg-white"}`}
+        className={`hall-compact-card flex min-w-0 flex-col items-center gap-2 rounded-xl border p-3 text-center shadow-sm ${a.category.kind === "Comportamental" ? "hall-cultural border-[#C4A064]/60 bg-gradient-to-br from-[#151310] to-[#292521] text-white" : "border-stone-200 bg-white"}`}
       >
         <Portrait
           photo={p.photo ?? a.photo}
           name={p.name}
-          className="aspect-square size-24 shrink-0 rounded-full ring-2 ring-[#C4A064]/30"
+          className="aspect-square size-16 shrink-0 rounded-full ring-2 ring-[#C4A064]/30"
         />
         <span className="min-w-0 flex-1">
-          <strong className="block text-base">{p.name}</strong>
+          <strong className="block text-sm">{p.name}</strong>
           <span
             className={`mt-0.5 block text-sm ${a.category.kind === "Comportamental" ? "text-stone-200" : "text-stone-600"}`}
           >
@@ -88,11 +88,7 @@ export function HallViews({
     );
   }
   function groups(rows: Award[]) {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        {rows.map(card)}
-      </div>
-    );
+    return <div className="hall-award-grid">{rows.map(card)}</div>;
   }
   function filterPanel() {
     return (

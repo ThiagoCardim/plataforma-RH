@@ -13,11 +13,13 @@ export function Modal({
   children,
   close,
   wide = false,
+  compact = false,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   wide?: boolean;
+  compact?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -30,7 +32,9 @@ export function Modal({
       onCancel={close}
       className={`m-auto max-h-[92dvh] ${wide ? "w-[min(1320px,97vw)]" : "w-[min(960px,96vw)]"} overflow-y-auto rounded-2xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/40`}
     >
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-card px-6 py-4">
+      <header
+        className={`sticky top-0 z-10 flex items-center justify-between border-b bg-card ${compact ? "gap-3 px-4 py-3" : "gap-4 px-6 py-4"}`}
+      >
         <h2 className="text-lg font-semibold">{title}</h2>
         <Button
           variant="ghost"
@@ -41,7 +45,7 @@ export function Modal({
           <X />
         </Button>
       </header>
-      <div className="p-5 md:p-7">{children}</div>
+      <div className={compact ? "p-4" : "p-5 md:p-7"}>{children}</div>
     </dialog>
   );
 }

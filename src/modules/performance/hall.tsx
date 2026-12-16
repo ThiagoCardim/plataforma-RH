@@ -5,7 +5,6 @@ import {
   Plus,
   Play,
   MoreHorizontal,
-  Settings,
   ArrowUp,
   ArrowDown,
   Eye,
@@ -88,7 +87,7 @@ export function HallWorkspace({
   };
   if (!ready) return <p role="status">Carregando reconhecimentos…</p>;
   return (
-    <div className="hall-refreshed min-w-0 space-y-4">
+    <div className="hall-refreshed min-w-0 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Hall de Destaques</h1>
@@ -98,33 +97,9 @@ export function HallWorkspace({
         </div>
         {management && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              ref={trigger}
-              onClick={() => setManage(true)}
-            >
+            <Button size="sm" ref={trigger} onClick={() => setManage(true)}>
               <Play size={16} />
               Modo Cerimônia
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                setManage(true);
-                setDraft({ month: ceremonyMonth, order: pending.length + 1 });
-              }}
-            >
-              <Plus size={16} />
-              Preparar reconhecimento
-            </Button>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label="Gerenciar Hall de Destaques"
-              title="Gerenciar Hall de Destaques"
-              onClick={() => setManage(true)}
-            >
-              <Settings size={18} />
             </Button>
           </div>
         )}
@@ -180,13 +155,14 @@ export function HallWorkspace({
       {management && manage && (
         <Modal
           wide
+          compact
           title="Preparar cerimônia"
           close={() => {
             setManage(false);
             setDraft(undefined);
           }}
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <PeriodSelect
                 value={ceremonyMonth}
@@ -229,19 +205,19 @@ export function HallWorkspace({
               <span>{pending.length} preparados</span>
               <span>{prepared.length - pending.length} publicados</span>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {prepared.map((a) => {
                 const p = state.people.find((p) => p.id === a.person),
                   index = pending.findIndex((x) => x.id === a.id);
                 return (
                   <article
                     key={a.id}
-                    className="flex items-center gap-3 rounded-xl border bg-white p-3"
+                    className="flex items-center gap-2 rounded-xl border bg-white px-3 py-2"
                   >
                     <Portrait
                       photo={p?.photo || a.photo}
                       name={p?.name ?? "Profissional"}
-                      className="aspect-square size-12 shrink-0 rounded-full"
+                      className="aspect-square size-10 shrink-0 rounded-full"
                     />
                     <div className="min-w-0 flex-1">
                       <strong className="block text-sm">{p?.name}</strong>
@@ -390,6 +366,7 @@ export function HallWorkspace({
       )}
       {management && draft && (
         <Modal
+          compact
           title="Preparar reconhecimento"
           close={() => setDraft(undefined)}
         >
