@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/fields";
 import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
 import { Portrait } from "./ceremony";
-import { generalRanking, publishedAwards } from "./hall-model";
+import {
+  generalRanking,
+  publishedAwards,
+  ownPublishedAwards,
+} from "./hall-model";
 import { HallOverview, AchievementTotals } from "./hall-overview";
 import type { PerformanceState, Award } from "./model";
 import type { Scope } from "../career/model";
@@ -33,9 +37,9 @@ export function HallViews({
     [rankMonth, setRankMonth] = useState("");
   const published = publishedAwards(state),
     own = state.people.find((p) => p.user === scope.user),
-    mine = published
-      .filter((a) => a.person === own?.id)
-      .sort((a, b) => b.month.localeCompare(a.month) || a.order - b.order);
+    mine = ownPublishedAwards(state, scope).sort(
+      (a, b) => b.month.localeCompare(a.month) || a.order - b.order,
+    );
   const person = (a: Award) => state.people.find((p) => p.id === a.person),
     sectorName = (id: string) =>
       state.areas.find((a) => a.id === id)?.name ?? id;
@@ -401,7 +405,9 @@ export function HallViews({
       </header>
       <AchievementTotals
         awards={mine}
-        contract={own?.contract ?? scope.contract}
+        contract={
+          scope.contract === "PJ" ? "PJ" : (own?.contract ?? scope.contract)
+        }
       />
       <h3 className="font-semibold">Minha coleção</h3>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">

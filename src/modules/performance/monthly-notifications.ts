@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { loadLocalDemo } from "../local-demo/use-local-demo";
 import { periodLabel } from "@/components/ui/period-select";
-import { publishedAwards, type HallState } from "./hall-model";
+import { ownPublishedAwards, type HallState } from "./hall-model";
 import type { Scope } from "../career/model";
 import type { NotificationItem } from "../notifications/model";
 import {
@@ -53,12 +53,7 @@ export function useMonthlyNotifications(feed?: { key: string; scope: Scope }) {
             });
         }
         if (hall && hall.org === feed.scope.org) {
-          const own = hall.people.find(
-            (p) => p.user === feed.scope.user && p.org === feed.scope.org,
-          );
-          for (const a of publishedAwards(hall).filter(
-            (a) => a.person === own?.id,
-          ))
+          for (const a of ownPublishedAwards(hall, feed.scope))
             next.push({
               id: `hall-published:${a.id}`,
               kind: "Atividades",

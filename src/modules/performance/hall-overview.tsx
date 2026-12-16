@@ -17,6 +17,7 @@ import {
   generalRanking,
   latestPublishedMonth,
   publishedAwards,
+  ownPublishedAwards,
 } from "./hall-model";
 import type { Award, PerformanceState } from "./model";
 import type { Contract, Scope } from "../career/model";
@@ -213,7 +214,7 @@ export function HallOverview({
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
   const ranking = generalRanking(state).filter((r) => r.count > 0);
   const own = state.people.find((p) => p.user === scope.user),
-    mine = rows.filter((a) => a.person === own?.id);
+    mine = ownPublishedAwards(state, scope);
   return (
     <div className="space-y-4">
       <section className="hall-welcome relative isolate flex min-h-52 items-center overflow-hidden rounded-2xl bg-[#151310] px-6 py-7 text-white sm:px-8">
@@ -321,7 +322,9 @@ export function HallOverview({
         </header>
         <AchievementTotals
           awards={mine}
-          contract={own?.contract ?? scope.contract}
+          contract={
+            scope.contract === "PJ" ? "PJ" : (own?.contract ?? scope.contract)
+          }
         />
       </section>
     </div>

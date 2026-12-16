@@ -157,6 +157,20 @@ export function latestPublishedMonth(s: PerformanceState) {
       .at(-1) ?? ""
   );
 }
+/** Preserve explicit historical account bindings without reassigning an award to another person. */
+export function ownPublishedAwards(s: PerformanceState, c: Scope) {
+  assert(s.org === c.org, "Organização não autorizada.");
+  const ids = new Set(
+    s.people
+      .filter((p) => p.org === c.org && p.user === c.user)
+      .map((p) => p.id),
+  );
+  return publishedAwards(s).filter(
+    (a) =>
+      ids.has(a.person) &&
+      (c.contract !== "PJ" || a.category.kind === "Operacional"),
+  );
+}
 export function movePreparation(
   s: HallState,
   c: Scope,

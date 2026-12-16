@@ -377,3 +377,35 @@ describe("Ceremony release and public Hall", () => {
     ).toBe(publishedAwards(s).filter((a) => a.person === pj.id).length);
   });
 });
+
+it("preserves recognitions bound to historical IDs of the same account without including other accounts or cultural PJ results", async () => {
+  const { ownPublishedAwards } =
+    await import("@/modules/performance/hall-model");
+  const s = state(),
+    base = s.awards.find(
+      (a) => a.status === "Publicado" && a.category.kind === "Operacional",
+    )!;
+  const people = s.people.filter((p) => p.contract === "CLT").slice(0, 3);
+  s.people = s.people.map((p) =>
+    people.slice(0, 2).some((x) => x.id === p.id)
+      ? { ...p, user: employee.user }
+      : { ...p, user: "other-account" },
+  );
+  s.awards = people.map((p, i) => ({
+    ...structuredClone(base),
+    id: `owned-${i}`,
+    person: p.id,
+    category: {
+      ...base.category,
+      kind: i === 0 ? "Comportamental" : "Operacional",
+    },
+  }));
+  expect(ownPublishedAwards(s, employee).map((a) => a.id)).toEqual([
+    "owned-0",
+    "owned-1",
+  ]);
+  expect(
+    ownPublishedAwards(s, { ...employee, contract: "PJ" }).map((a) => a.id),
+  ).toEqual(["owned-1"]);
+  expect(s.awards).toHaveLength(3);
+});
