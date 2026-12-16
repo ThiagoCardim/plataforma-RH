@@ -66,3 +66,19 @@ A API Hostinger confirma a VPS no estado `running`. Não foi possível reinspeci
 4. Validar e publicar primeiro em homologação. Produção permanece sem alterações até autorização expressa.
 
 Não é necessário reconstruir Hall de Destaques ou os demais módulos para retomar. O próximo trabalho está na esteira de homologação e na conclusão da persistência da Base Central.
+
+## Tentativa de atualização do principal após autorização
+
+O usuário autorizou expressamente atualizar `https://rh.youconprojetos.com.br` agora e nas próximas entregas. AGENTS.md e PREVIEW.md registram a autorização permanente, que substitui as restrições anteriores de deploy nesse aplicativo; os limites de banco, autenticação e permissões da aplicação permanecem.
+
+Foi reutilizado o workflow SSH existente para uma inspeção sem alterações, com o ambiente GitHub `Production`, a chave já configurada e verificação da identidade SSH existente. Nenhuma credencial ou serviço foi recriado.
+
+- Revisão da inspeção: `3eb22f098ebfacf41d52273429d54085e93a30da`.
+- [Execução 49804263277](https://github.com/ThiagoCardim/plataforma-RH/actions/runs/49804263277): a conexão restrita foi confirmada, mas `docker service inspect youcon-people` foi recusado. O job encerrou com falha antes de qualquer comando de atualização.
+- Não há chave SSH local disponível nem um workflow existente que publique no principal. O workflow do primeiro deploy continua destinado somente ao preview e não foi executado novamente.
+- A solicitação de acesso HTTPS aos domínios pela configuração do ambiente foi negada pela configuração publicada. Não houve tentativa de contornar essa restrição. Isso limita a verificação direta do domínio neste ambiente.
+- Não foi possível registrar a imagem atual do principal ou confirmar o método de atualização. Portanto, não houve publicação nem alteração de serviço, Traefik, banco, autenticação ou permissões.
+
+**Dependência para concluir:** o responsável pela infraestrutura deve disponibilizar no mecanismo SSH restrito existente uma operação de consulta e atualização de imagem para o serviço `youcon-people`, incluindo consulta da imagem anterior e verificação de convergência. Não é necessário fornecer chaves na conversa, liberar shell geral, recriar credenciais ou conceder acesso ao banco. O protocolo/comando suportado deve ser documentado para o workflow poder utilizá-lo sem adivinhação. A autorização do usuário já existe; a dependência é técnica.
+
+A imagem candidata com o Hall reformulado continua sendo `ghcr.io/thiagocardim/plataforma-rh@sha256:ea1782c41ebd363f85c2c502a6c2b1431ca34fdaaa1de11572f81d2d13b34f8b`, da revisão `8fcebe0`, cujas validações e publicação foram comprovadas acima. Após liberar o caminho restrito para o principal, verificar se permanece a candidata correta, registrar a imagem anterior, publicar e verificar o domínio antes de afirmar a entrega.
