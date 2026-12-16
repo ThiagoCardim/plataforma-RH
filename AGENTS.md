@@ -22,36 +22,20 @@ O pedido desta etapa autoriza as telas da Base Central de Pessoas com dados fict
 
 Nenhuma escrita, alteração de schema, Auth, RLS, Storage, grants ou configuração do Supabase está autorizada. Sem novo Supabase, merge ou produção. Preview protegida e PR em rascunho estão autorizados. Cadastro demonstrativo não usa armazenamento persistente nem altera a conta autenticada.
 
-## Homologação — autorização permanente (26/11/2026)
+## Infraestrutura vigente e validação — Hostinger
 
-O usuário autorizou permanentemente a atualização automática do link fixo **https://youcon-people-preview.vercel.app** após cada implementação ou ajuste solicitado. **Não solicitar nova autorização por entrega.** Esta orientação substitui exclusivamente as exigências anteriores de aprovação manual por versão para trocar esse alias; não substitui aprovações de conteúdo, decisões de negócio ou autorizações de outros ambientes. Preservá-la ao trabalhar em outras branches. Fluxo detalhado: [docs/PREVIEW.md](docs/PREVIEW.md).
+**Autorização permanente atual — domínio principal:** o usuário determinou expressamente: “Então atualize o domínio principal agora e nas próximas atualizações”. Após concluir cada implementação solicitada e passar pelas validações, publicar automaticamente em **https://rh.youconprojetos.com.br**, serviço `youcon-people`, sem solicitar nova aprovação de deploy por entrega. Esta autorização substitui os vetos anteriores à publicação nesse serviço e a homologação como destino final. Não autoriza merges, alterações no Supabase, autenticação, permissões da aplicação, outros serviços ou sistemas. Preservar a imagem anterior para recuperação, login e configuração do serviço. Confirmar digest/revisão, convergência e verificações HTTPS antes de afirmar que o domínio principal foi atualizado. Não confundir sucesso do preview com sucesso no principal. Reutilizar GitHub Actions, GHCR e SSH existentes; se o acesso restrito não permitir o serviço principal, informar a limitação técnica sem contornar a restrição ou recriar credenciais.
 
-Ao concluir cada tarefa:
+Esta orientação substitui as instruções anteriores de deploy na Vercel e a dispensa de testes automatizados durante a prototipagem. Referências antigas à Vercel em documentos históricos não são instruções de publicação atuais.
 
-1. Executar e registrar validações proporcionais à alteração. Não usar dados reais ou o Supabase compartilhado para testes.
-2. Preparar o commit exato em branch de funcionalidade, sem merge. Confirmar deployment **READY**, SHA, branch, equipe/projeto corretos e ambiente **Preview**; nunca escolher apenas o deployment mais recente, um build em andamento ou produção.
-3. Conferir a proteção existente, os guardas/autenticação da aplicação e o destino anterior do alias. Não desabilitar login, modificar permissões, gerar links/tokens de bypass ou usar links de compartilhamento que contornem a proteção.
-4. Satisfeitas as verificações obrigatórias, apontar **somente** `youcon-people-preview.vercel.app` ao deployment validado, sem pedir confirmação. Se já estiver correto, verificar e manter a atribuição, sem operação redundante.
-5. Reconsultar o alias e a proteção, confirmar que produção permanece inalterada e conservar o deployment anterior para recuperação. Informar resumidamente as alterações, as validações e o link fixo atualizado.
-
-Se qualquer validação obrigatória falhar ou não puder ser confirmada, manter a versão anterior e informar o impedimento; não publicar uma versão alternativa silenciosamente. Se a troca falhar, verificar o destino efetivo antes de agir e, se necessário, recuperar apenas o alias de Preview para o deployment anterior conhecido. Não usar promoção/rollback de produção.
-
-**Limites absolutos:** esta autorização é exclusiva da homologação. Não autoriza alterações no Supabase, Auth/RLS/grants/dados remotos, produção, portal operacional, outra aplicação, permissões de acesso, migrations/seeds ou merges. Não ampliar a automação para esses alvos.
-
-## Prototipagem — validação essencial e economia de processamento (26/11/2026)
-
-Regra permanente para a fase atual de prototipagem, válida nas próximas implementações e ajustes:
-
-- Não criar novos testes automatizados de rotina.
-- Não executar suítes completas de testes ou de navegador a cada implementação.
-- Realizar somente verificações essenciais de compilação, segurança e publicação, proporcionais à alteração, além de testes pontuais quando indispensáveis. Não ampliar nem repetir verificações sem necessidade concreta.
-- A validação funcional e visual será realizada manualmente pelo usuário na homologação.
-- Reservar testes abrangentes para as etapas de integração e pré-produção.
-- Preservar os testes existentes e todas as regras de segurança, autenticação, autorização e proteção de ambientes.
-
-Priorizar economia de processamento, implementação objetiva e entregas rápidas. Esta regra delimita as validações proporcionais do fluxo de homologação e prevalece sobre orientações anteriores que determinem testes abrangentes por entrega durante a prototipagem. Não dispensa as verificações essenciais de publicação: deployment READY, SHA/branch/projeto/equipe corretos, proteção de acesso preservada e produção inalterada.
-
-Para esta alteração exclusivamente de instruções, não executar testes, criar deployment ou atualizar o alias de homologação. Manter a versão publicada existente; não fazer push que dispare deployment para esta alteração.
+- Repositório: `ThiagoCardim/plataforma-RH`. Branch atual de desenvolvimento: `feat/people-supabase-persistence`. Consultar os commits remotos e preservar alterações existentes antes de desenvolver; não reiniciar o projeto nem fazer merges.
+- Hospedagem: VPS Hostinger, Docker Swarm e Traefik. Homologação: **https://rh-preview.youconprojetos.com.br**, serviço `youcon-people-preview`. Produção: **https://rh.youconprojetos.com.br**, serviço `youcon-people`.
+- Não direcionar novos deploys à Vercel. Reutilizar GitHub Actions, imagens privadas no GHCR e conexão SSH restrita existentes. Não recriar credenciais, servidores, serviços ou pipelines sem necessidade.
+- Todas as novas versões devem passar pelos testes automatizados e validação TypeScript existentes, build Docker e verificação de inicialização antes de serem publicadas. Homologação pode ser usada como validação intermediária; a entrega final deve chegar ao domínio principal autorizado. Não criar testes de rotina sem necessidade nem executar suítes extensas de navegador a cada ajuste; preservar e complementar testes quando o comportamento alterado exigir.
+- A autorização permanente de atualização do domínio principal está vigente, sem nova confirmação por entrega. Não confundir o sucesso do build/publicação da imagem com atualização do serviço: verificar SHA/digest, conclusão do deploy, convergência do serviço e acesso protegido. Se faltar uma verificação obrigatória, informar o impedimento e preservar a versão anterior.
+- **O deploy do aplicativo no serviço principal está autorizado permanentemente para as entregas solicitadas.** Essa autorização não permite alterações no Supabase, autenticação, permissões, portal operacional, outros serviços ou aplicações.
+- Supabase compartilhado: YouCon SP, projeto `rytpjxmauvpbyhgtlzyt`, schema `youcon_people`. As tabelas da Base Central já existentes devem ser reaproveitadas. Não inserir dados fictícios no banco real nem executar SQL de revisão novamente por presumir que as tabelas não existem. Preservar RLS, demais schemas e sistemas. Escritas ou mudanças remotas continuam dependendo de autorização específica.
+- A etapa de diagnóstico foi concluída. O pedido atual autoriza atualizar o serviço principal com a versão validada e adotar esse destino nas próximas entregas; não autoriza gravações no banco. Ver [docs/INFRASTRUCTURE_STATUS.md](docs/INFRASTRUCTURE_STATUS.md) e [docs/PREVIEW.md](docs/PREVIEW.md).
 
 ## Simulação global de perfis — homologação (01/12/2026)
 

@@ -1,4 +1,4 @@
-name: Hostinger SSH connectivity
+name: Hostinger deployment access inspection
 on:
   push:
     branches: [feat/people-supabase-persistence]
@@ -10,8 +10,9 @@ jobs:
   ssh-check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    environment: Production
     steps:
-      - name: Verify restricted SSH connection
+      - name: Inspect existing main service without changes
         shell: bash
         env:
           DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -23,6 +24,18 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$tmp/key"
           printf '%s\n' '31.97.246.235 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEk3IGMGXq4TixIr/vZBuQpwO2m8apQB/DSiYsLPfWZo' > "$tmp/known_hosts"
-          result=$(ssh -T -i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=15 deploy-people@31.97.246.235 check)
-          test "$result" = YOUCON_PEOPLE_SSH_OK
-          echo "Restricted SSH connectivity verified."
+          ssh_args=(-T -i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=15 deploy-people@31.97.246.235)
+          result=$(printf 'check\n' | ssh "${ssh_args[@]}")
+          case "$result" in
+            YOUCON_PEOPLE_SSH_OK|YOUCON_PEOPLE_DEPLOY_OK) echo 'Existing restricted SSH verified.' ;;
+            *) echo '::error::Unexpected restricted SSH response.'; exit 1 ;;
+          esac
+          if ! image=$(ssh "${ssh_args[@]}" "docker service inspect youcon-people --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'"); then
+            echo '::error::Existing SSH access cannot inspect the main service. No service update was attempted.'
+            exit 1
+          fi
+          if [[ ! "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9./:@_-]*$ ]]; then
+            echo '::error::No main-service image was confirmed. No service update was attempted.'
+            exit 1
+          fi
+          printf 'Main-service current image: %s\n' "$image" >> "$GITHUB_STEP_SUMMARY"

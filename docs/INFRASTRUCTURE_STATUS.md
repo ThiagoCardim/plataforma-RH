@@ -1,0 +1,68 @@
+# Diagnóstico da retomada — YouCon People
+
+**Correção de destino após o diagnóstico:** o usuário informou que as entregas devem chegar a `https://rh.youconprojetos.com.br`, serviço `youcon-people`. As evidências abaixo comprovam somente o deploy em `youcon-people-preview`. Não comprovam atualização do domínio principal. A prioridade de infraestrutura passa a ser validar e concluir o caminho de publicação para o serviço principal indicado, sem tratar o preview como entrega final.
+
+Registro histórico da sincronização solicitada pelo usuário. Posteriormente, o usuário autorizou expressamente publicar o aplicativo no serviço principal agora e nas próximas entregas. Essa autorização não inclui gravações no Supabase, mudanças na autenticação ou permissões da aplicação. O fluxo vigente está em PREVIEW.md e AGENTS.md.
+
+## Código sincronizado
+
+- Repositório: `ThiagoCardim/plataforma-RH`.
+- Branch local e remota: `feat/people-supabase-persistence`.
+- Revisão sincronizada: `291f2e6cc0bd91d0b0216ea7b0523a9ec3c994fa`.
+- Última revisão desta conversa: `e8cc528d4dc886c5c700947111646946881e3fd0`, da reformulação visual do Hall de Destaques.
+- Comparação: 13 commits novos, zero commits exclusivos da versão anterior; evolução linear, sem conflito de histórico. Nenhum merge ou reset executado.
+- Os commits externos modificam 14 arquivos: infraestrutura Docker/Actions, testes, tipagem Supabase, SQL de revisão e adaptador de leitura da Base de Pessoas. Os módulos visuais anteriores, incluindo Hall de Destaques, foram preservados.
+- A pasta local não rastreada `scripts/` já existia e foi preservada. As únicas edições desta retomada são instruções e este diagnóstico; sem commit, push ou novo deploy.
+
+## Alterações externas concluídas
+
+| Área | Estado verificado |
+| --- | --- |
+| Docker | Dockerfile e exclusões do contexto versionados |
+| Qualidade | Workflow com TypeScript, testes, build Docker e smoke test de `/login` |
+| Imagens | Publicação privada no GHCR com tag do commit e digest registrado |
+| SSH | Workflow de conexão restrita e primeiro deploy de homologação bem-sucedidos |
+| Persistência | Tipos de três tabelas e função de leitura real com guarda de RH/Diretoria, organização e bloqueio da simulação |
+| Banco | Metadados confirmam as três tabelas reais em `youcon_people`, RLS habilitada e políticas de leitura/inserção/atualização baseadas na permissão existente |
+
+Consulta ao Supabase limitada aos catálogos das tabelas `person_records`, `person_contracts` e `registry_settings`. Não foram lidos registros de profissionais nem executadas escritas, migrações ou alterações de permissões.
+
+## Evidências de validação e publicação
+
+- [Build e publicação da imagem — execução 49583513192](https://github.com/ThiagoCardim/plataforma-RH/actions/runs/49583513192): sucesso em TypeScript, **378 testes / 26 arquivos**, build Docker, inicialização e publicação GHCR.
+- Commit da imagem: `8fcebe0ed619ae35ec0abede6e37aaa18b718fa8`.
+- Digest: `sha256:ea1782c41ebd363f85c2c502a6c2b1431ca34fdaaa1de11572f81d2d13b34f8b`.
+- [Primeiro deploy — execução 49621485470](https://github.com/ThiagoCardim/plataforma-RH/actions/runs/49621485470): sucesso; log confirma `Service youcon-people-preview converged` com uma tarefa em execução. O workflow usa o mesmo digest da imagem validada.
+- O commit `291f2e6` contém o workflow do primeiro deploy; a imagem implantada foi construída em `8fcebe0`. Os commits intermediários alteram somente workflows, sem mudança no código da aplicação.
+- [Verificação isolada da revisão sincronizada — execução 49621485536](https://github.com/ThiagoCardim/plataforma-RH/actions/runs/49621485536): sucesso.
+- Nesta retomada: `npm run typecheck` passou; os três arquivos de testes de persistência, RLS e preservação do banco compartilhado passaram (**25 testes**), usando PGlite efêmero local. Nenhum teste novo foi criado.
+
+A API Hostinger confirma a VPS no estado `running`. Não foi possível reinspecionar os serviços Swarm pela operação de projetos Compose disponível no conector. O acesso HTTPS direto à homologação foi bloqueado pelo proxy deste ambiente (`CONNECT 403`), antes de alcançar o aplicativo. Portanto, os logs comprovam a publicação histórica, mas não substituem uma inspeção atual de réplicas, Traefik, certificado, login e serviço de produção. Nenhuma conclusão de indisponibilidade do site é inferida desse bloqueio.
+
+## Pendências identificadas
+
+### Deploy contínuo
+
+- O build é acionado por determinados caminhos na branch atual e publica a imagem, sem executar o deploy.
+- O workflow `hostinger-preview-first-deploy.yml` só dispara quando seu próprio arquivo muda e utiliza digest fixo. Ainda não entrega automaticamente as próximas versões.
+- Falta conectar explicitamente a imagem aprovada ao deploy restrito de homologação, garantir validações da mesma revisão, conferir a imagem/revisão após a atualização e preservar recuperação para o digest anterior.
+- Os filtros de caminhos do build precisam ser revisados para não ignorar mudanças relevantes de configuração ou arquivos públicos.
+- Não há workflow versionado para produção. Sua preparação e principalmente sua execução devem respeitar a autorização específica do usuário.
+
+### Persistência da Base Central
+
+- `src/modules/people/real-registry.server.ts` existe, mas `readRealRegistry()` não é chamado pelas rotas. O layout de Colaboradores continua utilizando `DemoProvider` e armazenamento local.
+- Não há ações de criação/edição real desses cadastros conectadas à interface. Cadastro, vínculos, configurações e relacionamentos ainda precisam de um fluxo consistente de leitura e gravação autorizado.
+- O mapeamento novo ainda retorna foto, documentos, histórico e snapshots vazios. Ele não deve substituir o cadastro demonstrativo indiscriminadamente nem apagar informações existentes ao salvar.
+- A leitura tem limite explícito de 1.000 registros por consulta e interrompe em vez de carregar uma base incompleta; paginação será necessária para ultrapassar esse limite.
+- O SQL em `supabase/review/people-persistence-stage-01.sql` continua identificado como rascunho não aplicado, embora as tabelas já existam no banco. Reconciliar a documentação e as restrições reais antes de qualquer alteração; não reaplicar o script.
+- O simulador ainda depende de `VERCEL_ENV=preview`. A disponibilidade efetiva na VPS não foi confirmada; verificar a configuração existente e planejar eventual adaptação sem alterar permissões reais.
+
+## Ponto exato de retomada
+
+1. Finalizar a ligação entre build validado e deploy contínuo **somente de homologação**, reutilizando os workflows, GHCR, SSH e serviço existentes. Conferir a disponibilidade e o login pelo novo domínio antes de considerar a esteira completa.
+2. Conectar a leitura real da Base de Pessoas à interface autorizada, mantendo simulação e exemplos locais isolados. Preservar fotos, documentos, histórico e configurações; não usar exemplos como fallback para falhas da base real.
+3. Mediante autorização do escopo de gravação, concluir cadastro e edição persistentes de pessoas, vínculos e configurações, com validações de organização, hierarquia e RLS e testes isolados. Não popular o banco com fixtures.
+4. Validar e publicar primeiro em homologação. Produção permanece sem alterações até autorização expressa.
+
+Não é necessário reconstruir Hall de Destaques ou os demais módulos para retomar. O próximo trabalho está na esteira de homologação e na conclusão da persistência da Base Central.
