@@ -24,13 +24,19 @@ O usuário autorizou atualizar o domínio principal agora e nas próximas implem
 5. Conferir digest/revisão, convergência do serviço e HTTPS/login antes de declarar a atualização concluída. Se uma verificação obrigatória ou acesso faltar, preservar a versão anterior e informar o impedimento. Recuperar somente o serviço autorizado caso seja necessário, sem alterar dados.
 6. Informar o resultado e o link principal, sem pedir nova aprovação de deploy por entrega. Não afirmar publicação com base apenas no build, envio ao GHCR ou sucesso no preview.
 
-## Infraestrutura existente e limite atual
+## Fluxo preparado e ajuste administrativo necessário
 
-- `hostinger-image-build.yml` valida e publica imagens nos pushes aplicáveis da branch atual, mas não atualiza serviços.
-- `hostinger-preview-first-deploy.yml` realizou o primeiro deploy somente em preview, com digest fixo. Não o executar como se publicasse no principal.
-- `hostinger-ssh-check.yml` verifica o acesso restrito; a inspeção do principal deve falhar sem mudanças quando a chave/handler não permitir essa operação.
-- Não recriar credenciais, servidores ou serviços. Não ampliar o acesso SSH para contornar uma recusa. Se o handler existente atingir apenas preview, a operação principal depende de disponibilizar esse caminho de deploy.
-- O proxy deste ambiente não permite consultar diretamente os novos domínios; isso é uma limitação de verificação, não evidência de falha do aplicativo.
+- `hostinger-image-build.yml` executa TypeScript, testes, build Docker e smoke test, publica a imagem por SHA e entrega seu digest ao job `deploy-main` da mesma execução. Os pushes pertinentes à branch atual e o acionamento manual dessa branch usam esse fluxo. A concorrência não interrompe um deploy ativo.
+- `deploy-main` usa o ambiente GitHub `Production` e `.github/scripts/deploy-main.sh`. Antes de enviar a imagem, exige a resposta exata `YOUCON_PEOPLE_MAIN_DEPLOY_OK` do handler e verifica HTTPS/login no domínio principal. Enquanto o servidor responder com a confirmação antiga, encerra sem enviar digest e sem atualizar qualquer serviço.
+- O handler atualizado registra imagem anterior e atual e espera a convergência do Docker. O workflow confere o digest aplicado e o redirecionamento da rota protegida para login. Falhas de atualização ou verificações posteriores tentam recuperar somente a imagem anterior registrada, pelo mesmo protocolo restrito, e verificam a recuperação.
+- `hostinger-ssh-check.yml` foi corrigido: consulta apenas o protocolo `check`, sem pedir shell ou Docker direto. Não repete o diagnóstico incompatível com a chave restrita.
+- `hostinger-preview-first-deploy.yml` foi desativado para impedir o reenvio do seu digest fixo depois da troca de destino do handler. Os serviços existentes não foram removidos.
+
+O administrador confirmou que o handler aponta para `youcon-people-preview` e que a chave tem permissão de executar somente esse handler sem argumentos. O ajuste de destino e dos marcadores é feito **uma única vez no terminal administrativo da VPS**, com o arquivo [enable-main-handler.py](hostinger/enable-main-handler.py). O script preserva a estrutura e validações existentes, cria backup, valida a sintaxe e mantém proprietário e permissões do arquivo. Interrompe sem alterações se a estrutura esperada divergir. Não executa deploy, não altera chaves nem sudoers.
+
+Após aplicar esse ajuste, rodar a verificação SSH somente de leitura e reexecutar o job de deploy da execução de build validada. Não repetir build/testes se o mesmo digest já tiver sido aprovado e somente o handler tiver sido corrigido. Confirmar os resultados antes de declarar a automação concluída.
+
+A consulta administrativa enviada pelo usuário confirma que o principal já usa a imagem `sha256:ea1782c41ebd363f85c2c502a6c2b1431ca34fdaaa1de11572f81d2d13b34f8b`, com o novo Hall. Isso é distinto da conclusão do deploy automático. O proxy local continua bloqueando os domínios; as verificações HTTPS do deploy rodam no runner GitHub, sem contornar essa política local.
 
 ## Limites
 

@@ -2,18 +2,20 @@ name: Hostinger image build
 on:
   push:
     branches: [feat/people-supabase-persistence]
-    paths: ['.github/workflows/hostinger-image-build.yml', 'Dockerfile', '.dockerignore', 'src/**', 'tests/**', 'package*.json', 'next.config.ts']
+    paths: ['.github/workflows/hostinger-image-build.yml', '.github/scripts/**', 'Dockerfile', '.dockerignore', 'src/**', 'public/**', 'tests/**', 'package*.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.*', 'eslint.config.*', 'vitest.config.*']
   workflow_dispatch:
 permissions:
   contents: read
   packages: write
 concurrency:
   group: people-image-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
@@ -51,7 +53,8 @@ jobs:
           done
           exit 1
       - name: Publish validated image by commit
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/people-supabase-persistence'
+        id: publish
+        if: github.ref == 'refs/heads/feat/people-supabase-persistence'
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,4 +67,27 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag youcon-people:ci "$image:$GITHUB_SHA"
           docker push "$image:$GITHUB_SHA"
-          docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$image@" | tee -a "$GITHUB_STEP_SUMMARY"
+          reference=$(docker image inspect "$image:$GITHUB_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -E "^${image}@sha256:[a-f0-9]{64}$")
+          digest=${reference#"$image@"}
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Validated image for %s: %s\n' "$GITHUB_SHA" "$reference" >> "$GITHUB_STEP_SUMMARY"
+  deploy-main:
+    needs: build
+    if: github.ref == 'refs/heads/feat/people-supabase-persistence' && needs.build.outputs.digest != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    environment:
+      name: Production
+      url: https://rh.youconprojetos.com.br
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy validated digest to the main service and verify login
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY }}
+          DEPLOY_DIGEST: ${{ needs.build.outputs.digest }}
+        run: bash .github/scripts/deploy-main.sh

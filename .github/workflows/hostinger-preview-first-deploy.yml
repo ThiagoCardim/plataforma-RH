@@ -1,8 +1,6 @@
 name: Hostinger preview first deployment
 on:
-  push:
-    branches: [feat/people-supabase-persistence]
-    paths: ['.github/workflows/hostinger-preview-first-deploy.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -10,6 +8,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preview:
+    # Retired: the restricted handler is being moved to the main service.
+    # Keep the historical workflow from sending its old hardcoded digest.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

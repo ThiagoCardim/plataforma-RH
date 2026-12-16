@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 3
     environment: Production
     steps:
-      - name: Inspect existing main service without changes
+      - name: Verify restricted main-service protocol without changes
         shell: bash
         env:
           DEPLOY_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -26,16 +26,8 @@ jobs:
           printf '%s\n' '31.97.246.235 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEk3IGMGXq4TixIr/vZBuQpwO2m8apQB/DSiYsLPfWZo' > "$tmp/known_hosts"
           ssh_args=(-T -i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known_hosts" -o ConnectTimeout=15 deploy-people@31.97.246.235)
           result=$(printf 'check\n' | ssh "${ssh_args[@]}")
-          case "$result" in
-            YOUCON_PEOPLE_SSH_OK|YOUCON_PEOPLE_DEPLOY_OK) echo 'Existing restricted SSH verified.' ;;
-            *) echo '::error::Unexpected restricted SSH response.'; exit 1 ;;
-          esac
-          if ! image=$(ssh "${ssh_args[@]}" "docker service inspect youcon-people --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'"); then
-            echo '::error::Existing SSH access cannot inspect the main service. No service update was attempted.'
+          if [[ "$result" != YOUCON_PEOPLE_MAIN_DEPLOY_OK ]]; then
+            echo '::error::The restricted handler has not confirmed the main-service protocol. No update was attempted.'
             exit 1
           fi
-          if [[ ! "$image" =~ ^[a-zA-Z0-9][a-zA-Z0-9./:@_-]*$ ]]; then
-            echo '::error::No main-service image was confirmed. No service update was attempted.'
-            exit 1
-          fi
-          printf 'Main-service current image: %s\n' "$image" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Main-service restricted protocol verified. No update was attempted.' >> "$GITHUB_STEP_SUMMARY"
