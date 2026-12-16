@@ -24,7 +24,7 @@ O usuário autorizou atualizar o domínio principal agora e nas próximas implem
 5. Conferir digest/revisão, convergência do serviço e HTTPS/login antes de declarar a atualização concluída. Se uma verificação obrigatória ou acesso faltar, preservar a versão anterior e informar o impedimento. Recuperar somente o serviço autorizado caso seja necessário, sem alterar dados.
 6. Informar o resultado e o link principal, sem pedir nova aprovação de deploy por entrega. Não afirmar publicação com base apenas no build, envio ao GHCR ou sucesso no preview.
 
-## Fluxo preparado e ajuste administrativo necessário
+## Fluxo operacional confirmado
 
 - `hostinger-image-build.yml` executa TypeScript, testes, build Docker e smoke test, publica a imagem por SHA e entrega seu digest ao job `deploy-main` da mesma execução. Os pushes pertinentes à branch atual e o acionamento manual dessa branch usam esse fluxo. A concorrência não interrompe um deploy ativo.
 - `deploy-main` usa o ambiente GitHub `Production` e `.github/scripts/deploy-main.sh`. Antes de enviar a imagem, exige a resposta exata `YOUCON_PEOPLE_MAIN_DEPLOY_OK` do handler e verifica HTTPS/login no domínio principal. Enquanto o servidor responder com a confirmação antiga, encerra sem enviar digest e sem atualizar qualquer serviço.
@@ -32,11 +32,20 @@ O usuário autorizou atualizar o domínio principal agora e nas próximas implem
 - `hostinger-ssh-check.yml` foi corrigido: consulta apenas o protocolo `check`, sem pedir shell ou Docker direto. Não repete o diagnóstico incompatível com a chave restrita.
 - `hostinger-preview-first-deploy.yml` foi desativado para impedir o reenvio do seu digest fixo depois da troca de destino do handler. Os serviços existentes não foram removidos.
 
-O administrador confirmou que o handler aponta para `youcon-people-preview` e que a chave tem permissão de executar somente esse handler sem argumentos. O ajuste de destino e dos marcadores é feito **uma única vez no terminal administrativo da VPS**, com o arquivo [enable-main-handler.py](hostinger/enable-main-handler.py). O script preserva a estrutura e validações existentes, cria backup, valida a sintaxe e mantém proprietário e permissões do arquivo. Interrompe sem alterações se a estrutura esperada divergir. Não executa deploy, não altera chaves nem sudoers.
+O ajuste administrativo foi aplicado na VPS e confirmado por `YOUCON_PEOPLE_MAIN_DEPLOY_OK`. O arquivo [enable-main-handler.py](hostinger/enable-main-handler.py) fica como referência do ajuste único; **não reaplicá-lo**. Chaves e sudoers foram preservados. O mecanismo mantém acesso somente ao script sem argumentos, sem shell geral.
 
-Após aplicar esse ajuste, rodar a verificação SSH somente de leitura e reexecutar o job de deploy da execução de build validada. Não repetir build/testes se o mesmo digest já tiver sido aprovado e somente o handler tiver sido corrigido. Confirmar os resultados antes de declarar a automação concluída.
+### Publicação principal comprovada
 
-A consulta administrativa enviada pelo usuário confirma que o principal já usa a imagem `sha256:ea1782c41ebd363f85c2c502a6c2b1431ca34fdaaa1de11572f81d2d13b34f8b`, com o novo Hall. Isso é distinto da conclusão do deploy automático. O proxy local continua bloqueando os domínios; as verificações HTTPS do deploy rodam no runner GitHub, sem contornar essa política local.
+[Execução 49807873685, tentativa 3](https://github.com/ThiagoCardim/plataforma-RH/actions/runs/49807873685): sucesso. O build aprovado da revisão `30bfdc8bb2ca0caea409e641c93cc910a84d4889` foi reutilizado, sem repetir testes ou compilação para retentar a publicação.
+
+- TypeScript, 378 testes, build Docker, smoke test e publicação GHCR aprovados.
+- Imagem aplicada: `ghcr.io/thiagocardim/plataforma-rh@sha256:d77ef0391e70cdbd43786df1f24f5e633d5a5a87a2ff268be49509d6d1ff5679`.
+- Imagem anterior preservada: `ghcr.io/thiagocardim/plataforma-rh@sha256:ea1782c41ebd363f85c2c502a6c2b1431ca34fdaaa1de11572f81d2d13b34f8b`.
+- Log confirma `Service youcon-people converged`, e o marcador da imagem efetiva corresponde ao digest aprovado.
+- As verificações de HTTPS, resposta 200 de `/login` e redirecionamento da rota protegida `/hall-de-destaques` para login passaram no runner GitHub. Não houve acesso autenticado aos dados reais para verificar telas.
+- Tentativas anteriores tiveram timeout SSH antes do envio da imagem. A verificação restrita passou e somente o job de deploy foi repetido, com sucesso. Não inferir falha do script de deploy a partir de um timeout de rede.
+
+O Hall reformulado está incluído nessa imagem. Próximas implementações seguem o mesmo fluxo automático no serviço principal após as validações. Não usar o workflow aposentado do primeiro preview.
 
 ## Limites
 
