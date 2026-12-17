@@ -7,10 +7,8 @@ import {
   ArrowUp,
   ArrowDown,
   Trash2,
-  Target,
-  Users,
-  Clock,
-  CheckCircle2,
+  CalendarDays,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +49,9 @@ import {
   checkin,
   finish,
 } from "./planning";
+
+import { PdiOverview } from "./overview";
+import { withVisualExamples } from "./visual-examples";
 
 type DirectoryPerson = Person & { photo?: string; active?: boolean };
 const date = (v: string) =>
@@ -170,7 +171,8 @@ export function PdiWorkspace({
         ]
       : local.value.people,
   };
-  const state = pdiProjection(fullState, scope);
+  const illustratedState = withVisualExamples(fullState);
+  const state = pdiProjection(illustratedState, scope);
   const people = (state.people as DirectoryPerson[]).filter(
     (p) => p.contract !== "PJ" && p.active !== false,
   );
@@ -226,7 +228,7 @@ export function PdiWorkspace({
     });
   function act(fn: (s: PdiState) => PdiState, message = "Salvo.") {
     try {
-      local.setValue(fn(fullState));
+      local.setValue(fn(illustratedState));
       setError("");
       setNotice(message);
       return true;
@@ -852,14 +854,14 @@ export function PdiWorkspace({
         const p = recentFor(person.id);
         return (
           <article
-            className="space-y-3 rounded-xl border bg-card p-4"
+            className="group relative space-y-3 overflow-hidden rounded-2xl border bg-card p-4 shadow-sm transition hover:border-primary/35 hover:shadow-md"
             key={person.id}
           >
             <div className="flex items-center gap-3">
               <Portrait
                 name={person.name}
                 photo={person.photo ?? ""}
-                className="size-12 rounded-xl"
+                className="size-14 rounded-2xl ring-2 ring-orange-100"
               />
               <div>
                 <h3 className="font-semibold">{person.name}</h3>
@@ -868,17 +870,26 @@ export function PdiWorkspace({
                 </p>
               </div>
             </div>
-            <Badge>{p ? planLabel(p) : "Sem PDI ativo"}</Badge>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!p || planLabel(p) === "Vencido" ? "bg-orange-50 text-orange-800" : activePlan(p) ? "bg-emerald-50 text-emerald-800" : p.status === "Em aprovação" ? "bg-blue-50 text-blue-800" : "bg-muted text-stone-700"}`}
+              >
+                {p ? planLabel(p) : "Sem PDI ativo"}
+              </span>
+              {p && (
+                <span className="text-lg font-semibold">{progress(p)}%</span>
+              )}
+            </div>
             {p && (
               <>
-                <p className="text-sm">
-                  {date(startOf(p))} a {date(endOf(p))}
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CalendarDays size={15} /> {date(startOf(p))} a{" "}
+                  {date(endOf(p))}
                 </p>
                 <div className="flex items-center gap-2">
                   <div className="flex-1">
                     <Meter value={progress(p)} />
                   </div>
-                  <strong className="text-sm">{progress(p)}%</strong>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => openPlan(p)}>
                   Abrir plano <ArrowRight size={16} />
@@ -915,9 +926,15 @@ export function PdiWorkspace({
           .includes(query.toLowerCase()),
     );
   return (
-    <div className="min-w-0 space-y-4">
+    <div className="pdi-workspace min-w-0 space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="page-title">PDI</h1>
+        <div>
+          <h1 className="page-title">PDI</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Transforme objetivos de desenvolvimento em ações e evolução
+            contínua.
+          </p>
+        </div>
         <span className="text-xs">Demonstração local</span>
       </header>
       <nav
@@ -951,7 +968,7 @@ export function PdiWorkspace({
           {notice}
         </p>
       )}
-      {!personal && (
+      {!personal && !tab.startsWith("Visão Geral") && (
         <>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -1051,10 +1068,38 @@ export function PdiWorkspace({
             history
               .sort((a, b) => endOf(b).localeCompare(endOf(a)))
               .map((p) => (
-                <details key={p.id} className="rounded-xl border bg-card p-3">
-                  <summary className="cursor-pointer font-medium">
-                    {state.people.find((x) => x.id === p.person)?.name} ·{" "}
-                    {date(startOf(p))} a {date(endOf(p))}
+                <details
+                  key={p.id}
+                  className="group/history rounded-2xl border bg-card p-4 shadow-sm open:border-primary/30"
+                >
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 font-medium [&::-webkit-details-marker]:hidden">
+                    <Portrait
+                      photo={
+                        (
+                          state.people.find((x) => x.id === p.person) as
+                            DirectoryPerson | undefined
+                        )?.photo ?? ""
+                      }
+                      name={
+                        state.people.find((x) => x.id === p.person)?.name ?? ""
+                      }
+                      className="size-11 rounded-xl"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <strong className="block">
+                        {state.people.find((x) => x.id === p.person)?.name}
+                      </strong>
+                      <span className="mt-1 flex items-center gap-1 text-sm font-normal text-muted-foreground">
+                        <CalendarDays size={14} />
+                        {date(startOf(p))} a {date(endOf(p))}
+                      </span>
+                    </div>
+                    <Badge>{planLabel(p)}</Badge>
+                    <strong className="text-lg">{progress(p)}%</strong>
+                    <ChevronDown
+                      size={18}
+                      className="transition group-open/history:rotate-180"
+                    />
                   </summary>
                   <p className="my-2">{p.published?.objective}</p>
                   <Button
@@ -1073,65 +1118,60 @@ export function PdiWorkspace({
       ) : (
         <>
           {tab.startsWith("Visão Geral") && (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {metrics.map(([label, value, id], i) => {
-                  const Icon = [Target, Users, CheckCircle2, Clock][i % 4];
-                  return (
-                    <button
-                      key={id}
-                      onClick={() => setMetric(id)}
-                      className={`rounded-xl border bg-card p-3 text-left transition hover:border-primary ${metric === id ? "border-primary" : ""}`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span>{label}</span>
-                        <Icon size={19} className="text-primary" />
-                      </div>
-                      <strong className="mt-2 block text-3xl">{value}</strong>
-                      {id === "coverage" && (
-                        <span className="text-sm">Meta: 100%</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <section className="rounded-xl border bg-card p-3">
-                <h2 className="mb-3 font-semibold">Progresso por setor</h2>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {[...new Set(eligible.map((p) => p.sector))].map((s) => {
-                    const plans = eligiblePlans.filter(
-                      (p) =>
-                        activePlan(p) &&
-                        state.people.find((x) => x.id === p.person)?.sector ===
-                          s,
-                    );
-                    const value = plans.length
-                      ? Math.round(
-                          plans.reduce((n, p) => n + progress(p), 0) /
-                            plans.length,
-                        )
-                      : 0;
-                    return (
-                      <div key={s}>
-                        <div className="mb-1 flex justify-between text-sm">
-                          <span>{s}</span>
-                          <strong>{value}%</strong>
-                        </div>
-                        <Meter value={value} />
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            </>
+            <PdiOverview
+              metrics={metrics}
+              onMetric={(id) => {
+                setMetric(id);
+                setQuery("");
+                setSector("");
+                setContract("");
+                setStatus("");
+                setTab(tabs[1]);
+              }}
+              onSector={(name) => {
+                setSector(name);
+                setMetric("");
+                setQuery("");
+                setContract("");
+                setStatus("");
+                setTab(tabs[1]);
+              }}
+              sectors={[
+                ...new Set(eligible.map((person) => person.sector)),
+              ].map((name) => {
+                const members = eligible.filter(
+                  (person) => person.sector === name,
+                );
+                const plans = eligiblePlans.filter(
+                  (plan) =>
+                    activePlan(plan) &&
+                    members.some((person) => person.id === plan.person),
+                );
+                return {
+                  name,
+                  total: members.length,
+                  active: plans.length,
+                  progress: plans.length
+                    ? Math.round(
+                        plans.reduce(
+                          (total, plan) => total + progress(plan),
+                          0,
+                        ) / plans.length,
+                      )
+                    : 0,
+                };
+              })}
+            />
           )}
           {metric && (
             <h2 className="font-semibold">
               {metrics.find((x) => x[2] === metric)?.[0]}
             </h2>
           )}
-          {cards}
-          {!filtered.length && <p>Nenhum profissional encontrado.</p>}
+          {!tab.startsWith("Visão Geral") && cards}
+          {!tab.startsWith("Visão Geral") && !filtered.length && (
+            <p>Nenhum profissional encontrado.</p>
+          )}
         </>
       )}
       {personal && (

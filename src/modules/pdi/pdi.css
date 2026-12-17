@@ -1,0 +1,27 @@
+.pdi-hero {
+  background:
+    radial-gradient(ellipse at 92% 110%, #c9440944, transparent 60%),
+    linear-gradient(115deg, #171918, #292521);
+}
+.pdi-coverage {
+  background: linear-gradient(135deg, #fff7ed, #fff 85%);
+}
+.pdi-ascent {
+  stroke-dasharray: 12 5;
+  animation: pdi-ascent 12s linear infinite;
+}
+@keyframes pdi-ascent {
+  to {
+    stroke-dashoffset: -170;
+  }
+}
+#main-content:has(.pdi-workspace) {
+  max-width: 1600px;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdi-ascent {
+    animation: none;
+  }
+}
