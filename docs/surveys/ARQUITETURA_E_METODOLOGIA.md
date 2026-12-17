@@ -13,7 +13,7 @@ A simulação global existente mantém o mesmo cenário por conta real, organiza
 - Configurações, questionário publicado imutável, totais anônimos por pergunta, resultados históricos, iniciativas e publicações: registro local de pesquisas.
 - Recibo de participação: chave independente, por profissional e cenário; contém apenas aplicações concluídas. O conteúdo das respostas não é gravado neste registro. A transação de envio registra ambos atomicamente e bloqueia duplicação e duplo clique.
 - Respostas quantitativas são somadas diretamente em histogramas por pergunta, sem persistir formulários individuais, IDs de envio, identificação, horário, ordem, IP ou vínculo entre perguntas.
-- Textos ficam como fragmentos independentes por pergunta. A interface os apresenta ordenados pelo conteúdo, sem ordem de chegada ou associação entre respostas. Não há consulta individual, segmentação de respondentes nem lista administrativa de participantes/pendentes.
+- Textos ficam como fragmentos independentes por pergunta, armazenados em ordem lexical para descartar a sequência de chegada. A interface os apresenta ordenados pelo conteúdo, sem ordem de chegada ou associação entre respostas. Não há consulta individual, segmentação de respondentes nem lista administrativa de participantes/pendentes.
 - Questionários não possuem campos de identificação. Há bloqueio demonstrativo para enunciados explícitos de identificação; ele não substitui revisão de privacidade.
 - Dados enviados permanecem apenas no navegador. Fotos e cadastros não são solicitados ao participante. Sugestões de responsáveis por iniciativas e o total de elegíveis de novas aplicações vêm da Base Central demonstrativa, sem associar a identidade ao conteúdo.
 

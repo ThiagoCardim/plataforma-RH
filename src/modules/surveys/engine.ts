@@ -236,6 +236,7 @@ function pushTally(t: Tally, q: Question, a: Answer) {
   t.total++;
   if (["Resposta curta", "Resposta longa"].includes(q.type)) {
     t.comments.push(String(a).trim());
+    t.comments.sort(); // Discard arrival order; indices cannot join text fragments across questions.
     return;
   }
   for (const v of Array.isArray(a) ? a : [a])
