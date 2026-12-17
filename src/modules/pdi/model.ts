@@ -27,6 +27,13 @@ export type Evidence = {
 export type Action = {
   id: string;
   title: string;
+  description?: string;
+  responsible?: string;
+  expected?: string;
+  course?: string;
+  evidenceRequired?: boolean;
+  submittedAt?: string;
+  validatedBy?: string;
   due: string;
   done: boolean;
   completedAt?: string;
@@ -35,6 +42,11 @@ export type Action = {
 export type PlanContent = {
   title: string;
   objective: string;
+  competencies?: string;
+  context?: string;
+  expected?: string;
+  start?: string;
+  end?: string;
   actions: Action[];
 };
 export type Pdi = {
@@ -48,6 +60,25 @@ export type Pdi = {
     | "Ajustes solicitados"
     | "Aprovado"
     | "Concluído";
+  checkins?: {
+    id: string;
+    month: string;
+    at: string;
+    by: string;
+    evolution: string;
+    positives: string;
+    difficulties: string;
+    guidance: string;
+    adjustments: string;
+    next: string;
+  }[];
+  final?: {
+    at: string;
+    by: string;
+    assessment: string;
+    results: string;
+    competencies: string;
+  };
   draft?: PlanContent;
   published?: PlanContent;
   versions: { number: number; at: string; by: string; content: PlanContent }[];
@@ -89,7 +120,8 @@ export function pdiProjection(s: PdiState, ctx: Scope): PdiState {
           ids.has(p.person) &&
           (admin(ctx) ||
             (ctx.leader && p.leader === ctx.user) ||
-            !!p.published),
+            (!!p.published &&
+              (p.published.start ?? p.cycle.start) <= dateNow())),
       )
       .map((p) =>
         admin(ctx) || (ctx.leader && p.leader === ctx.user)

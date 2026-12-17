@@ -152,7 +152,19 @@ export async function renderSimulation(
   if (path === "/pdi") {
     if (!cap.pdi) return <Unavailable />;
     const { PdiWorkspace } = await import("../pdi/workspace");
-    return <PdiWorkspace key={v.key} scope={c} initial={simulationPdi(v)} />;
+    const context = simulationMonthlyContext(v);
+    return (
+      <PdiWorkspace
+        key={v.key}
+        scope={context.scope}
+        peopleContext={context.context.people}
+        sharedKey={context.context.sharedKey.replace(
+          "performance-monthly-v1:",
+          "pdi-scenario-v1:",
+        )}
+        initial={simulationPdi(v)}
+      />
+    );
   }
   if (path === "/avaliacao-de-desempenho" || path === "/metas-dos-lideres") {
     const { MonthlyWorkspace } =

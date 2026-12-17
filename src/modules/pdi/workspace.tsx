@@ -1,1062 +1,1579 @@
 "use client";
-import { AcademyReferences } from "@/modules/academy/links";
-import { EvaluationReferences } from "@/modules/development-links/references";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Plus,
+  Filter,
   ArrowRight,
-  MessageSquare,
-  CheckCircle2,
-  Clock3,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
   Target,
-  Paperclip,
-  RotateCcw,
-  Sparkles,
+  Users,
+  Clock,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
-import { Modal, Meter } from "@/modules/onboarding/components";
-import { FileCard } from "@/modules/documents/file-card";
-import type { Attachment } from "@/modules/documents/model";
-import { EntityForm, type Field } from "@/modules/career/components";
-import { type Scope, admin, uid, dateNow } from "@/modules/career/model";
-import { useLocalDemo } from "@/modules/local-demo/use-local-demo";
+import { Modal, Meter } from "../onboarding/components";
+import { Portrait } from "../performance/ceremony";
+import { Upload } from "../people/components/document-file-controls";
+import { FileCard } from "../documents/file-card";
+import { AcademyReferences } from "../academy/links";
+import { EvaluationReferences } from "../development-links/references";
+import { type AcademyState } from "../academy/model";
+import { useLocalDemo, loadLocalDemo } from "../local-demo/use-local-demo";
+import { type DocumentsContext } from "../people/document-scope";
+import { initialRegistry, current, type Registry } from "../people/registry";
+import { homePeople } from "../home-office/directory";
+import { type Scope, type Person, admin, uid, dateNow } from "../career/model";
 import {
   type PdiState,
+  type Pdi,
   type PlanContent,
-  type PdiCycle,
-  pdiProjection,
   progress,
+  pdiProjection,
   mayEdit,
   mayAct,
-  createPlan,
-  savePlan,
-  reviewPlan,
-  actionDone,
   addEvidence,
   feedback,
-  closePlan,
-  saveCycle,
 } from "./model";
+import {
+  activePlan,
+  startOf,
+  endOf,
+  monthlyPending,
+  pendingMonths,
+  planDraft,
+  approveDraft,
+  submitAction,
+  checkin,
+  finish,
+} from "./planning";
+
+type DirectoryPerson = Person & { photo?: string; active?: boolean };
+const date = (v: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : v;
+function Field({
+  title,
+  children,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  return (
+    <label
+      className={`flex min-w-0 flex-col gap-1 text-sm ${wide ? "sm:col-span-2" : ""}`}
+    >
+      <span>{title}</span>
+      {children}
+    </label>
+  );
+}
 export function PdiWorkspace({
   initial,
   scope,
+  peopleContext,
+  sharedKey,
 }: {
   initial: PdiState;
   scope: Scope;
+  peopleContext?: DocumentsContext;
+  sharedKey?: string;
 }) {
-  const {
-    value: state,
-    setValue: set,
-    ready,
-    error: storageError,
-  } = useLocalDemo(`pdi-v1:${scope.key}`, initial, (s) =>
-    pdiProjection(s, scope),
+  const local = useLocalDemo(
+    sharedKey ?? `pdi-v1:${scope.key}`,
+    initial,
+    (s) => (sharedKey && s.org === scope.org ? s : pdiProjection(s, scope)),
   );
-  const [tab, setTab] = useState("Planos de desenvolvimento"),
-    [cycleFilter, setCycleFilter] = useState(""),
+  const [directory, setDirectory] = useState<DirectoryPerson[] | null>(null),
+    [directoryError, setDirectoryError] = useState("");
+  const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      try {
+        if (peopleContext) {
+          const registry =
+            (await loadLocalDemo<Registry>(peopleContext.storageKey)) ??
+            initialRegistry(scope.org);
+          const mapped = homePeople(registry, peopleContext, {
+            ...scope,
+            sandboxKey: sharedKey,
+            mode: admin(scope)
+              ? scope.rh
+                ? "rh"
+                : "director"
+              : scope.leader
+                ? "leader"
+                : "professional",
+          });
+          const people = mapped
+            .filter(
+              (p) =>
+                p.contract !== "PJ" &&
+                (!!sharedKey ||
+                  admin(scope) ||
+                  p.user === scope.user ||
+                  (scope.leader && p.leader === scope.user)),
+            )
+            .map((p) => {
+              const source = registry.people.find(
+                (x) =>
+                  x.id === p.id ||
+                  (p.user === scope.user && x.id === peopleContext.ownPersonId),
+              );
+              return {
+                ...p,
+                role: source ? (current(source)?.position ?? "") : "",
+                photo: source?.photo,
+                active: source ? !!current(source) : true,
+              };
+            });
+          if (alive) setDirectory(people);
+        }
+        const academy = await loadLocalDemo<AcademyState>(
+          `academy-v1:${scope.key}`,
+        );
+        if (alive)
+          setCourses(
+            (academy?.org === scope.org ? academy.courses : [])
+              .filter((c) => c.published && c.state !== "Arquivado")
+              .map((c) => ({ id: c.id, title: c.published!.title })),
+          );
+      } catch {
+        if (alive)
+          setDirectoryError(
+            "Não foi possível carregar a Base de Colaboradores. Reabra a página.",
+          );
+      }
+    };
+    void refresh();
+    const handler = () => void refresh();
+    window.addEventListener("youcon-local-demo-saved", handler);
+    return () => {
+      alive = false;
+      window.removeEventListener("youcon-local-demo-saved", handler);
+    };
+  }, [peopleContext, scope, sharedKey]);
+  const fullState: PdiState = {
+    ...local.value,
+    people: directory
+      ? [
+          ...directory,
+          ...local.value.people
+            .filter((p) => !directory.some((x) => x.id === p.id))
+            .map((p) => ({ ...p, active: false })),
+        ]
+      : local.value.people,
+  };
+  const state = pdiProjection(fullState, scope);
+  const people = (state.people as DirectoryPerson[]).filter(
+    (p) => p.contract !== "PJ" && p.active !== false,
+  );
+  const own = people.find((p) => p.user === scope.user),
+    management = admin(scope),
+    manager = management || scope.leader;
+  const tabs = management
+    ? ["Visão Geral", "Planos de Desenvolvimento", "Histórico"]
+    : scope.leader
+      ? [
+          "Visão Geral da Equipe",
+          "PDI da Equipe",
+          ...(scope.contract !== "PJ" ? ["Meu PDI"] : []),
+        ]
+      : ["Meu PDI", "Histórico"];
+  const [tab, setTab] = useState(tabs[0]),
     [selected, setSelected] = useState<string | null>(null),
-    [editing, setEditing] = useState(false),
-    [creating, setCreating] = useState(false),
-    [cycleEdit, setCycleEdit] = useState<{ id?: string } | null>(null);
-  const [personId, setPerson] = useState(""),
-    [cycleId, setCycle] = useState(""),
-    [comment, setComment] = useState(""),
-    [evidenceAction, setEvidenceAction] = useState<string | null>(null),
+    [editing, setEditing] = useState<{
+      id?: string;
+      person: string;
+      content: PlanContent;
+    } | null>(null),
+    [filters, setFilters] = useState(false),
+    [sector, setSector] = useState(""),
+    [query, setQuery] = useState(""),
+    [contract, setContract] = useState(""),
+    [status, setStatus] = useState(""),
+    [metric, setMetric] = useState("");
+  const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
-  const management = admin(scope),
-    p = state.plans.find((p) => p.id === selected),
-    person = state.people.find((x) => x.id === p?.person),
-    modal = !!(p || creating || cycleEdit);
-  const visible = state.plans.filter(
-    (p) => !cycleFilter || p.cycle.id === cycleFilter,
-  );
-  const editablePeople = state.people.filter(
-    (p) =>
-      scope.leader &&
-      p.leader === scope.user &&
-      p.user !== scope.user &&
-      p.contract !== "PJ",
-  );
-  const pending = state.plans.filter((p) => p.status === "Em aprovação").length;
-  const late = state.plans
-    .flatMap((p) => p.published?.actions ?? [])
-    .filter((a) => !a.done && a.due < dateNow()).length;
-  function clear() {
-    setNotice("");
-    setError("");
-    setComment("");
-    setEvidenceAction(null);
-    setEditing(false);
-  }
-  function act(fn: (s: PdiState) => PdiState, text: string) {
+    [comment, setComment] = useState(""),
+    [review, setReview] = useState<string | null>(null),
+    [monthly, setMonthly] = useState(false),
+    [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const [check, setCheck] = useState({
+      month: dateNow().slice(0, 7),
+      evolution: "",
+      positives: "",
+      difficulties: "",
+      guidance: "",
+      adjustments: "",
+      next: dateNow(),
+    }),
+    [final, setFinal] = useState({
+      assessment: "",
+      results: "",
+      competencies: "",
+    });
+  function act(fn: (s: PdiState) => PdiState, message = "Salvo.") {
     try {
-      set(fn(state));
+      local.setValue(fn(fullState));
       setError("");
-      setNotice(text);
+      setNotice(message);
       return true;
     } catch (e) {
       setError((e as Error).message);
       return false;
     }
   }
-  const messages = (
-    <>
-      {error && (
-        <p
-          role="alert"
-          className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mb-4 text-xs text-emerald-800">
-          {notice}
-        </p>
-      )}
-    </>
+  const personal = tab === "Meu PDI";
+  const currentFor = (id: string) =>
+    state.plans.find((p) => p.person === id && activePlan(p));
+  const recentFor = (id: string) =>
+    state.plans.find(
+      (p) =>
+        p.person === id &&
+        ((!!status && p.status === status) ||
+          (metric === "pending" && p.status === "Em aprovação")),
+    ) ??
+    currentFor(id) ??
+    state.plans
+      .filter((p) => p.person === id && p.status !== "Concluído")
+      .sort((a, b) =>
+        b.history.at(-1)!.at.localeCompare(a.history.at(-1)!.at),
+      )[0];
+  const ownPlan = own ? currentFor(own.id) : undefined;
+  const selectedPlan = state.plans.find((p) => p.id === selected);
+  const visiblePlan = personal
+    ? selectedPlan?.published &&
+      state.people.find((x) => x.id === selectedPlan.person)?.user ===
+        scope.user
+      ? selectedPlan
+      : ownPlan
+    : selectedPlan;
+  const team = people.filter(
+    (p) =>
+      management ||
+      (scope.leader && p.leader === scope.user && p.user !== scope.user),
   );
-  function cycleEditor() {
-    const c = state.cycles.find((x) => x.id === cycleEdit?.id);
-    const fields: Field[] = [
-      { key: "name", label: "Nome do ciclo de PDI" },
-      { key: "start", label: "Início do ciclo de PDI", type: "date" },
-      { key: "end", label: "Fim do ciclo de PDI", type: "date" },
-      {
-        key: "status",
-        label: "Estado do ciclo de PDI",
-        type: "select",
-        options: [
-          { value: "Ativo", label: "Ativo" },
-          { value: "Encerrado", label: "Encerrado" },
-        ],
-      },
-    ];
+  const eligible = manager ? team : own ? [own] : [];
+  const isSoon = (p: Pdi) =>
+    activePlan(p) &&
+    endOf(p) <=
+      new Date(Date.parse(dateNow() + "T12:00:00Z") + 30 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+  const overdue = (p: Pdi) =>
+    !!p.published &&
+    p.status !== "Concluído" &&
+    p.published.actions.some((a) => !a.done && a.due < dateNow());
+  const eligiblePlans = state.plans.filter((p) =>
+    eligible.some((x) => x.id === p.person),
+  );
+  const covered = eligible.filter((p) => currentFor(p.id)).length;
+  const metrics = [
+    [
+      "Cobertura de PDI",
+      `${eligible.length ? Math.round((covered / eligible.length) * 100) : 0}%`,
+      "coverage",
+    ],
+    ["Profissionais elegíveis", eligible.length, "all"],
+    ["Com PDI ativo", covered, "active"],
+    ["Sem PDI ativo", eligible.length - covered, "missing"],
+    [
+      "Aguardando aprovação",
+      eligiblePlans.filter((p) => p.status === "Em aprovação").length,
+      "pending",
+    ],
+    ["Próximos do vencimento", eligiblePlans.filter(isSoon).length, "soon"],
+    [
+      "Ações atrasadas",
+      eligiblePlans
+        .flatMap((p) =>
+          p.published && p.status !== "Concluído" ? p.published.actions : [],
+        )
+        .filter((a) => !a.done && a.due < dateNow()).length,
+      "late",
+    ],
+    [
+      "Acompanhamentos pendentes",
+      eligiblePlans.flatMap(pendingMonths).length,
+      "monthly",
+    ],
+  ] as const;
+  const filtered = eligible.filter((p) => {
+    const plan = recentFor(p.id);
     return (
-      <EntityForm
-        key={c?.id ?? "new"}
-        fields={fields}
-        initial={{
-          name: c?.name ?? "",
-          start: c?.start ?? dateNow(),
-          end: c?.end ?? dateNow(),
-          status: c?.status ?? "Ativo",
-        }}
-        description="Cada PDI preserva o período do ciclo de origem. Alterar este cadastro não reescreve planos existentes. Ciclos com planos em andamento não podem ser encerrados."
-        save={(d) => {
-          const ok = act(
-            (s) =>
-              saveCycle(s, scope, {
-                id: c?.id ?? uid(),
-                name: d.name,
-                start: d.start,
-                end: d.end,
-                status: d.status as PdiCycle["status"],
-              }),
-            "Ciclo demonstrativo salvo.",
-          );
-          if (ok) setCycleEdit(null);
-          return ok;
-        }}
-      />
+      (!sector || p.sector === sector) &&
+      (!contract || p.contract === contract) &&
+      p.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) &&
+      (!status ||
+        (status === "Sem PDI ativo"
+          ? !currentFor(p.id)
+          : plan?.status === status)) &&
+      (!metric ||
+        metric === "all" ||
+        metric === "coverage" ||
+        (metric === "missing"
+          ? !currentFor(p.id)
+          : metric === "active"
+            ? !!currentFor(p.id)
+            : state.plans.some(
+                (x) =>
+                  x.person === p.id &&
+                  (metric === "pending"
+                    ? x.status === "Em aprovação"
+                    : metric === "soon"
+                      ? isSoon(x)
+                      : metric === "late"
+                        ? overdue(x)
+                        : monthlyPending(x)),
+              )))
     );
+  });
+  function openPlan(p: Pdi) {
+    setSelected(p.id);
+    setComment("");
+    setReview(null);
+    setError("");
   }
-  if (!ready)
-    return <p role="status">Carregando planos de desenvolvimento locais…</p>;
-  return (
-    <div className="relative w-full min-w-0 max-w-full space-y-6 overflow-x-clip">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-200 bg-accent p-4 text-xs leading-5 text-accent-foreground">
-        <div>
-          <strong>
-            PDI demonstrativo · desenvolvimento de CLT e estagiários
-          </strong>
-          <p>
-            Registros e arquivos apenas neste navegador, sem sincronização. PDI
-            não solicita nem garante promoção. PJs não integram os planos
-            individuais.
-          </p>
-        </div>
-        <Badge>
-          {scope.rh
-            ? "RH · aprovação e acompanhamento"
-            : scope.director
-              ? "Diretoria · acompanhamento"
-              : scope.leader
-                ? "Liderança · meus planos e equipe"
-                : "Meu desenvolvimento"}
-        </Badge>
-      </div>
-      {storageError && (
-        <p role="alert" className="text-sm text-destructive">
-          {storageError}
-        </p>
-      )}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="section-kicker mb-3">
-            Desempenho / Desenvolvimento individual
-          </p>
-          <h1 className="page-title">PDI</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Aprendizados que viram prática. Conversas que abrem caminhos.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              if (window.confirm("Restaurar somente a demonstração de PDI?")) {
-                set(initial);
-                clear();
-              }
-            }}
-          >
-            <RotateCcw />
-            Restaurar demonstração
-          </Button>
-          {scope.leader && (
-            <Button
-              onClick={() => {
-                clear();
-                setCreating(true);
-                setPerson(editablePeople[0]?.id ?? "");
-                setCycle(
-                  state.cycles.find((c) => c.status === "Ativo")?.id ?? "",
+  function edit(personId: string, p?: Pdi) {
+    setEditing({
+      id: p?.id,
+      person: personId,
+      content: structuredClone(
+        p?.draft ??
+          p?.published ?? {
+            title: "Plano de desenvolvimento",
+            objective: "",
+            competencies: "",
+            context: "",
+            expected: "",
+            start: dateNow(),
+            end: "",
+            actions: [],
+          },
+      ),
+    });
+    if (p) {
+      setEditing({
+        id: p.id,
+        person: personId,
+        content: {
+          ...structuredClone(p.draft ?? p.published!),
+          start: p.draft?.start ?? startOf(p),
+          end: p.draft?.end ?? endOf(p),
+        },
+      });
+    }
+    setError("");
+  }
+  const planLabel = (p: Pdi) =>
+    p.status === "Concluído"
+      ? "Concluído"
+      : activePlan(p)
+        ? p.status === "Aprovado"
+          ? "Ativo"
+          : `Ativo · ${p.status}`
+        : p.published
+          ? startOf(p) > dateNow()
+            ? "Programado"
+            : "Vencido"
+          : p.status;
+  function dossier(p: Pdi) {
+    const person = state.people.find((x) => x.id === p.person) as
+      DirectoryPerson | undefined;
+    const content =
+      mayEdit(state, scope, p) || management
+        ? (p.draft ?? p.published)
+        : p.published;
+    const canEdit = mayEdit(state, scope, p) && p.status !== "Concluído";
+    const live = p.published;
+    return (
+      <div className="space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Portrait
+              name={person?.name ?? ""}
+              photo={person?.photo ?? ""}
+              className="size-14 rounded-xl"
+            />
+            <div>
+              <h2 className="text-xl font-semibold">{person?.name}</h2>
+              <p>
+                {person?.sector} · {person?.contract}
+              </p>
+              <Badge>{planLabel(p)}</Badge>
+            </div>
+          </div>
+          {canEdit && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => edit(p.person, p)}
+              >
+                Editar plano
+              </Button>
+              <Button size="sm" onClick={() => edit(p.person)}>
+                <Plus size={16} />
+                Próximo PDI
+              </Button>
+            </div>
+          )}
+        </header>
+        {!personal && (
+          <Field title="Plano e período">
+            <Select
+              value={p.id}
+              onChange={(event) => {
+                const plan = state.plans.find(
+                  (x) => x.id === event.target.value,
                 );
+                if (plan) openPlan(plan);
               }}
             >
-              <Plus />
-              Criar PDI da equipe
-            </Button>
+              {state.plans
+                .filter((x) => x.person === p.person)
+                .map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {date(plan.draft?.start ?? startOf(plan))} a{" "}
+                    {date(plan.draft?.end ?? endOf(plan))} · {planLabel(plan)}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        )}
+        {live && (
+          <div className="rounded-xl border bg-card p-4">
+            <div className="mb-2 flex justify-between">
+              <strong>{progress(p)}% validado</strong>
+              <span>
+                {date(startOf(p))} a {date(endOf(p))}
+              </span>
+            </div>
+            <Meter value={progress(p)} />
+          </div>
+        )}
+        {content && (
+          <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
+            {[
+              ["Objetivo", content.objective],
+              ["Competências", content.competencies],
+              ["Contextualização", content.context],
+              ["Resultados esperados", content.expected],
+            ].map(
+              ([title, text]) =>
+                text && (
+                  <div key={title}>
+                    <h3 className="font-semibold">{title}</h3>
+                    <p className="whitespace-pre-wrap text-sm">{text}</p>
+                  </div>
+                ),
+            )}
+          </section>
+        )}
+        {p.draft &&
+          p.published &&
+          p.status !== "Aprovado" &&
+          (canEdit || management) && (
+            <p role="status" className="rounded-xl border p-3">
+              Há uma revisão em {p.status.toLowerCase()}. O profissional
+              continua acessando a versão aprovada.
+            </p>
           )}
-        </div>
+        {scope.rh && p.status === "Em aprovação" && (
+          <section className="space-y-2 rounded-xl border border-primary/30 bg-card p-3">
+            <Field title="Parecer do RH">
+              <Textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+              />
+            </Field>
+            <div className="flex gap-2">
+              <Button
+                onClick={() =>
+                  act(
+                    (s) => approveDraft(s, scope, p.id, true, comment),
+                    "Plano aprovado.",
+                  )
+                }
+              >
+                Aprovar plano
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  act(
+                    (s) => approveDraft(s, scope, p.id, false, comment),
+                    "Ajustes solicitados.",
+                  )
+                }
+              >
+                Solicitar ajustes
+              </Button>
+            </div>
+          </section>
+        )}
+        <section className="space-y-2">
+          <h3 className="font-semibold">Plano de ação</h3>
+          {(management || canEdit ? content?.actions : live?.actions)?.map(
+            (a) => {
+              const liveAction = live?.actions.find((x) => x.id === a.id);
+              return (
+                <article
+                  key={a.id}
+                  className="space-y-2 rounded-xl border bg-card p-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <strong>{a.title}</strong>
+                      <p className="text-sm">
+                        {a.responsible} · {date(a.due)}
+                      </p>
+                    </div>
+                    <Badge>
+                      {liveAction?.done
+                        ? "Validada"
+                        : liveAction?.submittedAt
+                          ? "Aguardando validação"
+                          : a.due < dateNow()
+                            ? "Atrasada"
+                            : "Em andamento"}
+                    </Badge>
+                  </div>
+                  {a.description && (
+                    <p className="text-sm whitespace-pre-wrap">
+                      {a.description}
+                    </p>
+                  )}
+                  {a.expected && (
+                    <p className="text-sm">Resultado esperado: {a.expected}</p>
+                  )}
+                  {a.course && (
+                    <a
+                      className="text-sm text-primary underline"
+                      href="/youcon-academy"
+                    >
+                      Treinamento:{" "}
+                      {courses.find((c) => c.id === a.course)?.title ??
+                        "YouCon Academy"}
+                    </a>
+                  )}
+                  {liveAction && (
+                    <details>
+                      <summary className="cursor-pointer text-sm font-medium">
+                        Comentários e evidências ({liveAction.evidence.length})
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        {liveAction.evidence.map((e) => (
+                          <div className="rounded-lg border p-2" key={e.id}>
+                            <p className="text-sm">
+                              {e.by} ·{" "}
+                              {new Date(e.at).toLocaleDateString("pt-BR")}
+                            </p>
+                            <p>{e.text}</p>
+                            {e.file && <FileCard file={e.file} />}
+                          </div>
+                        ))}
+                        {activePlan(p) &&
+                          mayAct(state, scope, p) &&
+                          !liveAction.done && (
+                            <>
+                              <Upload
+                                label="Adicionar evidência"
+                                onFile={(file) =>
+                                  act(
+                                    (s) =>
+                                      addEvidence(
+                                        s,
+                                        scope,
+                                        p.id,
+                                        a.id,
+                                        "",
+                                        "",
+                                        file,
+                                      ),
+                                    "Evidência anexada.",
+                                  )
+                                }
+                              />
+                              <form
+                                className="flex gap-2"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  const form = e.currentTarget;
+                                  const text = String(
+                                    new FormData(form).get("comment"),
+                                  );
+                                  if (
+                                    act(
+                                      (s) =>
+                                        addEvidence(
+                                          s,
+                                          scope,
+                                          p.id,
+                                          a.id,
+                                          text,
+                                          "",
+                                        ),
+                                      "Comentário registrado.",
+                                    )
+                                  )
+                                    form.reset();
+                                }}
+                              >
+                                <Input
+                                  name="comment"
+                                  aria-label="Comentário da ação"
+                                  required
+                                />
+                                <Button variant="outline" type="submit">
+                                  Comentar
+                                </Button>
+                              </form>
+                            </>
+                          )}
+                      </div>
+                    </details>
+                  )}
+                  {liveAction &&
+                    !liveAction.done &&
+                    activePlan(p) &&
+                    mayAct(state, scope, p) && (
+                      <div className="flex flex-wrap gap-2">
+                        {!liveAction.submittedAt && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              act(
+                                (s) => submitAction(s, scope, p.id, a.id),
+                                "Ação enviada.",
+                              )
+                            }
+                          >
+                            Encaminhar para validação
+                          </Button>
+                        )}
+                        {canEdit && liveAction.submittedAt && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                act(
+                                  (s) =>
+                                    submitAction(s, scope, p.id, a.id, true),
+                                  "Ação validada.",
+                                )
+                              }
+                            >
+                              Validar ação
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                act(
+                                  (s) =>
+                                    submitAction(s, scope, p.id, a.id, false),
+                                  "Complementação solicitada.",
+                                )
+                              }
+                            >
+                              Solicitar complementação
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                </article>
+              );
+            },
+          )}
+        </section>
+        <section className="rounded-xl border bg-card p-3">
+          <div className="flex flex-wrap justify-between gap-2">
+            <h3 className="font-semibold">Acompanhamento mensal</h3>
+            {canEdit && activePlan(p) && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setCheck({ ...check, month: dateNow().slice(0, 7) });
+                  setMonthly(true);
+                }}
+              >
+                Registrar acompanhamento
+              </Button>
+            )}
+          </div>
+          <p className="mt-2 text-sm">
+            Próximo acompanhamento:{" "}
+            {p.checkins?.length
+              ? date(p.checkins.at(-1)!.next)
+              : monthlyPending(p)
+                ? "Acompanhamento pendente"
+                : "A definir"}
+          </p>
+          <details className="mt-3">
+            <summary className="cursor-pointer font-medium">
+              Histórico de acompanhamentos ({p.checkins?.length ?? 0})
+            </summary>
+            {[...(p.checkins ?? [])].reverse().map((c) => (
+              <details key={c.id} className="mt-2 rounded-lg border p-3">
+                <summary className="cursor-pointer">
+                  {c.month.split("-").reverse().join("/")} · {c.by}
+                </summary>
+                {[
+                  ["Evolução", c.evolution],
+                  ["Pontos positivos", c.positives],
+                  ["Dificuldades", c.difficulties],
+                  ["Orientações", c.guidance],
+                  ["Ajustes", c.adjustments],
+                ].map(
+                  ([title, text]) =>
+                    text && (
+                      <p key={title} className="mt-2 text-sm">
+                        <strong>{title}:</strong> {text}
+                      </p>
+                    ),
+                )}
+              </details>
+            ))}
+          </details>
+        </section>
+        {!!p.feedbacks.length && (
+          <details className="rounded-xl border bg-card p-3">
+            <summary className="cursor-pointer font-semibold">
+              Feedbacks recebidos
+            </summary>
+            {[...p.feedbacks].reverse().map((f) => (
+              <p key={f.id} className="mt-2 text-sm">
+                {new Date(f.at).toLocaleDateString("pt-BR")} · {f.by}: {f.text}
+              </p>
+            ))}
+          </details>
+        )}
+        {live &&
+          p.status !== "Concluído" &&
+          (canEdit || person?.user === scope.user || scope.rh) && (
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                if (
+                  act(
+                    (s) =>
+                      feedback(
+                        s,
+                        scope,
+                        p.id,
+                        String(new FormData(form).get("feedback")),
+                      ),
+                    "Feedback registrado.",
+                  )
+                )
+                  form.reset();
+              }}
+            >
+              <Input
+                name="feedback"
+                required
+                aria-label="Feedback do PDI"
+                placeholder="Registrar feedback"
+              />
+              <Button variant="outline" type="submit">
+                Enviar
+              </Button>
+            </form>
+          )}
+        {p.final && (
+          <section className="space-y-2 rounded-xl border bg-card p-3">
+            <h3 className="font-semibold">Avaliação final</h3>
+            <p>{p.final.assessment}</p>
+            <p>Resultados: {p.final.results}</p>
+            <p>Competências: {p.final.competencies}</p>
+          </section>
+        )}
+        {live && canEdit && (
+          <Button variant="outline" onClick={() => setClosing(true)}>
+            Encerrar com avaliação final
+          </Button>
+        )}
+        <details className="rounded-xl border bg-card p-3">
+          <summary className="cursor-pointer font-semibold">
+            Versões e registros
+          </summary>
+          {[...p.versions].reverse().map((v) => (
+            <details key={v.number} className="mt-2 border-t py-2">
+              <summary>
+                Versão {v.number} · {new Date(v.at).toLocaleDateString("pt-BR")}
+              </summary>
+              <p>{v.content.objective}</p>
+              <p>
+                {date(v.content.start ?? p.cycle.start)} a{" "}
+                {date(v.content.end ?? p.cycle.end)}
+              </p>
+              {v.content.actions.map((a) => (
+                <p key={a.id}>
+                  {a.title} · {date(a.due)}
+                </p>
+              ))}
+            </details>
+          ))}
+          {[...p.history].reverse().map((h) => (
+            <p key={h.id} className="mt-2 text-sm">
+              {new Date(h.at).toLocaleDateString("pt-BR")} · {h.by}: {h.text}
+            </p>
+          ))}
+        </details>
+        <EvaluationReferences scope={scope} target="pdi" targetId={p.id} />
+        <AcademyReferences scope={scope} kind="pdi" target={p.id} />
+      </div>
+    );
+  }
+  if (scope.contract === "PJ" && !management)
+    return <p>PDI indisponível para este vínculo.</p>;
+  if (!local.ready || (peopleContext && !directory && !directoryError))
+    return <p role="status">Carregando planos…</p>;
+  const cards = (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {filtered.map((person) => {
+        const p = recentFor(person.id);
+        return (
+          <article
+            className="space-y-3 rounded-xl border bg-card p-4"
+            key={person.id}
+          >
+            <div className="flex items-center gap-3">
+              <Portrait
+                name={person.name}
+                photo={person.photo ?? ""}
+                className="size-12 rounded-xl"
+              />
+              <div>
+                <h3 className="font-semibold">{person.name}</h3>
+                <p className="text-sm">
+                  {person.sector} · {person.contract}
+                </p>
+              </div>
+            </div>
+            <Badge>{p ? planLabel(p) : "Sem PDI ativo"}</Badge>
+            {p && (
+              <>
+                <p className="text-sm">
+                  {date(startOf(p))} a {date(endOf(p))}
+                </p>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Meter value={progress(p)} />
+                  </div>
+                  <strong className="text-sm">{progress(p)}%</strong>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => openPlan(p)}>
+                  Abrir plano <ArrowRight size={16} />
+                </Button>
+              </>
+            )}
+            {scope.leader &&
+              person.leader === scope.user &&
+              person.user !== scope.user &&
+              !p && (
+                <Button size="sm" onClick={() => edit(person.id)}>
+                  <Plus size={16} />
+                  Criar PDI
+                </Button>
+              )}
+          </article>
+        );
+      })}
+    </div>
+  );
+  const history = state.plans
+    .filter(
+      (p) =>
+        p.status === "Concluído" ||
+        !people.some((person) => person.id === p.person) ||
+        (!!p.published && endOf(p) < dateNow()),
+    )
+    .filter(
+      (p) =>
+        !query ||
+        state.people
+          .find((x) => x.id === p.person)
+          ?.name.toLowerCase()
+          .includes(query.toLowerCase()),
+    );
+  return (
+    <div className="min-w-0 space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="page-title">PDI</h1>
+        <span className="text-xs">Demonstração local</span>
       </header>
       <nav
-        aria-label="Abas do PDI"
-        className="flex gap-1 overflow-x-auto border-b pb-2"
+        className="flex flex-wrap gap-1 border-b pb-2"
+        aria-label="Abas de PDI"
       >
-        {[
-          "Planos de desenvolvimento",
-          ...(management || scope.leader ? ["Ciclos"] : []),
-          "Histórico",
-        ].map((t) => (
+        {tabs.map((t) => (
           <Button
+            size="sm"
+            variant={tab === t ? "default" : "ghost"}
             key={t}
-            variant={tab === t ? "secondary" : "ghost"}
-            aria-pressed={tab === t}
             onClick={() => {
               setTab(t);
-              clear();
+              setMetric("");
             }}
           >
             {t}
           </Button>
         ))}
       </nav>
-      {!modal && messages}
-      {tab === "Planos de desenvolvimento" && (
-        <>
-          <section className="relative overflow-hidden rounded-2xl bg-stone-900 p-6 text-white md:p-8">
-            <div className="pointer-events-none absolute -right-10 -top-10 size-60 rounded-full bg-orange-500/15 blur-3xl" />
-            <p className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-wider text-orange-300">
-              <Sparkles size={15} />
-              Foco no desenvolvimento
-            </p>
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Pequenas ações. Aprendizado contínuo.
-            </h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-stone-300">
-              Planeje ações relevantes, compartilhe evidências e transforme
-              feedbacks em próximos passos. O progresso abaixo mede ações do
-              PDI, sem relação automática com cargo ou remuneração.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-6">
-              {[
-                [state.plans.length, "planos no seu escopo"],
-                [pending, "em aprovação do RH"],
-                [late, "ações com prazo pendente"],
-              ].map(([n, l]) => (
-                <div key={String(l)}>
-                  <p className="text-2xl font-semibold">{n}</p>
-                  <p className="mt-1 text-[11px] text-stone-400">{l}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-          <label className="block max-w-sm text-xs">
-            Filtrar ciclo
-            <Select
-              aria-label="Filtrar ciclo de PDI"
-              value={cycleFilter}
-              onChange={(e) => setCycleFilter(e.target.value)}
-            >
-              <option value="">Todos os ciclos</option>
-              {state.cycles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visible.map((p) => {
-              const person = state.people.find((x) => x.id === p.person)!;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    clear();
-                    setSelected(p.id);
-                  }}
-                  className="rounded-2xl border bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transition-none"
-                >
-                  <div className="mb-5 flex justify-between">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
-                      <Target size={20} />
-                    </span>
-                    <Badge>{p.status}</Badge>
-                  </div>
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {person.contract} ·{" "}
-                    {(
-                      {
-                        architecture: "Arquitetura",
-                        engineering: "Engenharia",
-                        operations: "Operações",
-                      } as Record<string, string>
-                    )[person.sector] ?? person.sector}
-                  </p>
-                  <h3 className="mt-2 text-lg font-semibold">{person.name}</h3>
-                  <p className="mt-2 min-h-10 text-xs leading-5 text-muted-foreground">
-                    {p.published?.title ?? p.draft?.title}
-                  </p>
-                  <div className="mt-5">
-                    <p className="mb-2 flex justify-between text-[11px] text-muted-foreground">
-                      <span>Ações concluídas</span>
-                      <span>{progress(p)}%</span>
-                    </p>
-                    <Meter value={progress(p)} color="bg-violet-400" />
-                  </div>
-                  <p className="mt-4 border-t pt-3 text-[11px] text-muted-foreground">
-                    {p.cycle.name}
-                    <ArrowRight
-                      size={14}
-                      className="float-right text-primary"
-                    />
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-          {!visible.length && (
-            <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-              Nenhum PDI disponível neste contexto. A liderança cria o plano e o
-              RH aprova antes de disponibilizá-lo ao profissional.
-            </p>
-          )}
-        </>
+      {(error || local.error || directoryError) && (
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive p-3 text-destructive"
+        >
+          {error || local.error || directoryError}
+        </p>
       )}
-      {tab === "Ciclos" && (management || scope.leader) && (
+      {notice && (
+        <p role="status" className="rounded-xl border p-2">
+          {notice}
+        </p>
+      )}
+      {!personal && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="section-title">Ciclos personalizáveis</h2>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Prazos de desenvolvimento, sem regra de progressão automática.
-              </p>
-            </div>
-            {scope.rh && (
-              <Button
-                onClick={() => {
-                  clear();
-                  setCycleEdit({});
-                }}
-              >
-                <Plus />
-                Novo ciclo de PDI
+          <div className="flex flex-wrap gap-2">
+            <Input
+              className="max-w-sm"
+              aria-label="Buscar profissional"
+              placeholder="Buscar profissional"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <Button
+              variant="outline"
+              aria-expanded={filters}
+              onClick={() => setFilters(!filters)}
+            >
+              <Filter size={16} />
+              Filtros
+            </Button>
+            {metric && (
+              <Button variant="ghost" onClick={() => setMetric("")}>
+                Limpar indicador
               </Button>
             )}
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {state.cycles.map((c) => (
-              <article className="rounded-xl border bg-card p-5" key={c.id}>
-                <Badge>{c.status}</Badge>
-                <h3 className="mt-4 text-lg font-semibold">{c.name}</h3>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  {c.start} a {c.end}
-                </p>
-                <p className="mt-3 text-xs">
-                  {state.plans.filter((p) => p.cycle.id === c.id).length} planos
-                  no seu escopo
-                </p>
-                {scope.rh && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-4"
-                    onClick={() => {
-                      clear();
-                      setCycleEdit({ id: c.id });
-                    }}
-                  >
-                    Configurar ciclo de PDI
-                  </Button>
-                )}
-              </article>
-            ))}
-          </div>
-        </>
-      )}
-      {tab === "Histórico" && (
-        <section className="rounded-xl border bg-card p-6">
-          <h2 className="section-title mb-5">
-            Conversas e atividades de desenvolvimento
-          </h2>
-          <div className="space-y-5">
-            {state.plans
-              .flatMap((p) =>
-                p.history.map((h) => ({ ...h, person: p.person })),
-              )
-              .sort((a, b) => b.at.localeCompare(a.at))
-              .map((h) => (
-                <article
-                  className="border-l-2 border-violet-200 pl-4"
-                  key={h.id}
+          {filters && (
+            <div className="grid gap-2 rounded-xl border bg-card p-3 sm:grid-cols-4">
+              <Field title="Setor">
+                <Select
+                  value={sector}
+                  onChange={(e) => setSector(e.target.value)}
                 >
-                  <p className="text-[11px] text-muted-foreground">
-                    {state.people.find((p) => p.id === h.person)?.name}
-                  </p>
-                  <p className="mt-1 text-sm">{h.text}</p>
-                  <p className="mt-2 text-[10px] text-muted-foreground">
-                    {h.by} · {new Date(h.at).toLocaleString("pt-BR")}
-                  </p>
-                </article>
-              ))}
-          </div>
-        </section>
-      )}
-      {p && person && (
-        <Modal
-          title={`PDI · ${person.name}`}
-          close={() => {
-            setSelected(null);
-            clear();
-          }}
-        >
-          {messages}
-          <div className="space-y-5">
-            <EvaluationReferences scope={scope} target="pdi" targetId={p.id} />
-            <AcademyReferences scope={scope} kind="pdi" target={p.id} />
-            <header className="flex flex-wrap justify-between gap-3">
-              <div>
-                <Badge>
-                  {p.status} · {person.contract}
-                </Badge>
-                <h3 className="mt-3 text-xl font-semibold">{person.name}</h3>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {p.cycle.name} · {p.cycle.start} a {p.cycle.end}
-                </p>
-              </div>
-              {mayEdit(state, scope, p) && p.status !== "Concluído" && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setEditing(!editing);
-                    setEvidenceAction(null);
-                  }}
-                >
-                  Editar estrutura do PDI
-                </Button>
-              )}
-            </header>
-            {editing && mayEdit(state, scope, p) ? (
-              <PlanEditor
-                key={p.id}
-                initial={p.draft ?? p.published!}
-                cycle={p.cycle}
-                save={(content, send) => {
-                  const ok = act(
-                    (s) => savePlan(s, scope, p.id, content, send),
-                    send
-                      ? "Versão enviada à aprovação do RH."
-                      : "Rascunho salvo pela liderança.",
-                  );
-                  if (ok) setEditing(false);
-                  return ok;
-                }}
-              />
-            ) : (
-              <>
-                {p.published ? (
-                  <>
-                    <section className="rounded-xl bg-violet-50/60 p-5">
-                      <p className="text-[10px] uppercase tracking-wider text-violet-700">
-                        Versão publicada · ações de desenvolvimento
-                      </p>
-                      <h4 className="mt-3 text-lg font-semibold">
-                        {p.published.title}
-                      </h4>
-                      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                        {p.published.objective}
-                      </p>
-                      <div className="mt-4">
-                        <p className="mb-2 text-xs">
-                          {progress(p)}% das ações concluídas
-                        </p>
-                        <Meter value={progress(p)} color="bg-violet-400" />
-                      </div>
-                    </section>
-                    {p.published.actions.map((a) => (
-                      <article
-                        className="space-y-4 rounded-xl border bg-card p-4"
-                        key={a.id}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <label className="flex items-start gap-3 text-sm font-semibold">
-                            <input
-                              className="mt-1"
-                              type="checkbox"
-                              aria-label={`Concluir ação ${a.title}`}
-                              checked={a.done}
-                              disabled={!mayAct(state, scope, p)}
-                              onChange={(e) =>
-                                act(
-                                  (s) =>
-                                    actionDone(
-                                      s,
-                                      scope,
-                                      p.id,
-                                      a.id,
-                                      e.target.checked,
-                                    ),
-                                  "Progresso da ação atualizado, sem efeito na carreira.",
-                                )
-                              }
-                            />
-                            {a.title}
-                          </label>
-                          <Badge>
-                            {a.done
-                              ? "Concluída"
-                              : a.due < dateNow()
-                                ? "Prazo pendente"
-                                : "Em desenvolvimento"}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          <Clock3 size={12} className="mr-1 inline" />
-                          Até {a.due}
-                          {a.completedAt &&
-                            ` · concluída em ${new Date(a.completedAt).toLocaleDateString("pt-BR")}`}
-                        </p>
-                        {a.evidence.map((e) => (
-                          <div
-                            className="space-y-2 rounded-lg bg-muted/40 p-3"
-                            key={e.id}
-                          >
-                            <p className="whitespace-pre-wrap text-sm">
-                              {e.text}
-                            </p>
-                            {e.url && /^https?:\/\//i.test(e.url) && (
-                              <a
-                                href={e.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs text-primary underline"
-                              >
-                                Abrir evidência
-                              </a>
-                            )}
-                            {e.file && <FileCard file={e.file} />}
-                            <p className="text-[10px] text-muted-foreground">
-                              {e.by} · {new Date(e.at).toLocaleString("pt-BR")}
-                            </p>
-                          </div>
-                        ))}
-                        {mayAct(state, scope, p) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setEvidenceAction(
-                                evidenceAction === a.id ? null : a.id,
-                              )
-                            }
-                          >
-                            <Paperclip />
-                            Adicionar evidência
-                          </Button>
-                        )}
-                        {evidenceAction === a.id && mayAct(state, scope, p) && (
-                          <EvidenceEditor
-                            save={(text, url, file) => {
-                              const ok = act(
-                                (s) =>
-                                  addEvidence(
-                                    s,
-                                    scope,
-                                    p.id,
-                                    a.id,
-                                    text,
-                                    url,
-                                    file,
-                                  ),
-                                "Evidência salva apenas neste navegador.",
-                              );
-                              if (ok) setEvidenceAction(null);
-                              return ok;
-                            }}
-                          />
-                        )}
-                      </article>
-                    ))}
-                  </>
-                ) : (
-                  <p className="rounded-xl bg-accent p-4 text-sm">
-                    O plano ainda não foi aprovado e publicado pelo RH.
-                  </p>
-                )}
-                {(management || mayEdit(state, scope, p)) && p.draft && (
-                  <details
-                    className="rounded-xl border bg-card p-4"
-                    open={!p.published}
-                  >
-                    <summary className="cursor-pointer text-sm font-semibold">
-                      Estrutura em rascunho / revisão
-                    </summary>
-                    <h4 className="mt-4 font-semibold">{p.draft.title}</h4>
-                    <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                      {p.draft.objective}
-                    </p>
-                    <ul className="mt-3 space-y-2">
-                      {p.draft.actions.map((a) => (
-                        <li key={a.id} className="text-sm">
-                          {a.title} · até {a.due}
-                        </li>
-                      ))}
-                    </ul>
-                    {mayEdit(state, scope, p) &&
-                      ["Rascunho", "Ajustes solicitados"].includes(
-                        p.status,
-                      ) && (
-                        <Button
-                          className="mt-4"
-                          onClick={() =>
-                            act(
-                              (s) => savePlan(s, scope, p.id, p.draft!, true),
-                              "PDI enviado à aprovação do RH.",
-                            )
-                          }
-                        >
-                          Enviar PDI ao RH
-                        </Button>
-                      )}
-                  </details>
-                )}
-                {scope.rh && p.status === "Em aprovação" && (
-                  <section className="space-y-3 rounded-xl border border-orange-200 bg-accent p-4">
-                    <label className="block text-xs">
-                      Parecer do RH
-                      <Textarea
-                        aria-label="Parecer do RH no PDI"
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                      />
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        onClick={() =>
-                          act(
-                            (s) => reviewPlan(s, scope, p.id, true, comment),
-                            "PDI aprovado e publicado pelo RH.",
-                          )
-                        }
-                      >
-                        Aprovar e publicar PDI
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() =>
-                          act(
-                            (s) => reviewPlan(s, scope, p.id, false, comment),
-                            "Ajustes solicitados à liderança.",
-                          )
-                        }
-                      >
-                        Solicitar ajustes no PDI
-                      </Button>
-                    </div>
-                  </section>
-                )}
-                {mayEdit(state, scope, p) && p.status === "Aprovado" && (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      act(
-                        (s) => closePlan(s, scope, p.id),
-                        "PDI concluído, sem qualquer progressão ou reconhecimento automático.",
-                      )
-                    }
-                  >
-                    <CheckCircle2 />
-                    Concluir PDI
-                  </Button>
-                )}
-                <section className="space-y-4 rounded-xl border bg-card p-4">
-                  <h4 className="flex items-center gap-2 font-semibold">
-                    <MessageSquare size={17} />
-                    Feedbacks e conversas
-                  </h4>
-                  {p.feedbacks.map((f) => (
-                    <div
-                      className="border-l-2 border-violet-200 pl-3"
-                      key={f.id}
-                    >
-                      <p className="whitespace-pre-wrap text-sm leading-6">
-                        {f.text}
-                      </p>
-                      <p className="mt-1 text-[10px] text-muted-foreground">
-                        {f.by} · {new Date(f.at).toLocaleString("pt-BR")}
-                      </p>
-                    </div>
+                  <option value="">Todos</option>
+                  {[...new Set(eligible.map((p) => p.sector))].map((s) => (
+                    <option key={s}>{s}</option>
                   ))}
-                  {(scope.rh ||
-                    mayEdit(state, scope, p) ||
-                    (person.user === scope.user && !!p.published)) && (
-                    <>
-                      <Textarea
-                        aria-label="Feedback do PDI"
-                        placeholder="Registre um feedback de desenvolvimento."
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                      />
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          if (
-                            act(
-                              (s) => feedback(s, scope, p.id, comment),
-                              "Feedback registrado.",
-                            )
-                          )
-                            setComment("");
-                        }}
-                      >
-                        Registrar feedback
-                      </Button>
-                    </>
-                  )}
-                </section>
-                <details className="rounded-xl border bg-card p-4">
-                  <summary className="cursor-pointer text-sm font-semibold">
-                    Histórico e versões do PDI
-                  </summary>
-                  <div className="mt-4 space-y-3">
-                    {p.versions.map((v) => (
-                      <details
-                        key={v.number}
-                        className="rounded-lg bg-muted/40 p-3"
-                      >
-                        <summary className="cursor-pointer text-xs font-semibold">
-                          Versão aprovada {v.number} ·{" "}
-                          {new Date(v.at).toLocaleDateString("pt-BR")}
-                        </summary>
-                        <p className="mt-3 text-sm font-semibold">
-                          {v.content.title}
-                        </p>
-                        <p className="mt-2 text-xs leading-6">
-                          {v.content.objective}
-                        </p>
-                        {v.content.actions.map((a) => (
-                          <p className="mt-2 text-xs" key={a.id}>
-                            {a.title} · {a.due}
-                          </p>
-                        ))}
-                      </details>
-                    ))}
-                    {p.history.map((h) => (
-                      <div
-                        key={h.id}
-                        className="border-l-2 border-orange-200 pl-3"
-                      >
-                        <p className="text-xs leading-5">{h.text}</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
-                          {h.by} · {new Date(h.at).toLocaleString("pt-BR")}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              </>
-            )}
-          </div>
-        </Modal>
-      )}
-      {creating && scope.leader && (
-        <Modal
-          title="Criar PDI da equipe"
-          close={() => {
-            setCreating(false);
-            clear();
-          }}
-        >
-          {messages}
-          <div className="space-y-4">
-            <p className="rounded-xl bg-accent p-4 text-xs leading-5">
-              Selecione CLT ou estagiário sob sua responsabilidade. O
-              profissional só acessa o plano depois da aprovação do RH. PJs não
-              integram este cadastro.
-            </p>
-            <label className="block text-xs">
-              Profissional do PDI
-              <Select
-                aria-label="Profissional do PDI"
-                value={personId}
-                onChange={(e) => setPerson(e.target.value)}
-              >
-                <option value="">Selecione</option>
-                {editablePeople.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.contract}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label className="block text-xs">
-              Ciclo do PDI
-              <Select
-                aria-label="Ciclo do PDI"
-                value={cycleId}
-                onChange={(e) => setCycle(e.target.value)}
-              >
-                <option value="">Selecione</option>
-                {state.cycles
-                  .filter((c) => c.status === "Ativo")
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+                </Select>
+              </Field>
+              <Field title="Vínculo">
+                <Select
+                  value={contract}
+                  onChange={(e) => setContract(e.target.value)}
+                >
+                  <option value="">Todos</option>
+                  <option>CLT</option>
+                  <option>Estágio</option>
+                </Select>
+              </Field>
+              <Field title="Situação">
+                <Select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  {[
+                    "",
+                    "Sem PDI ativo",
+                    "Rascunho",
+                    "Em aprovação",
+                    "Ajustes solicitados",
+                    "Aprovado",
+                    "Concluído",
+                  ].map((s) => (
+                    <option key={s} value={s}>
+                      {s || "Todas"}
                     </option>
                   ))}
-              </Select>
-            </label>
-            <Button
-              disabled={!personId || !cycleId}
-              onClick={() => {
-                if (
-                  act(
-                    (s) => createPlan(s, scope, personId, cycleId),
-                    "PDI criado como rascunho da liderança.",
-                  )
-                )
-                  setCreating(false);
-              }}
-            >
-              Criar plano em rascunho
-            </Button>
-          </div>
-        </Modal>
+                </Select>
+              </Field>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSector("");
+                  setContract("");
+                  setStatus("");
+                  setQuery("");
+                }}
+              >
+                Limpar filtros
+              </Button>
+            </div>
+          )}
+        </>
       )}
-      {cycleEdit && scope.rh && (
-        <Modal
-          title="Configurar ciclo de PDI"
-          close={() => {
-            setCycleEdit(null);
-            clear();
-          }}
-        >
-          {messages}
-          {cycleEditor()}
-        </Modal>
-      )}
-    </div>
-  );
-}
-function PlanEditor({
-  initial,
-  cycle,
-  save,
-}: {
-  initial: PlanContent;
-  cycle: PdiCycle;
-  save: (p: PlanContent, send: boolean) => boolean;
-}) {
-  const [content, set] = useState(() => structuredClone(initial));
-  return (
-    <div className="space-y-4 rounded-xl border bg-card p-4">
-      <p className="rounded-lg bg-accent p-3 text-xs leading-5">
-        Alterações estruturais precisam de nova aprovação do RH. A versão
-        publicada continua disponível ao profissional.
-      </p>
-      <label className="block text-xs">
-        Título do PDI
-        <Input
-          aria-label="Título do PDI"
-          value={content.title}
-          onChange={(e) => set({ ...content, title: e.target.value })}
-        />
-      </label>
-      <label className="block text-xs">
-        Objetivo de desenvolvimento
-        <Textarea
-          aria-label="Objetivo de desenvolvimento"
-          value={content.objective}
-          onChange={(e) => set({ ...content, objective: e.target.value })}
-        />
-      </label>
-      {content.actions.map((a, i) => (
-        <div
-          key={a.id}
-          className="grid gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_180px]"
-        >
-          <label className="text-xs">
-            Ação {i + 1}
-            <Input
-              aria-label={`Ação do PDI ${i + 1}`}
-              value={a.title}
-              onChange={(e) =>
-                set({
-                  ...content,
-                  actions: content.actions.map((x) =>
-                    x.id === a.id ? { ...x, title: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-          </label>
-          <label className="text-xs">
-            Prazo
-            <Input
-              aria-label={`Prazo da ação ${i + 1}`}
-              type="date"
-              min={cycle.start}
-              max={cycle.end}
-              value={a.due}
-              onChange={(e) =>
-                set({
-                  ...content,
-                  actions: content.actions.map((x) =>
-                    x.id === a.id ? { ...x, due: e.target.value } : x,
-                  ),
-                })
-              }
-            />
-          </label>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={`Remover ação ${i + 1}`}
-            onClick={() =>
-              set({
-                ...content,
-                actions: content.actions.filter((x) => x.id !== a.id),
-              })
-            }
-          >
-            Remover ação
-          </Button>
+      {personal ? (
+        visiblePlan ? (
+          dossier(visiblePlan)
+        ) : (
+          <section className="rounded-xl border bg-card p-5">
+            <h2 className="font-semibold">Você está sem PDI ativo</h2>
+            <p>
+              O próximo plano será disponibilizado após aprovação do RH e início
+              de sua vigência.
+            </p>
+          </section>
+        )
+      ) : tab === "Histórico" ? (
+        <div className="space-y-2">
+          {history.length ? (
+            history
+              .sort((a, b) => endOf(b).localeCompare(endOf(a)))
+              .map((p) => (
+                <details key={p.id} className="rounded-xl border bg-card p-3">
+                  <summary className="cursor-pointer font-medium">
+                    {state.people.find((x) => x.id === p.person)?.name} ·{" "}
+                    {date(startOf(p))} a {date(endOf(p))}
+                  </summary>
+                  <p className="my-2">{p.published?.objective}</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openPlan(p)}
+                  >
+                    Consultar plano <ArrowRight size={16} />
+                  </Button>
+                </details>
+              ))
+          ) : (
+            <p>Nenhum plano anterior.</p>
+          )}
         </div>
-      ))}
-      <Button
-        variant="outline"
-        onClick={() =>
-          set({
-            ...content,
-            actions: [
-              ...content.actions,
-              {
-                id: uid(),
-                title: "Nova ação de desenvolvimento",
-                due: cycle.end,
-                done: false,
-                evidence: [],
-              },
-            ],
-          })
-        }
-      >
-        <Plus />
-        Adicionar ação ao PDI
-      </Button>
-      <footer className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" onClick={() => save(content, false)}>
-          Salvar rascunho do PDI
-        </Button>
-        <Button onClick={() => save(content, true)}>Enviar versão ao RH</Button>
-      </footer>
-    </div>
-  );
-}
-function EvidenceEditor({
-  save,
-}: {
-  save: (text: string, url: string, file?: Attachment) => boolean;
-}) {
-  const [text, setText] = useState(""),
-    [url, setUrl] = useState(""),
-    [file, setFile] = useState<Attachment | undefined>(),
-    [error, setError] = useState("");
-  return (
-    <div className="space-y-3 rounded-xl border border-dashed p-4">
-      <label className="block text-xs">
-        Descrição da evidência
-        <Textarea
-          aria-label="Descrição da evidência"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      <label className="block text-xs">
-        Link da evidência (opcional)
-        <Input
-          aria-label="Link da evidência"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-      </label>
-      <label className="block text-xs">
-        Arquivo demonstrativo · até 10 MB
-        <input
-          aria-label="Arquivo da evidência"
-          className="mt-2 block w-full text-xs"
-          type="file"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            if (f.size > 10 * 1024 * 1024) {
-              setError("Use arquivo fictício de até 10 MB.");
-              return;
-            }
+      ) : (
+        <>
+          {tab.startsWith("Visão Geral") && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {metrics.map(([label, value, id], i) => {
+                  const Icon = [Target, Users, CheckCircle2, Clock][i % 4];
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => setMetric(id)}
+                      className={`rounded-xl border bg-card p-3 text-left transition hover:border-primary ${metric === id ? "border-primary" : ""}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span>{label}</span>
+                        <Icon size={19} className="text-primary" />
+                      </div>
+                      <strong className="mt-2 block text-3xl">{value}</strong>
+                      {id === "coverage" && (
+                        <span className="text-sm">Meta: 100%</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <section className="rounded-xl border bg-card p-3">
+                <h2 className="mb-3 font-semibold">Progresso por setor</h2>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[...new Set(eligible.map((p) => p.sector))].map((s) => {
+                    const plans = eligiblePlans.filter(
+                      (p) =>
+                        activePlan(p) &&
+                        state.people.find((x) => x.id === p.person)?.sector ===
+                          s,
+                    );
+                    const value = plans.length
+                      ? Math.round(
+                          plans.reduce((n, p) => n + progress(p), 0) /
+                            plans.length,
+                        )
+                      : 0;
+                    return (
+                      <div key={s}>
+                        <div className="mb-1 flex justify-between text-sm">
+                          <span>{s}</span>
+                          <strong>{value}%</strong>
+                        </div>
+                        <Meter value={value} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+          {metric && (
+            <h2 className="font-semibold">
+              {metrics.find((x) => x[2] === metric)?.[0]}
+            </h2>
+          )}
+          {cards}
+          {!filtered.length && <p>Nenhum profissional encontrado.</p>}
+        </>
+      )}
+      {personal && (
+        <details className="rounded-xl border bg-card p-3">
+          <summary className="cursor-pointer font-semibold">
+            Histórico de planos
+          </summary>
+          {state.plans
+            .filter(
+              (plan) =>
+                plan.published &&
+                state.people.find((person) => person.id === plan.person)
+                  ?.user === scope.user,
+            )
+            .map((plan) => (
+              <Button
+                key={plan.id}
+                variant="ghost"
+                className="mt-2"
+                onClick={() => openPlan(plan)}
+              >
+                {date(startOf(plan))} a {date(endOf(plan))} · {planLabel(plan)}
+              </Button>
+            ))}
+          {selected && (
+            <Button variant="outline" onClick={() => setSelected(null)}>
+              Voltar ao PDI atual
+            </Button>
+          )}
+        </details>
+      )}
+      {selectedPlan && !personal && (
+        <Modal
+          wide
+          compact
+          title="Plano de desenvolvimento"
+          close={() => {
+            setSelected(null);
+            setReview(null);
             setError("");
-            const safe = /^(application\/pdf|image\/(png|jpeg|webp|gif))$/.test(
-              f.type,
-            );
-            setFile({
-              id: uid(),
-              name: f.name,
-              size: f.size,
-              type: f.type,
-              url: URL.createObjectURL(
-                new Blob([f], {
-                  type: safe ? f.type : "application/octet-stream",
-                }),
-              ),
-            });
-            e.target.value = "";
           }}
-        />
-      </label>
-      {file && <FileCard file={file} />}
-      <p className="text-xs text-destructive" role="alert">
-        {error}
-      </p>
-      <Button variant="outline" onClick={() => save(text, url, file)}>
-        Salvar evidência local
-      </Button>
+        >
+          {error && (
+            <p role="alert" className="text-destructive">
+              {error}
+            </p>
+          )}
+          {dossier(selectedPlan)}
+        </Modal>
+      )}
+      {editing && (
+        <Modal
+          wide
+          compact
+          title={editing.id ? "Editar PDI" : "Novo PDI"}
+          close={() => setEditing(null)}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const send =
+                (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+                  "value",
+                ) === "send";
+              if (
+                act(
+                  (s) =>
+                    planDraft(
+                      s,
+                      scope,
+                      editing.person,
+                      editing.content,
+                      editing.id,
+                      send,
+                    ),
+                  send ? "Enviado ao RH." : "Rascunho salvo.",
+                )
+              )
+                setEditing(null);
+            }}
+          >
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+            <h3 className="font-semibold">
+              {state.people.find((p) => p.id === editing.person)?.name}
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ["Objetivo de desenvolvimento", "objective"],
+                  ["Competências a desenvolver", "competencies"],
+                  ["Contextualização da necessidade", "context"],
+                  ["Resultados esperados", "expected"],
+                ] as const
+              ).map(([title, key]) => (
+                <Field key={key} title={title}>
+                  <Textarea
+                    rows={2}
+                    className="min-h-20"
+                    required={key === "objective" || key === "competencies"}
+                    value={editing.content[key] ?? ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        content: { ...editing.content, [key]: e.target.value },
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+              {(["start", "end"] as const).map((key) => (
+                <Field
+                  key={key}
+                  title={key === "start" ? "Data de início" : "Data de término"}
+                >
+                  <Input
+                    type="date"
+                    required
+                    value={editing.content[key] ?? ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        content: { ...editing.content, [key]: e.target.value },
+                      })
+                    }
+                  />
+                </Field>
+              ))}
+            </div>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold">Plano de ação</h3>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    content: {
+                      ...editing.content,
+                      actions: [
+                        ...editing.content.actions,
+                        {
+                          id: uid(),
+                          title: "",
+                          due: editing.content.end ?? "",
+                          responsible: scope.name,
+                          done: false,
+                          evidence: [],
+                        },
+                      ],
+                    },
+                  })
+                }
+              >
+                <Plus size={16} />
+                Adicionar ação
+              </Button>
+            </div>
+            {editing.content.actions.map((a, index) => {
+              const update = (key: string, value: string | boolean) =>
+                setEditing({
+                  ...editing,
+                  content: {
+                    ...editing.content,
+                    actions: editing.content.actions.map((x) =>
+                      x.id === a.id ? { ...x, [key]: value } : x,
+                    ),
+                  },
+                });
+              return (
+                <fieldset
+                  key={a.id}
+                  className="space-y-3 rounded-xl border p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <legend className="font-medium">Ação {index + 1}</legend>
+                    <div className="flex gap-1">
+                      {[-1, 1].map((direction) => (
+                        <Button
+                          key={direction}
+                          title={
+                            direction < 0
+                              ? "Mover para cima"
+                              : "Mover para baixo"
+                          }
+                          aria-label={
+                            direction < 0
+                              ? "Mover para cima"
+                              : "Mover para baixo"
+                          }
+                          disabled={
+                            index + direction < 0 ||
+                            index + direction >= editing.content.actions.length
+                          }
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            const actions = [...editing.content.actions];
+                            [actions[index], actions[index + direction]] = [
+                              actions[index + direction],
+                              actions[index],
+                            ];
+                            setEditing({
+                              ...editing,
+                              content: { ...editing.content, actions },
+                            });
+                          }}
+                        >
+                          {direction < 0 ? (
+                            <ArrowUp size={16} />
+                          ) : (
+                            <ArrowDown size={16} />
+                          )}
+                        </Button>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setReview(a.id)}
+                      >
+                        <Trash2 size={16} />
+                        Excluir
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(
+                      [
+                        ["Título", "title"],
+                        ["Descrição", "description"],
+                        ["Responsável", "responsible"],
+                        ["Resultado esperado", "expected"],
+                      ] as const
+                    ).map(([label, key]) => (
+                      <Field title={label} key={key}>
+                        <Input
+                          required={key === "title" || key === "responsible"}
+                          value={a[key] ?? ""}
+                          onChange={(e) => update(key, e.target.value)}
+                        />
+                      </Field>
+                    ))}
+                    <Field title="Prazo">
+                      <Input
+                        type="date"
+                        required
+                        min={editing.content.start}
+                        max={editing.content.end}
+                        value={a.due}
+                        onChange={(e) => update("due", e.target.value)}
+                      />
+                    </Field>
+                    <Field title="Treinamento (opcional)">
+                      <Select
+                        value={a.course ?? ""}
+                        onChange={(e) => update("course", e.target.value)}
+                      >
+                        <option value="">Sem vínculo</option>
+                        {courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={!!a.evidenceRequired}
+                      onChange={(e) =>
+                        update("evidenceRequired", e.target.checked)
+                      }
+                    />
+                    Exigir evidências
+                  </label>
+                </fieldset>
+              );
+            })}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="submit" variant="outline" value="draft">
+                Salvar rascunho
+              </Button>
+              <Button type="submit" value="send">
+                Enviar para aprovação
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {review && editing && (
+        <Modal compact title="Excluir ação" close={() => setReview(null)}>
+          <p>
+            Excluir esta ação do rascunho? As versões anteriores serão
+            preservadas.
+          </p>
+          <Button
+            className="mt-3"
+            variant="destructive"
+            onClick={() => {
+              setEditing({
+                ...editing,
+                content: {
+                  ...editing.content,
+                  actions: editing.content.actions.filter(
+                    (a) => a.id !== review,
+                  ),
+                },
+              });
+              setReview(null);
+            }}
+          >
+            Excluir ação
+          </Button>
+        </Modal>
+      )}
+      {monthly && visiblePlan && (
+        <Modal
+          compact
+          title="Acompanhamento mensal"
+          close={() => setMonthly(false)}
+        >
+          <form
+            className="grid gap-3 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (
+                act(
+                  (s) =>
+                    checkin(s, scope, visiblePlan.id, {
+                      ...check,
+                      id: uid(),
+                      at: "",
+                      by: "",
+                    }),
+                  "Acompanhamento registrado.",
+                )
+              )
+                setMonthly(false);
+            }}
+          >
+            {error && (
+              <p role="alert" className="text-destructive sm:col-span-2">
+                {error}
+              </p>
+            )}
+            <Field title="Mês de referência">
+              <Input
+                type="month"
+                required
+                value={check.month}
+                max={dateNow().slice(0, 7)}
+                onChange={(e) => setCheck({ ...check, month: e.target.value })}
+              />
+            </Field>
+            <Field title="Próximo acompanhamento">
+              <Input
+                type="date"
+                required
+                value={check.next}
+                onChange={(e) => setCheck({ ...check, next: e.target.value })}
+              />
+            </Field>
+            {(
+              [
+                ["Evolução observada", "evolution"],
+                ["Pontos positivos", "positives"],
+                ["Dificuldades encontradas", "difficulties"],
+                ["Feedbacks e orientações", "guidance"],
+                ["Ajustes necessários", "adjustments"],
+              ] as const
+            ).map(([label, key]) => (
+              <Field title={label} key={key}>
+                <Textarea
+                  required={key === "evolution" || key === "guidance"}
+                  value={check[key]}
+                  onChange={(e) =>
+                    setCheck({ ...check, [key]: e.target.value })
+                  }
+                />
+              </Field>
+            ))}
+            <Button type="submit">Salvar acompanhamento</Button>
+          </form>
+        </Modal>
+      )}
+      {closing && visiblePlan && (
+        <Modal compact title="Encerrar PDI" close={() => setClosing(false)}>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (
+                act(
+                  (s) =>
+                    finish(s, scope, visiblePlan.id, {
+                      ...final,
+                      at: "",
+                      by: "",
+                    }),
+                  "Plano encerrado. Verifique a continuidade do próximo PDI.",
+                )
+              )
+                setClosing(false);
+            }}
+          >
+            {error && (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            )}
+            {(
+              [
+                ["Avaliação final", "assessment"],
+                ["Resultados alcançados", "results"],
+                ["Competências desenvolvidas", "competencies"],
+              ] as const
+            ).map(([label, key]) => (
+              <Field key={key} title={label}>
+                <Textarea
+                  required
+                  value={final[key]}
+                  onChange={(e) =>
+                    setFinal({ ...final, [key]: e.target.value })
+                  }
+                />
+              </Field>
+            ))}
+            <p className="text-sm">
+              O encerramento não altera cargo ou remuneração. Um profissional
+              sem outro plano ativo ficará como pendência.
+            </p>
+            <Button type="submit">Confirmar encerramento</Button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
