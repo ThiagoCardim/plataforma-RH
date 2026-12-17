@@ -140,16 +140,21 @@ export function progress(p: Pdi) {
     ? Math.round((actions.filter((a) => a.done).length / actions.length) * 100)
     : 0;
 }
-export function mayEdit(s: PdiState, ctx: Scope, p: Pdi) {
-  const person = s.people.find((x) => x.id === p.person);
+export function mayPlanPerson(s: PdiState, ctx: Scope, id: string) {
+  const person = s.people.find((x) => x.id === id) as
+    (Person & { active?: boolean }) | undefined;
   return (
     s.org === ctx.org &&
-    ctx.leader &&
-    p.leader === ctx.user &&
     person?.org === ctx.org &&
-    person.leader === ctx.user &&
     person.contract !== "PJ" &&
-    person.user !== ctx.user
+    person.active !== false &&
+    (admin(ctx) ||
+      (ctx.leader && person.leader === ctx.user && person.user !== ctx.user))
+  );
+}
+export function mayEdit(s: PdiState, ctx: Scope, p: Pdi) {
+  return (
+    mayPlanPerson(s, ctx, p.person) && (admin(ctx) || p.leader === ctx.user)
   );
 }
 export function mayAct(s: PdiState, ctx: Scope, p: Pdi) {

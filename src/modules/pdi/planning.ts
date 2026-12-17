@@ -1,6 +1,7 @@
 import { assert, dateNow, uid, type Scope } from "../career/model";
 import {
   mayEdit,
+  mayPlanPerson,
   mayAct,
   type Pdi,
   type PdiState,
@@ -69,12 +70,8 @@ export function planDraft(
 ) {
   const person = s.people.find((x) => x.id === personId);
   assert(
-    c.leader &&
-      person?.org === c.org &&
-      person.contract !== "PJ" &&
-      person.leader === c.user &&
-      person.user !== c.user,
-    "Somente a liderança responsável elabora o plano.",
+    mayPlanPerson(s, c, personId),
+    "Selecione um profissional elegível no seu escopo de gestão.",
   );
   assert(
     content.objective.trim() &&
@@ -117,7 +114,7 @@ export function planDraft(
   const p: Pdi = old ?? {
     id: uid(),
     person: personId,
-    leader: c.user,
+    leader: person!.leader || c.user,
     cycle: {
       id: uid(),
       name: "Período individual",

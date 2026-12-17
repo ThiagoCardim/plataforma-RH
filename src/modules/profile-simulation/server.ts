@@ -9,6 +9,7 @@ import {
   simulationCookie,
   simulationPath,
 } from "./model";
+import { simulationEnvironment } from "./environment";
 export const simulationContext = cache(async () => {
   const real = await getAccess(),
     actor = {
@@ -17,12 +18,17 @@ export const simulationContext = cache(async () => {
       roles: real.roles,
       permissions: real.permissions,
     };
-  const available = eligible(actor, process.env.VERCEL_ENV);
+  const environment = simulationEnvironment({
+    vercel: process.env.VERCEL_ENV,
+    environment: process.env.YOUCON_PEOPLE_ENV,
+    origin: process.env.YOUCON_PEOPLE_ORIGIN,
+  });
+  const available = eligible(actor, environment);
   const view = available
     ? resolveSelection(
         (await cookies()).get(simulationCookie)?.value,
         actor,
-        process.env.VERCEL_ENV,
+        environment,
       )
     : null;
   return { available, view, actor };

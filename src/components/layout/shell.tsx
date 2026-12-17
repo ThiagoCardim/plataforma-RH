@@ -185,12 +185,6 @@ export async function Shell({
               }
             />
             <div className="flex shrink-0 items-center gap-2">
-              {available && (
-                <ProfileSimulationSelector
-                  key={view?.key ?? "real"}
-                  view={view}
-                />
-              )}
               <NotificationCenter
                 key={view?.key ?? `${access.organization.id}:${access.user.id}`}
                 items={demoNotifications(notificationDestinations)}
@@ -302,6 +296,14 @@ export async function Shell({
                         Trocar organização
                       </Button>
                     </form>
+                  )}
+                  {available && (
+                    <div className="mb-3">
+                      <ProfileSimulationSelector
+                        key={view?.key ?? "real"}
+                        view={view}
+                      />
+                    </div>
                   )}
                   <Button variant="outline" className="mb-3 w-full" asChild>
                     <Link href={(view ? "/simulacao" : "") + "/meu-espaco"}>

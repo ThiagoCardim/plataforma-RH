@@ -128,3 +128,49 @@ describe("Planejamento individual de PDI", () => {
     expect(() => submitAction(s, leader, p.id, "a")).toThrow(/evidência/);
   });
 });
+
+describe("PDI management autonomy", () => {
+  it("lets RH and Directors create and edit eligible plans without automatic approval", () => {
+    const director = { ...rh, user: "director", director: true, rh: false };
+    for (const actor of [rh, director]) {
+      const base = setup();
+      const proposal = base.plans[0].draft!;
+      let state = planDraft(
+        { ...base, plans: [] },
+        actor,
+        "career-person-1",
+        proposal,
+        undefined,
+        true,
+      );
+      expect(state.plans[0].status).toBe("Em aprovação");
+      expect(state.plans[0].published).toBeUndefined();
+      state = approveDraft(
+        state,
+        rh,
+        state.plans[0].id,
+        true,
+        "Revisado formalmente",
+      );
+      const published = structuredClone(state.plans[0].published);
+      state = planDraft(
+        state,
+        actor,
+        "career-person-1",
+        { ...proposal, objective: "Objetivo atualizado" },
+        state.plans[0].id,
+        true,
+      );
+      expect(state.plans[0].published).toEqual(published);
+      expect(state.plans[0].draft?.objective).toBe("Objetivo atualizado");
+    }
+  });
+  it("keeps organization and PJ boundaries for management", () => {
+    const s = setup(),
+      content = s.plans[0].draft!;
+    expect(() =>
+      planDraft(s, { ...rh, org: "other" }, "career-person-1", content),
+    ).toThrow();
+    expect(() => planDraft(s, rh, "career-person-4", content)).toThrow();
+  });
+});

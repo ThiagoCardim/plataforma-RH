@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Badge } from "@/components/ui/badge";
-import { Modal, Meter } from "../onboarding/components";
+import { Modal } from "../onboarding/components";
 import { Portrait } from "../performance/ceremony";
 import { Upload } from "../people/components/document-file-controls";
 import { FileCard } from "../documents/file-card";
@@ -42,6 +42,7 @@ import {
   progress,
   pdiProjection,
   mayEdit,
+  mayPlanPerson,
   mayAct,
   addEvidence,
   feedback,
@@ -59,6 +60,12 @@ import {
   finish,
 } from "./planning";
 
+import {
+  DevelopmentSummary,
+  DevelopmentClosure,
+  FollowupAgenda,
+  ProgressRing,
+} from "./panel-visuals";
 import { PdiOverview } from "./overview";
 import { PlanCard } from "./plan-card";
 import { DevelopmentHistory } from "./history";
@@ -496,16 +503,13 @@ export function PdiWorkspace({
                 {date(content?.end ?? endOf(p))}
               </p>
             </div>
-            <div>
-              <div className="mb-2 flex justify-between gap-2">
-                <strong className="text-xl">{progress(p)}%</strong>
-                <span className="text-sm">
-                  {live?.actions.filter((a) => a.done).length ?? 0} de{" "}
-                  {live?.actions.length ?? content?.actions.length ?? 0} ações
-                  validadas
-                </span>
-              </div>
-              <Meter value={progress(p)} />
+            <div className="flex items-center justify-end gap-3">
+              <ProgressRing value={progress(p)} />
+              <span className="max-w-24 text-sm">
+                {live?.actions.filter((a) => a.done).length ?? 0} de{" "}
+                {live?.actions.length ?? content?.actions.length ?? 0} ações
+                validadas
+              </span>
             </div>
           </div>
         </header>
@@ -551,34 +555,7 @@ export function PdiWorkspace({
           )}
         {panelTab === "Resumo" && (
           <>
-            {content && (
-              <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
-                {[
-                  ["Objetivo", content.objective],
-                  ["Competências", content.competencies],
-                  ["Contextualização", content.context],
-                  ["Resultados esperados", content.expected],
-                ].map(
-                  ([title, text]) =>
-                    text && (
-                      <div key={title}>
-                        <h3 className="font-semibold">{title}</h3>
-                        <p className="whitespace-pre-wrap text-sm">{text}</p>
-                      </div>
-                    ),
-                )}
-              </section>
-            )}
-            <section className="rounded-xl border bg-card p-3">
-              <h3 className="font-semibold">Próximo acompanhamento</h3>
-              <p className="mt-1 text-sm">
-                {p.checkins?.length
-                  ? date(p.checkins.at(-1)!.next)
-                  : monthlyPending(p)
-                    ? "Acompanhamento pendente"
-                    : "A definir"}
-              </p>
-            </section>
+            <DevelopmentSummary plan={p} content={content} />
             <EvaluationReferences scope={scope} target="pdi" targetId={p.id} />
           </>
         )}
@@ -587,8 +564,8 @@ export function PdiWorkspace({
           p.status !== "Aprovado" &&
           (canEdit || management) && (
             <p role="status" className="rounded-xl border p-3">
-              Revisão proposta: {p.status.toLowerCase()}. O profissional
-              continua acessando a versão aprovada.
+              Revisão proposta: {p.status.toLowerCase()}. A versão aprovada foi
+              preservada.
             </p>
           )}
         {panelTab === "Resumo" && scope.rh && p.status === "Em aprovação" && (
@@ -627,14 +604,51 @@ export function PdiWorkspace({
         {panelTab === "Plano de ação" && (
           <>
             <section className="space-y-2">
-              <h3 className="font-semibold">Plano de ação</h3>
-              {(management || canEdit ? content?.actions : live?.actions)?.map(
-                (a, index) => {
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Etapas de desenvolvimento</h3>
+                {canEdit && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      edit(p.person, p);
+                      setEditing((previous) =>
+                        previous
+                          ? {
+                              ...previous,
+                              content: {
+                                ...previous.content,
+                                actions: [
+                                  ...previous.content.actions,
+                                  {
+                                    id: uid(),
+                                    title: "",
+                                    due: previous.content.end ?? endOf(p),
+                                    responsible: person?.name ?? scope.name,
+                                    done: false,
+                                    evidence: [],
+                                  },
+                                ],
+                              },
+                            }
+                          : previous,
+                      );
+                    }}
+                  >
+                    <Plus size={15} />
+                    Adicionar ação
+                  </Button>
+                )}
+              </div>
+              <div className="ml-3 space-y-3 border-l-2 border-orange-100 pl-5">
+                {(management || canEdit
+                  ? content?.actions
+                  : live?.actions
+                )?.map((a, index) => {
                   const liveAction = live?.actions.find((x) => x.id === a.id);
                   return (
                     <details
                       key={a.id}
-                      className="group/action rounded-xl border bg-card p-3"
+                      className={`group/action relative rounded-xl border p-3 before:absolute before:-left-[27px] before:top-5 before:size-3 before:rounded-full before:border-2 before:border-white ${liveAction?.done ? "border-emerald-200 bg-emerald-50/40 before:bg-emerald-600" : "border-border bg-card before:bg-primary"}`}
                     >
                       <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
                         <div>
@@ -642,9 +656,7 @@ export function PdiWorkspace({
                             Etapa {index + 1}
                           </span>
                           <strong>{a.title}</strong>
-                          <p className="text-sm">
-                            {a.responsible} · {date(a.due)}
-                          </p>
+                          <p className="text-sm">Prazo: {date(a.due)}</p>
                         </div>
                         <Badge>
                           {liveAction?.done
@@ -661,6 +673,22 @@ export function PdiWorkspace({
                         />
                       </summary>
                       <div className="mt-3 space-y-3 border-t pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm">
+                            <strong>Responsável:</strong>{" "}
+                            {a.responsible || "A definir"}
+                          </p>
+                          {canEdit && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => edit(p.person, p)}
+                            >
+                              <Pencil size={14} />
+                              Editar ação
+                            </Button>
+                          )}
+                        </div>
                         {a.description && (
                           <p className="text-sm whitespace-pre-wrap">
                             {a.description}
@@ -827,14 +855,18 @@ export function PdiWorkspace({
                       </div>
                     </details>
                   );
-                },
-              )}
+                })}
+              </div>
               <AcademyReferences scope={scope} kind="pdi" target={p.id} />
             </section>
           </>
         )}
         {panelTab === "Acompanhamentos" && (
           <>
+            <FollowupAgenda
+              date={p.checkins?.at(-1)?.next}
+              pending={monthlyPending(p)}
+            />
             <section className="rounded-xl border bg-card p-3">
               <div className="flex flex-wrap justify-between gap-2">
                 <h3 className="font-semibold">Acompanhamento mensal</h3>
@@ -850,14 +882,6 @@ export function PdiWorkspace({
                   </Button>
                 )}
               </div>
-              <p className="mt-2 text-sm">
-                Próximo acompanhamento:{" "}
-                {p.checkins?.length
-                  ? date(p.checkins.at(-1)!.next)
-                  : monthlyPending(p)
-                    ? "Acompanhamento pendente"
-                    : "A definir"}
-              </p>
               <details className="mt-3" open>
                 <summary className="cursor-pointer font-medium">
                   Histórico de acompanhamentos ({p.checkins?.length ?? 0})
@@ -865,7 +889,7 @@ export function PdiWorkspace({
                 {[...(p.checkins ?? [])].reverse().map((c) => (
                   <details
                     key={c.id}
-                    className="relative mt-3 rounded-lg border border-l-4 border-l-orange-200 bg-card p-3"
+                    className="relative ml-3 mt-3 rounded-xl border border-l-4 border-l-orange-300 bg-[#FAF7F2] p-4"
                   >
                     <summary className="cursor-pointer">
                       {c.month.split("-").reverse().join("/")} · {c.by}
@@ -880,10 +904,20 @@ export function PdiWorkspace({
                       ([title, text]) =>
                         text && (
                           <p key={title} className="mt-2 text-sm">
-                            <strong>{title}:</strong> {text}
+                            <span
+                              className={`mb-1 block text-xs font-semibold uppercase tracking-wide ${title === "Dificuldades" ? "text-orange-800" : "text-stone-500"}`}
+                            >
+                              {title}
+                            </span>{" "}
+                            {text}
                           </p>
                         ),
                     )}
+                    <p className="mt-3 border-t pt-2 text-sm">
+                      <strong>Próximos passos:</strong>{" "}
+                      {c.adjustments || c.guidance} · próximo encontro em{" "}
+                      {date(c.next)}
+                    </p>
                   </details>
                 ))}
               </details>
@@ -939,24 +973,11 @@ export function PdiWorkspace({
         )}
         {panelTab === "Encerramento" && (
           <>
-            {p.final && (
-              <section className="space-y-2 rounded-xl border bg-card p-3">
-                <h3 className="font-semibold">Avaliação final</h3>
-                <p>{p.final.assessment}</p>
-                <p>Resultados: {p.final.results}</p>
-                <p>Competências: {p.final.competencies}</p>
-              </section>
-            )}
+            <DevelopmentClosure plan={p} />
             {live && canEdit && (
               <Button variant="outline" onClick={() => setClosing(true)}>
-                Encerrar com avaliação final
+                Registrar avaliação final
               </Button>
-            )}
-            {!p.final && (
-              <p className="rounded-xl border bg-card p-4 text-sm">
-                A avaliação final e os resultados serão registrados no
-                encerramento do plano.
-              </p>
             )}
             {canPrepare && (
               <Button onClick={() => edit(p.person)}>
@@ -1007,10 +1028,7 @@ export function PdiWorkspace({
     <div className="pdi-plan-grid">
       {filtered.map((person) => {
         const plan = recentFor(person.id);
-        const canCreate =
-          scope.leader &&
-          person.leader === scope.user &&
-          person.user !== scope.user;
+        const canCreate = mayPlanPerson(state, scope, person.id);
         return (
           <PlanCard
             key={person.id}
@@ -1054,11 +1072,9 @@ export function PdiWorkspace({
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs">Demonstração local</span>
-            {scope.leader &&
-              eligible.some(
-                (person) =>
-                  person.leader === scope.user && person.user !== scope.user,
-              ) &&
+            {eligible.some((person) =>
+              mayPlanPerson(state, scope, person.id),
+            ) &&
               !selectedPlan && (
                 <Button
                   size="sm"
@@ -1198,11 +1214,8 @@ export function PdiWorkspace({
           dossier(visiblePlan)
         ) : (
           <section className="rounded-xl border bg-card p-5">
-            <h2 className="font-semibold">Você está sem PDI ativo</h2>
-            <p>
-              O próximo plano será disponibilizado após aprovação do RH e início
-              de sua vigência.
-            </p>
+            <h2 className="font-semibold">Seu próximo passo começa aqui</h2>
+            <p>Seu plano aparecerá aqui após aprovação do RH.</p>
           </section>
         )
       ) : tab === "Histórico" ? (
@@ -1320,11 +1333,7 @@ export function PdiWorkspace({
               >
                 <option value="">Selecionar profissional</option>
                 {eligible
-                  .filter(
-                    (person) =>
-                      person.leader === scope.user &&
-                      person.user !== scope.user,
-                  )
+                  .filter((person) => mayPlanPerson(state, scope, person.id))
                   .map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.name} · {person.contract}
@@ -1721,8 +1730,8 @@ export function PdiWorkspace({
               </Field>
             ))}
             <p className="text-sm">
-              O encerramento não altera cargo ou remuneração. Um profissional
-              sem outro plano ativo ficará como pendência.
+              Confira os resultados antes de encerrar. Você pode preparar o
+              próximo plano para manter a continuidade.
             </p>
             <Button type="submit">Confirmar encerramento</Button>
           </form>

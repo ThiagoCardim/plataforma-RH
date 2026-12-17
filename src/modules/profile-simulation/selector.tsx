@@ -50,12 +50,11 @@ export function ProfileSimulationSelector({
         size="sm"
         variant={view ? "secondary" : "outline"}
         onClick={() => setOpen(true)}
+        className="w-full justify-start"
         aria-label="Simular visualização por perfil"
       >
         <FlaskConical size={16} />
-        <span className="hidden sm:inline">
-          {view ? view.label : "Simular perfil"}
-        </span>
+        <span>{view ? `Trocar perfil · ${view.label}` : "Simular perfil"}</span>
       </Button>
       {open && (
         <dialog
@@ -74,10 +73,9 @@ export function ProfileSimulationSelector({
               <X size={18} />
             </Button>
           </header>
-          <p className="mb-5 text-sm leading-6 text-muted-foreground">
-            Sua conta e suas permissões reais serão preservadas. A simulação usa
-            pessoas fictícias e armazenamento próprio, sem carregar dados locais
-            do perfil real.
+          <p className="mb-4 text-sm text-muted-foreground">
+            Escolha um perfil para navegar com dados fictícios. Sua conta real
+            será preservada.
           </p>
           <form action={chooseSimulation} className="space-y-4">
             <input type="hidden" name="returnTo" value={path} />
@@ -137,11 +135,6 @@ export function ProfileSimulationSelector({
                 ))}
               </Select>
             </label>
-            <p className="text-xs leading-5 text-muted-foreground">
-              Regras de apresentação provisórias. Alguns módulos mantêm os
-              limites atualmente implementados. Nenhuma permissão definitiva
-              será criada.
-            </p>
             <Button type="submit" className="w-full">
               Aplicar visualização fictícia
             </Button>
@@ -156,7 +149,7 @@ export function SimulationBanner({ view }: { view: SimulationView }) {
   return (
     <section
       role="status"
-      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-300 bg-orange-50 p-4 text-orange-950"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-orange-300 bg-orange-50 px-4 py-2 text-orange-950"
     >
       <div>
         <p className="flex items-center gap-2 text-sm font-semibold">

@@ -228,7 +228,16 @@ export function PdiOverview({
                       : "text-xs font-medium text-muted-foreground"
                   }
                 >
-                  {s.active ? `${s.progress}%` : "Sem PDI ativo"}
+                  {s.active ? (
+                    <>
+                      <span className="mr-1 text-xs font-normal text-muted-foreground">
+                        Ações
+                      </span>
+                      {s.progress}%
+                    </>
+                  ) : (
+                    "Sem PDI ativo"
+                  )}
                 </strong>
               </div>
               <div
@@ -238,6 +247,12 @@ export function PdiOverview({
                   className="h-full rounded-full bg-gradient-to-r from-orange-300 to-primary"
                   style={{ width: `${s.progress}%` }}
                 />
+              </div>
+              <div className="mt-2 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Cobertura de PDI</span>
+                <strong>
+                  {s.total ? Math.round((s.active / s.total) * 100) : 0}%
+                </strong>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
                 <span>

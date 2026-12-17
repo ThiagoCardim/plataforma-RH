@@ -3,7 +3,7 @@
 Experiência demonstrativa local, sem escritas em Supabase ou alteração de permissões reais. Pessoas, vínculos, supervisores e fotos usam o cadastro local central. Registros legados permanecem armazenados com suas versões e ciclos de origem, sem subaba de ciclos.
 
 - Somente CLT e estágio ativos entram na cobertura. Não criar planos automaticamente: quem está sem aprovação vigente é uma pendência, com meta de cobertura de 100%.
-- Liderança responsável cria e revisa; RH aprova ou devolve com parecer. Diretoria acompanha. Rascunhos não substituem o conteúdo publicado.
+- RH e Diretoria criam, editam e acompanham todos os profissionais elegíveis; liderança atua na própria equipe. RH mantém aprovação formal ou devolve com parecer. Rascunhos não substituem o conteúdo publicado.
 - Vigência é individual. Aprovação futura não torna o plano ativo antes do início. A aprovação bloqueia sobreposição com outros planos não encerrados. Um próximo plano pode ser preparado antecipadamente.
 - Somente ações validadas pela liderança entram no progresso; envio de evidência não equivale a validação.
 - Acompanhamento é mensal, incluindo competências anteriores pendentes. Alterações estruturais e datas passam novamente por aprovação; versões aprovadas permanecem consultáveis.
@@ -19,4 +19,6 @@ Visão Geral com escada gráfica, cobertura circular e prioridades agrupadas. Se
 
 ## Painel individual
 
-A consulta ocorre na página, com retorno à lista e seções Resumo, Plano de ação, Acompanhamentos e Encerramento. Detalhes de atividades ficam recolhidos; referências de avaliação e Academy ficam nas respectivas seções. Versões e registros são uma ação secundária da gestão/liderança responsável. A liderança responsável dispõe de Novo PDI, Criar PDI e lápis de edição; revisão estrutural continua sujeita ao RH, mantendo a publicação anterior até nova aprovação. O encerramento e a preparação do próximo plano permanecem explícitos, sem mudanças automáticas.
+A consulta ocorre na página, com retorno à lista e seções Resumo, Plano de ação, Acompanhamentos e Encerramento. Detalhes de atividades ficam recolhidos; referências de avaliação e Academy ficam nas respectivas seções. Versões e registros são uma ação secundária da gestão/liderança responsável. RH e Diretoria dispõem de Novo PDI, Criar PDI e lápis de edição para todos os elegíveis; a liderança dispõe dessas ações para sua equipe; revisão estrutural continua sujeita ao RH, mantendo a publicação anterior até nova aprovação. O encerramento e a preparação do próximo plano permanecem explícitos, sem mudanças automáticas.
+
+O painel individual usa jornada horizontal no Resumo, etapas verticais no Plano de ação, agenda e linha do tempo nos Acompanhamentos e balanço visual no Encerramento. A autonomia administrativa não publica rascunhos automaticamente: a aprovação permanece explícita pelo RH, preservando conteúdo e evidências da versão anterior.

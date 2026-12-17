@@ -84,6 +84,27 @@ export function withVisualExamples(state: PdiState): PdiState {
               },
             ]
           : [],
+        checkins:
+          published && mode !== 5
+            ? [
+                {
+                  id: `checkin-${person.id}`,
+                  month: day.slice(0, 7),
+                  at: shift(-3) + "T12:00:00Z",
+                  by: "Liderança demonstrativa",
+                  evolution: "Mais autonomia na organização das entregas.",
+                  positives:
+                    "Aplicação das práticas de revisão e planejamento.",
+                  difficulties:
+                    "Priorizar atividades em semanas de maior demanda.",
+                  guidance:
+                    "Organizar prioridades e revisar o planejamento semanal.",
+                  adjustments:
+                    "Compartilhar os próximos aprendizados com a equipe.",
+                  next: shift(20),
+                },
+              ]
+            : [],
         feedbacks: published
           ? [
               {

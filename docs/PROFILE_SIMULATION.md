@@ -5,7 +5,7 @@ A solicitação de 01/12/2026 autoriza o seletor global exclusivamente para cont
 ## Limites e identidade
 
 - `getAccess`, `requirePermission`, `careerScope`, sessão Supabase, roles, grants e RLS continuam inalterados. O servidor valida a conta real antes de disponibilizar o seletor ou interpretar a configuração.
-- A disponibilidade exige `VERCEL_ENV=preview`, papel real RH ou Diretoria e permissões reais existentes de início e gestão. Produção e demais perfis ignoram cookies de simulação e não recebem o seletor. Não há ativação por query ou cabeçalho enviado pelo cliente.
+- A disponibilidade exige um ambiente demonstrativo identificado no servidor, papel real RH ou Diretoria e permissões reais existentes de início e gestão. Na VPS: `YOUCON_PEOPLE_ENV=demo` e `YOUCON_PEOPLE_ORIGIN=https://rh-preview.youconprojetos.com.br`. Preview legado com `VERCEL_ENV=preview` permanece compatível. A configuração explícita de produção ou o domínio principal bloqueia a simulação. Produção e demais perfis ignoram cookies de simulação e não recebem o seletor. Não há ativação por query ou cabeçalho enviado pelo cliente.
 - A ação de seleção grava apenas um cookie próprio, HttpOnly, SameSite Strict, Secure na Preview e válido por 12 horas. Perfil/vínculo/setor são validados em listas explícitas. Usuário e organização de origem são derivados da autenticação, não de parâmetros do formulário. O cookie só vale para essa conta e organização.
 - A conta exibida em Minha Conta permanece real. O indicador laranja identifica o perfil fictício; Voltar ao perfil real limpa somente o cookie demonstrativo e retorna ao início.
 - Pessoas e organizações simuladas têm identificadores com prefixos fictícios. Não substituem a identidade autenticada e não devem ser enviados a APIs reais.
@@ -43,3 +43,5 @@ Para permitir o fluxo completo solicitado, somente Home Office compartilha um ce
 ## Avaliação mensal integrada (03/12/2026)
 
 Avaliação de Desempenho também utiliza cenário fictício compartilhado entre perfis do mesmo usuário de teste, organização e setor, para demonstrar rascunho do líder, acompanhamento interno do RH, publicação pelo líder e consulta do titular. O cadastro/supervisor de referência é o de Colaboradores no perfil RH/CLT desse setor. Projeções individuais não contêm rascunhos próprios, notas internas ou dados de terceiros; PJ consulta exclusivamente o próprio resultado técnico. Os demais namespaces, autenticação e permissões reais não mudam. Ver [especificação mensal](performance/MENSAL.md).
+
+A alternância fica no menu Minha Conta. Cookies continuam vinculados ao usuário e à organização reais, e a seleção permanece entre páginas. O domínio principal não recebe ativação demonstrativa. As variáveis acima são configuração do serviço de homologação; esta implementação não modifica o ambiente da VPS nem configura Auth ou banco.
