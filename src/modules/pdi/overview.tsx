@@ -195,7 +195,7 @@ export function PdiOverview({
           </div>
         </section>
       </div>
-      <section className="rounded-2xl border bg-card p-4">
+      <section>
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-semibold">
             <TrendingUp size={19} className="text-primary" />
@@ -205,12 +205,12 @@ export function PdiOverview({
             {metrics[1][1]} profissionais elegíveis
           </span>
         </header>
-        <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {sectors.map((s, index) => (
             <button
               key={s.name}
               onClick={() => onSector(s.name)}
-              className="group text-left"
+              className="group rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/30 hover:shadow-md"
             >
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
@@ -239,11 +239,19 @@ export function PdiOverview({
                   style={{ width: `${s.progress}%` }}
                 />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {s.active
-                  ? `${s.active} de ${s.total} com PDI ativo · ações validadas`
-                  : `${s.total} profissionais aguardando plano ativo`}
-              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
+                <span>
+                  <strong className="text-base">{s.total}</strong> elegíveis
+                </span>
+                <span
+                  className={
+                    s.active ? "text-emerald-800" : "text-muted-foreground"
+                  }
+                >
+                  <strong className="text-base">{s.active}</strong> com PDI
+                  ativo
+                </span>
+              </div>
             </button>
           ))}
         </div>

@@ -1,6 +1,24 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
-import { Plus, Filter, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
+import {
+  useEffect,
+  useState,
+  useId,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
+  Plus,
+  Filter,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Pencil,
+  ArrowLeft,
+  ChevronDown,
+  CalendarDays,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
@@ -58,12 +76,18 @@ function Field({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const labelId = useId();
   return (
     <label
       className={`flex min-w-0 flex-col gap-1 text-sm ${wide ? "sm:col-span-2" : ""}`}
     >
-      <span>{title}</span>
-      {children}
+      <span id={labelId}>{title}</span>
+      {isValidElement(children)
+        ? cloneElement(
+            children as ReactElement<{ "aria-labelledby"?: string }>,
+            { "aria-labelledby": labelId },
+          )
+        : children}
     </label>
   );
 }
@@ -183,6 +207,10 @@ export function PdiWorkspace({
       : ["Meu PDI", "Histórico"];
   const [tab, setTab] = useState(tabs[0]),
     [selected, setSelected] = useState<string | null>(null),
+    [panelTab, setPanelTab] = useState("Resumo"),
+    [showRecords, setShowRecords] = useState(false),
+    [choosingPerson, setChoosingPerson] = useState(false),
+    [newPerson, setNewPerson] = useState(""),
     [editing, setEditing] = useState<{
       id?: string;
       person: string;
@@ -337,6 +365,8 @@ export function PdiWorkspace({
   });
   function openPlan(p: Pdi) {
     setSelected(p.id);
+    setPanelTab("Resumo");
+    setShowRecords(false);
     setComment("");
     setReview(null);
     setError("");
@@ -393,100 +423,175 @@ export function PdiWorkspace({
         : p.published;
     const canEdit = mayEdit(state, scope, p) && p.status !== "Concluído";
     const live = p.published;
+    const canPrepare = mayEdit(state, scope, p);
+    const PersonHeading = personal ? "h2" : "h1";
     return (
       <div className="space-y-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Portrait
-              name={person?.name ?? ""}
-              photo={person?.photo ?? ""}
-              className="size-14 rounded-xl"
-            />
-            <div>
-              <h2 className="text-xl font-semibold">{person?.name}</h2>
-              <p>
-                {person?.sector} · {person?.contract}
-              </p>
-              <Badge>{planLabel(p)}</Badge>
-            </div>
-          </div>
-          {canEdit && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => edit(p.person, p)}
-              >
-                Editar plano
-              </Button>
-              <Button size="sm" onClick={() => edit(p.person)}>
-                <Plus size={16} />
-                Próximo PDI
-              </Button>
-            </div>
-          )}
-        </header>
         {!personal && (
-          <Field title="Plano e período">
-            <Select
-              value={p.id}
-              onChange={(event) => {
-                const plan = state.plans.find(
-                  (x) => x.id === event.target.value,
-                );
-                if (plan) openPlan(plan);
-              }}
-            >
-              {state.plans
-                .filter((x) => x.person === p.person)
-                .map((plan) => (
-                  <option key={plan.id} value={plan.id}>
-                    {date(plan.draft?.start ?? startOf(plan))} a{" "}
-                    {date(plan.draft?.end ?? endOf(plan))} · {planLabel(plan)}
-                  </option>
-                ))}
-            </Select>
-          </Field>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelected(null);
+              setShowRecords(false);
+            }}
+          >
+            <ArrowLeft size={16} />
+            Voltar à listagem
+          </Button>
         )}
-        {live && (
-          <div className="rounded-xl border bg-card p-4">
-            <div className="mb-2 flex justify-between">
-              <strong>{progress(p)}% validado</strong>
-              <span>
-                {date(startOf(p))} a {date(endOf(p))}
-              </span>
+        <header className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4 bg-gradient-to-br from-[#171918] via-[#292521] to-[#483021] p-4 text-white">
+            <div className="flex min-w-0 items-center gap-3">
+              <Portrait
+                name={person?.name ?? ""}
+                photo={person?.photo ?? ""}
+                className="size-16 shrink-0 rounded-2xl ring-2 ring-white/20"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PersonHeading className="text-xl font-semibold">
+                    {person?.name}
+                  </PersonHeading>
+                  <span className="rounded-full bg-white/10 px-2 py-1 text-xs">
+                    {planLabel(p)}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-stone-200">
+                  {person?.sector} · {person?.contract}
+                </p>
+              </div>
             </div>
-            <Meter value={progress(p)} />
+            <div className="flex flex-wrap gap-2">
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => edit(p.person, p)}
+                  title="Editar PDI"
+                  aria-label="Editar PDI"
+                >
+                  <Pencil size={15} />
+                  Editar
+                </Button>
+              )}
+              {(management || canPrepare) && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowRecords(!showRecords)}
+                  aria-expanded={showRecords}
+                >
+                  Versões e registros
+                </Button>
+              )}
+            </div>
           </div>
-        )}
-        {content && (
-          <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
-            {[
-              ["Objetivo", content.objective],
-              ["Competências", content.competencies],
-              ["Contextualização", content.context],
-              ["Resultados esperados", content.expected],
-            ].map(
-              ([title, text]) =>
-                text && (
-                  <div key={title}>
-                    <h3 className="font-semibold">{title}</h3>
-                    <p className="whitespace-pre-wrap text-sm">{text}</p>
-                  </div>
-                ),
+          <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_240px]">
+            <div>
+              <p className="font-medium">{content?.objective}</p>
+              <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                <CalendarDays size={15} />
+                {date(content?.start ?? startOf(p))} a{" "}
+                {date(content?.end ?? endOf(p))}
+              </p>
+            </div>
+            <div>
+              <div className="mb-2 flex justify-between gap-2">
+                <strong className="text-xl">{progress(p)}%</strong>
+                <span className="text-sm">
+                  {live?.actions.filter((a) => a.done).length ?? 0} de{" "}
+                  {live?.actions.length ?? content?.actions.length ?? 0} ações
+                  validadas
+                </span>
+              </div>
+              <Meter value={progress(p)} />
+            </div>
+          </div>
+        </header>
+        <nav
+          className="flex flex-wrap gap-1 border-b pb-2"
+          aria-label="Seções do PDI"
+        >
+          {["Resumo", "Plano de ação", "Acompanhamentos", "Encerramento"].map(
+            (t) => (
+              <Button
+                key={t}
+                size="sm"
+                variant={panelTab === t ? "default" : "ghost"}
+                onClick={() => setPanelTab(t)}
+              >
+                {t}
+              </Button>
+            ),
+          )}
+        </nav>
+        {!personal &&
+          state.plans.filter((plan) => plan.person === p.person).length > 1 && (
+            <Field title="Plano e período">
+              <Select
+                value={p.id}
+                onChange={(event) => {
+                  const plan = state.plans.find(
+                    (x) => x.id === event.target.value,
+                  );
+                  if (plan) openPlan(plan);
+                }}
+              >
+                {state.plans
+                  .filter((x) => x.person === p.person)
+                  .map((plan) => (
+                    <option key={plan.id} value={plan.id}>
+                      {date(plan.draft?.start ?? startOf(plan))} a{" "}
+                      {date(plan.draft?.end ?? endOf(plan))} · {planLabel(plan)}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          )}
+        {panelTab === "Resumo" && (
+          <>
+            {content && (
+              <section className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
+                {[
+                  ["Objetivo", content.objective],
+                  ["Competências", content.competencies],
+                  ["Contextualização", content.context],
+                  ["Resultados esperados", content.expected],
+                ].map(
+                  ([title, text]) =>
+                    text && (
+                      <div key={title}>
+                        <h3 className="font-semibold">{title}</h3>
+                        <p className="whitespace-pre-wrap text-sm">{text}</p>
+                      </div>
+                    ),
+                )}
+              </section>
             )}
-          </section>
+            <section className="rounded-xl border bg-card p-3">
+              <h3 className="font-semibold">Próximo acompanhamento</h3>
+              <p className="mt-1 text-sm">
+                {p.checkins?.length
+                  ? date(p.checkins.at(-1)!.next)
+                  : monthlyPending(p)
+                    ? "Acompanhamento pendente"
+                    : "A definir"}
+              </p>
+            </section>
+            <EvaluationReferences scope={scope} target="pdi" targetId={p.id} />
+          </>
         )}
         {p.draft &&
           p.published &&
           p.status !== "Aprovado" &&
           (canEdit || management) && (
             <p role="status" className="rounded-xl border p-3">
-              Há uma revisão em {p.status.toLowerCase()}. O profissional
+              Revisão proposta: {p.status.toLowerCase()}. O profissional
               continua acessando a versão aprovada.
             </p>
           )}
-        {scope.rh && p.status === "Em aprovação" && (
+        {panelTab === "Resumo" && scope.rh && p.status === "Em aprovação" && (
           <section className="space-y-2 rounded-xl border border-primary/30 bg-card p-3">
             <Field title="Parecer do RH">
               <Textarea
@@ -519,321 +624,378 @@ export function PdiWorkspace({
             </div>
           </section>
         )}
-        <section className="space-y-2">
-          <h3 className="font-semibold">Plano de ação</h3>
-          {(management || canEdit ? content?.actions : live?.actions)?.map(
-            (a) => {
-              const liveAction = live?.actions.find((x) => x.id === a.id);
-              return (
-                <article
-                  key={a.id}
-                  className="space-y-2 rounded-xl border bg-card p-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <strong>{a.title}</strong>
-                      <p className="text-sm">
-                        {a.responsible} · {date(a.due)}
-                      </p>
-                    </div>
-                    <Badge>
-                      {liveAction?.done
-                        ? "Validada"
-                        : liveAction?.submittedAt
-                          ? "Aguardando validação"
-                          : a.due < dateNow()
-                            ? "Atrasada"
-                            : "Em andamento"}
-                    </Badge>
-                  </div>
-                  {a.description && (
-                    <p className="text-sm whitespace-pre-wrap">
-                      {a.description}
-                    </p>
-                  )}
-                  {a.expected && (
-                    <p className="text-sm">Resultado esperado: {a.expected}</p>
-                  )}
-                  {a.course && (
-                    <a
-                      className="text-sm text-primary underline"
-                      href="/youcon-academy"
+        {panelTab === "Plano de ação" && (
+          <>
+            <section className="space-y-2">
+              <h3 className="font-semibold">Plano de ação</h3>
+              {(management || canEdit ? content?.actions : live?.actions)?.map(
+                (a, index) => {
+                  const liveAction = live?.actions.find((x) => x.id === a.id);
+                  return (
+                    <details
+                      key={a.id}
+                      className="group/action rounded-xl border bg-card p-3"
                     >
-                      Treinamento:{" "}
-                      {courses.find((c) => c.id === a.course)?.title ??
-                        "YouCon Academy"}
-                    </a>
-                  )}
-                  {liveAction && (
-                    <details>
-                      <summary className="cursor-pointer text-sm font-medium">
-                        Comentários e evidências ({liveAction.evidence.length})
+                      <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                        <div>
+                          <span className="mr-2 text-xs font-semibold text-primary">
+                            Etapa {index + 1}
+                          </span>
+                          <strong>{a.title}</strong>
+                          <p className="text-sm">
+                            {a.responsible} · {date(a.due)}
+                          </p>
+                        </div>
+                        <Badge>
+                          {liveAction?.done
+                            ? "Validada"
+                            : liveAction?.submittedAt
+                              ? "Aguardando validação"
+                              : a.due < dateNow()
+                                ? "Atrasada"
+                                : "Em andamento"}
+                        </Badge>
+                        <ChevronDown
+                          size={16}
+                          className="transition group-open/action:rotate-180"
+                        />
                       </summary>
-                      <div className="mt-2 space-y-2">
-                        {liveAction.evidence.map((e) => (
-                          <div className="rounded-lg border p-2" key={e.id}>
-                            <p className="text-sm">
-                              {e.by} ·{" "}
-                              {new Date(e.at).toLocaleDateString("pt-BR")}
-                            </p>
-                            <p>{e.text}</p>
-                            {e.file && <FileCard file={e.file} />}
-                          </div>
-                        ))}
-                        {activePlan(p) &&
-                          mayAct(state, scope, p) &&
-                          !liveAction.done && (
-                            <>
-                              <Upload
-                                label="Adicionar evidência"
-                                onFile={(file) =>
-                                  act(
-                                    (s) =>
-                                      addEvidence(
-                                        s,
-                                        scope,
-                                        p.id,
-                                        a.id,
-                                        "",
-                                        "",
-                                        file,
-                                      ),
-                                    "Evidência anexada.",
-                                  )
-                                }
-                              />
-                              <form
-                                className="flex gap-2"
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  const form = e.currentTarget;
-                                  const text = String(
-                                    new FormData(form).get("comment"),
-                                  );
-                                  if (
+                      <div className="mt-3 space-y-3 border-t pt-3">
+                        {a.description && (
+                          <p className="text-sm whitespace-pre-wrap">
+                            {a.description}
+                          </p>
+                        )}
+                        {a.expected && (
+                          <p className="text-sm">
+                            Resultado esperado: {a.expected}
+                          </p>
+                        )}
+                        {a.course && (
+                          <a
+                            className="text-sm text-primary underline"
+                            href="/youcon-academy"
+                          >
+                            Treinamento:{" "}
+                            {courses.find((c) => c.id === a.course)?.title ??
+                              "YouCon Academy"}
+                          </a>
+                        )}
+                        {liveAction && (
+                          <details>
+                            <summary className="cursor-pointer text-sm font-medium">
+                              Comentários e evidências (
+                              {liveAction.evidence.length})
+                            </summary>
+                            <div className="mt-2 space-y-2">
+                              {liveAction.evidence.map((e) => (
+                                <div
+                                  className="rounded-lg border p-2"
+                                  key={e.id}
+                                >
+                                  <p className="text-sm">
+                                    {e.by} ·{" "}
+                                    {new Date(e.at).toLocaleDateString("pt-BR")}
+                                  </p>
+                                  <p>{e.text}</p>
+                                  {e.file && <FileCard file={e.file} />}
+                                </div>
+                              ))}
+                              {activePlan(p) &&
+                                mayAct(state, scope, p) &&
+                                !liveAction.done && (
+                                  <>
+                                    <Upload
+                                      label="Adicionar evidência"
+                                      onFile={(file) =>
+                                        act(
+                                          (s) =>
+                                            addEvidence(
+                                              s,
+                                              scope,
+                                              p.id,
+                                              a.id,
+                                              "",
+                                              "",
+                                              file,
+                                            ),
+                                          "Evidência anexada.",
+                                        )
+                                      }
+                                    />
+                                    <form
+                                      className="flex gap-2"
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        const form = e.currentTarget;
+                                        const text = String(
+                                          new FormData(form).get("comment"),
+                                        );
+                                        if (
+                                          act(
+                                            (s) =>
+                                              addEvidence(
+                                                s,
+                                                scope,
+                                                p.id,
+                                                a.id,
+                                                text,
+                                                "",
+                                              ),
+                                            "Comentário registrado.",
+                                          )
+                                        )
+                                          form.reset();
+                                      }}
+                                    >
+                                      <Input
+                                        name="comment"
+                                        aria-label="Comentário da ação"
+                                        required
+                                      />
+                                      <Button variant="outline" type="submit">
+                                        Comentar
+                                      </Button>
+                                    </form>
+                                  </>
+                                )}
+                            </div>
+                          </details>
+                        )}
+                        {liveAction &&
+                          !liveAction.done &&
+                          activePlan(p) &&
+                          mayAct(state, scope, p) && (
+                            <div className="flex flex-wrap gap-2">
+                              {!liveAction.submittedAt && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
                                     act(
-                                      (s) =>
-                                        addEvidence(
-                                          s,
-                                          scope,
-                                          p.id,
-                                          a.id,
-                                          text,
-                                          "",
-                                        ),
-                                      "Comentário registrado.",
+                                      (s) => submitAction(s, scope, p.id, a.id),
+                                      "Ação enviada.",
                                     )
-                                  )
-                                    form.reset();
-                                }}
-                              >
-                                <Input
-                                  name="comment"
-                                  aria-label="Comentário da ação"
-                                  required
-                                />
-                                <Button variant="outline" type="submit">
-                                  Comentar
+                                  }
+                                >
+                                  Encaminhar para validação
                                 </Button>
-                              </form>
-                            </>
+                              )}
+                              {canEdit && liveAction.submittedAt && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    onClick={() =>
+                                      act(
+                                        (s) =>
+                                          submitAction(
+                                            s,
+                                            scope,
+                                            p.id,
+                                            a.id,
+                                            true,
+                                          ),
+                                        "Ação validada.",
+                                      )
+                                    }
+                                  >
+                                    Validar ação
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      act(
+                                        (s) =>
+                                          submitAction(
+                                            s,
+                                            scope,
+                                            p.id,
+                                            a.id,
+                                            false,
+                                          ),
+                                        "Complementação solicitada.",
+                                      )
+                                    }
+                                  >
+                                    Solicitar complementação
+                                  </Button>
+                                </>
+                              )}
+                            </div>
                           )}
                       </div>
                     </details>
-                  )}
-                  {liveAction &&
-                    !liveAction.done &&
-                    activePlan(p) &&
-                    mayAct(state, scope, p) && (
-                      <div className="flex flex-wrap gap-2">
-                        {!liveAction.submittedAt && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              act(
-                                (s) => submitAction(s, scope, p.id, a.id),
-                                "Ação enviada.",
-                              )
-                            }
-                          >
-                            Encaminhar para validação
-                          </Button>
-                        )}
-                        {canEdit && liveAction.submittedAt && (
-                          <>
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                act(
-                                  (s) =>
-                                    submitAction(s, scope, p.id, a.id, true),
-                                  "Ação validada.",
-                                )
-                              }
-                            >
-                              Validar ação
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                act(
-                                  (s) =>
-                                    submitAction(s, scope, p.id, a.id, false),
-                                  "Complementação solicitada.",
-                                )
-                              }
-                            >
-                              Solicitar complementação
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                  );
+                },
+              )}
+              <AcademyReferences scope={scope} kind="pdi" target={p.id} />
+            </section>
+          </>
+        )}
+        {panelTab === "Acompanhamentos" && (
+          <>
+            <section className="rounded-xl border bg-card p-3">
+              <div className="flex flex-wrap justify-between gap-2">
+                <h3 className="font-semibold">Acompanhamento mensal</h3>
+                {canEdit && activePlan(p) && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setCheck({ ...check, month: dateNow().slice(0, 7) });
+                      setMonthly(true);
+                    }}
+                  >
+                    Registrar acompanhamento
+                  </Button>
+                )}
+              </div>
+              <p className="mt-2 text-sm">
+                Próximo acompanhamento:{" "}
+                {p.checkins?.length
+                  ? date(p.checkins.at(-1)!.next)
+                  : monthlyPending(p)
+                    ? "Acompanhamento pendente"
+                    : "A definir"}
+              </p>
+              <details className="mt-3" open>
+                <summary className="cursor-pointer font-medium">
+                  Histórico de acompanhamentos ({p.checkins?.length ?? 0})
+                </summary>
+                {[...(p.checkins ?? [])].reverse().map((c) => (
+                  <details
+                    key={c.id}
+                    className="relative mt-3 rounded-lg border border-l-4 border-l-orange-200 bg-card p-3"
+                  >
+                    <summary className="cursor-pointer">
+                      {c.month.split("-").reverse().join("/")} · {c.by}
+                    </summary>
+                    {[
+                      ["Evolução", c.evolution],
+                      ["Pontos positivos", c.positives],
+                      ["Dificuldades", c.difficulties],
+                      ["Orientações", c.guidance],
+                      ["Ajustes", c.adjustments],
+                    ].map(
+                      ([title, text]) =>
+                        text && (
+                          <p key={title} className="mt-2 text-sm">
+                            <strong>{title}:</strong> {text}
+                          </p>
+                        ),
                     )}
-                </article>
-              );
-            },
-          )}
-        </section>
-        <section className="rounded-xl border bg-card p-3">
-          <div className="flex flex-wrap justify-between gap-2">
-            <h3 className="font-semibold">Acompanhamento mensal</h3>
-            {canEdit && activePlan(p) && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setCheck({ ...check, month: dateNow().slice(0, 7) });
-                  setMonthly(true);
-                }}
-              >
-                Registrar acompanhamento
+                  </details>
+                ))}
+              </details>
+            </section>
+            {!!p.feedbacks.length && (
+              <details className="rounded-xl border bg-card p-3">
+                <summary className="cursor-pointer font-semibold">
+                  Feedbacks recebidos
+                </summary>
+                {[...p.feedbacks].reverse().map((f) => (
+                  <p key={f.id} className="mt-2 text-sm">
+                    {new Date(f.at).toLocaleDateString("pt-BR")} · {f.by}:{" "}
+                    {f.text}
+                  </p>
+                ))}
+              </details>
+            )}
+            {live &&
+              p.status !== "Concluído" &&
+              (canEdit || person?.user === scope.user || scope.rh) && (
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    if (
+                      act(
+                        (s) =>
+                          feedback(
+                            s,
+                            scope,
+                            p.id,
+                            String(new FormData(form).get("feedback")),
+                          ),
+                        "Feedback registrado.",
+                      )
+                    )
+                      form.reset();
+                  }}
+                >
+                  <Input
+                    name="feedback"
+                    required
+                    aria-label="Feedback do PDI"
+                    placeholder="Registrar feedback"
+                  />
+                  <Button variant="outline" type="submit">
+                    Enviar
+                  </Button>
+                </form>
+              )}
+          </>
+        )}
+        {panelTab === "Encerramento" && (
+          <>
+            {p.final && (
+              <section className="space-y-2 rounded-xl border bg-card p-3">
+                <h3 className="font-semibold">Avaliação final</h3>
+                <p>{p.final.assessment}</p>
+                <p>Resultados: {p.final.results}</p>
+                <p>Competências: {p.final.competencies}</p>
+              </section>
+            )}
+            {live && canEdit && (
+              <Button variant="outline" onClick={() => setClosing(true)}>
+                Encerrar com avaliação final
               </Button>
             )}
-          </div>
-          <p className="mt-2 text-sm">
-            Próximo acompanhamento:{" "}
-            {p.checkins?.length
-              ? date(p.checkins.at(-1)!.next)
-              : monthlyPending(p)
-                ? "Acompanhamento pendente"
-                : "A definir"}
-          </p>
-          <details className="mt-3">
-            <summary className="cursor-pointer font-medium">
-              Histórico de acompanhamentos ({p.checkins?.length ?? 0})
+            {!p.final && (
+              <p className="rounded-xl border bg-card p-4 text-sm">
+                A avaliação final e os resultados serão registrados no
+                encerramento do plano.
+              </p>
+            )}
+            {canPrepare && (
+              <Button onClick={() => edit(p.person)}>
+                <Plus size={16} />
+                Preparar próximo PDI
+              </Button>
+            )}
+          </>
+        )}
+        {(management || canPrepare) && showRecords && (
+          <details open className="rounded-xl border bg-card p-3">
+            <summary className="cursor-pointer font-semibold">
+              Versões e registros
             </summary>
-            {[...(p.checkins ?? [])].reverse().map((c) => (
-              <details key={c.id} className="mt-2 rounded-lg border p-3">
-                <summary className="cursor-pointer">
-                  {c.month.split("-").reverse().join("/")} · {c.by}
+            {[...p.versions].reverse().map((v) => (
+              <details key={v.number} className="mt-2 border-t py-2">
+                <summary>
+                  Versão {v.number} ·{" "}
+                  {new Date(v.at).toLocaleDateString("pt-BR")}
                 </summary>
-                {[
-                  ["Evolução", c.evolution],
-                  ["Pontos positivos", c.positives],
-                  ["Dificuldades", c.difficulties],
-                  ["Orientações", c.guidance],
-                  ["Ajustes", c.adjustments],
-                ].map(
-                  ([title, text]) =>
-                    text && (
-                      <p key={title} className="mt-2 text-sm">
-                        <strong>{title}:</strong> {text}
-                      </p>
-                    ),
-                )}
+                <p>{v.content.objective}</p>
+                <p>
+                  {date(v.content.start ?? p.cycle.start)} a{" "}
+                  {date(v.content.end ?? p.cycle.end)}
+                </p>
+                {v.content.actions.map((a) => (
+                  <p key={a.id}>
+                    {a.title} · {date(a.due)}
+                  </p>
+                ))}
               </details>
             ))}
-          </details>
-        </section>
-        {!!p.feedbacks.length && (
-          <details className="rounded-xl border bg-card p-3">
-            <summary className="cursor-pointer font-semibold">
-              Feedbacks recebidos
-            </summary>
-            {[...p.feedbacks].reverse().map((f) => (
-              <p key={f.id} className="mt-2 text-sm">
-                {new Date(f.at).toLocaleDateString("pt-BR")} · {f.by}: {f.text}
+            {[...p.history].reverse().map((h) => (
+              <p key={h.id} className="mt-2 text-sm">
+                {new Date(h.at).toLocaleDateString("pt-BR")} · {h.by}: {h.text}
               </p>
             ))}
           </details>
         )}
-        {live &&
-          p.status !== "Concluído" &&
-          (canEdit || person?.user === scope.user || scope.rh) && (
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                if (
-                  act(
-                    (s) =>
-                      feedback(
-                        s,
-                        scope,
-                        p.id,
-                        String(new FormData(form).get("feedback")),
-                      ),
-                    "Feedback registrado.",
-                  )
-                )
-                  form.reset();
-              }}
-            >
-              <Input
-                name="feedback"
-                required
-                aria-label="Feedback do PDI"
-                placeholder="Registrar feedback"
-              />
-              <Button variant="outline" type="submit">
-                Enviar
-              </Button>
-            </form>
-          )}
-        {p.final && (
-          <section className="space-y-2 rounded-xl border bg-card p-3">
-            <h3 className="font-semibold">Avaliação final</h3>
-            <p>{p.final.assessment}</p>
-            <p>Resultados: {p.final.results}</p>
-            <p>Competências: {p.final.competencies}</p>
-          </section>
-        )}
-        {live && canEdit && (
-          <Button variant="outline" onClick={() => setClosing(true)}>
-            Encerrar com avaliação final
-          </Button>
-        )}
-        <details className="rounded-xl border bg-card p-3">
-          <summary className="cursor-pointer font-semibold">
-            Versões e registros
-          </summary>
-          {[...p.versions].reverse().map((v) => (
-            <details key={v.number} className="mt-2 border-t py-2">
-              <summary>
-                Versão {v.number} · {new Date(v.at).toLocaleDateString("pt-BR")}
-              </summary>
-              <p>{v.content.objective}</p>
-              <p>
-                {date(v.content.start ?? p.cycle.start)} a{" "}
-                {date(v.content.end ?? p.cycle.end)}
-              </p>
-              {v.content.actions.map((a) => (
-                <p key={a.id}>
-                  {a.title} · {date(a.due)}
-                </p>
-              ))}
-            </details>
-          ))}
-          {[...p.history].reverse().map((h) => (
-            <p key={h.id} className="mt-2 text-sm">
-              {new Date(h.at).toLocaleDateString("pt-BR")} · {h.by}: {h.text}
-            </p>
-          ))}
-        </details>
-        <EvaluationReferences scope={scope} target="pdi" targetId={p.id} />
-        <AcademyReferences scope={scope} kind="pdi" target={p.id} />
       </div>
     );
   }
@@ -855,6 +1017,11 @@ export function PdiWorkspace({
             person={person}
             plan={plan}
             label={plan ? planLabel(plan) : "Sem PDI ativo"}
+            edit={
+              plan && mayEdit(state, scope, plan) && plan.status !== "Concluído"
+                ? () => edit(person.id, plan)
+                : undefined
+            }
             open={() => {
               if (plan) openPlan(plan);
             }}
@@ -876,34 +1043,59 @@ export function PdiWorkspace({
     );
   return (
     <div className="pdi-workspace min-w-0 space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="page-title">PDI</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Transforme objetivos de desenvolvimento em ações e evolução
-            contínua.
-          </p>
-        </div>
-        <span className="text-xs">Demonstração local</span>
-      </header>
-      <nav
-        className="flex flex-wrap gap-1 border-b pb-2"
-        aria-label="Abas de PDI"
-      >
-        {tabs.map((t) => (
-          <Button
-            size="sm"
-            variant={tab === t ? "default" : "ghost"}
-            key={t}
-            onClick={() => {
-              setTab(t);
-              setMetric("");
-            }}
-          >
-            {t}
-          </Button>
-        ))}
-      </nav>
+      {(!selectedPlan || personal) && (
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="page-title">PDI</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Transforme objetivos de desenvolvimento em ações e evolução
+              contínua.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs">Demonstração local</span>
+            {scope.leader &&
+              eligible.some(
+                (person) =>
+                  person.leader === scope.user && person.user !== scope.user,
+              ) &&
+              !selectedPlan && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setNewPerson("");
+                    setChoosingPerson(true);
+                  }}
+                >
+                  <Plus size={16} />
+                  Novo PDI
+                </Button>
+              )}
+          </div>
+        </header>
+      )}
+      {(!selectedPlan || personal) && (
+        <nav
+          className="flex flex-wrap gap-1 border-b pb-2"
+          aria-label="Abas de PDI"
+        >
+          {tabs.map((t) => (
+            <Button
+              size="sm"
+              variant={tab === t ? "default" : "ghost"}
+              key={t}
+              onClick={() => {
+                setTab(t);
+                setSelected(null);
+                setPanelTab("Resumo");
+                setMetric("");
+              }}
+            >
+              {t}
+            </Button>
+          ))}
+        </nav>
+      )}
       {(error || local.error || directoryError) && (
         <p
           role="alert"
@@ -917,7 +1109,7 @@ export function PdiWorkspace({
           {notice}
         </p>
       )}
-      {!personal && !tab.startsWith("Visão Geral") && (
+      {!personal && !selectedPlan && !tab.startsWith("Visão Geral") && (
         <>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -999,7 +1191,9 @@ export function PdiWorkspace({
           )}
         </>
       )}
-      {personal ? (
+      {selectedPlan && !personal ? (
+        dossier(selectedPlan)
+      ) : personal ? (
         visiblePlan ? (
           dossier(visiblePlan)
         ) : (
@@ -1106,23 +1300,40 @@ export function PdiWorkspace({
           )}
         </details>
       )}
-      {selectedPlan && !personal && (
-        <Modal
-          wide
-          compact
-          title="Plano de desenvolvimento"
-          close={() => {
-            setSelected(null);
-            setReview(null);
-            setError("");
-          }}
-        >
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-          {dossier(selectedPlan)}
+      {choosingPerson && (
+        <Modal compact title="Novo PDI" close={() => setChoosingPerson(false)}>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (newPerson) {
+                setChoosingPerson(false);
+                edit(newPerson);
+              }
+            }}
+          >
+            <Field title="Profissional">
+              <Select
+                required
+                value={newPerson}
+                onChange={(event) => setNewPerson(event.target.value)}
+              >
+                <option value="">Selecionar profissional</option>
+                {eligible
+                  .filter(
+                    (person) =>
+                      person.leader === scope.user &&
+                      person.user !== scope.user,
+                  )
+                  .map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name} · {person.contract}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+            <Button type="submit">Continuar</Button>
+          </form>
         </Modal>
       )}
       {editing && (

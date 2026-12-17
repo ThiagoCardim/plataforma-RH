@@ -1,5 +1,12 @@
 "use client";
-import { ArrowUpRight, CalendarDays, Plus, Compass } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Plus,
+  Compass,
+  Pencil,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Person } from "../career/model";
 import { Portrait } from "../performance/ceremony";
 import { Meter } from "../onboarding/components";
@@ -12,27 +19,42 @@ export function PlanCard({
   label,
   create,
   open,
+  edit,
 }: {
   person: Person & { photo?: string };
   plan?: Pdi;
   label: string;
   create?: () => void;
   open: () => void;
+  edit?: () => void;
 }) {
   const covered = !!plan && activePlan(plan),
     content = plan?.published ?? plan?.draft;
   const validated = plan?.published?.actions.filter((a) => a.done).length ?? 0,
     total = content?.actions.length ?? 0;
   return (
-    <button
-      type="button"
-      disabled={!plan && !create}
-      onClick={plan ? open : create}
-      className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border text-left shadow-sm transition hover:shadow-md disabled:cursor-default ${covered ? "border-border hover:border-primary/40" : "border-dashed border-orange-300 bg-orange-50/30"}`}
-    >
-      <header
-        className={`relative flex w-full items-center gap-3 px-4 py-4 text-white ${covered ? "bg-gradient-to-br from-[#171918] via-[#292521] to-[#483021]" : "bg-gradient-to-br from-stone-700 to-stone-600"}`}
-      >
+    <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition hover:shadow-md">
+      {plan && (
+        <button
+          type="button"
+          aria-label={`Abrir PDI de ${person.name}`}
+          onClick={open}
+          className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-primary"
+        />
+      )}
+      <header className="relative flex w-full items-center gap-3 bg-gradient-to-br from-[#171918] via-[#292521] to-[#483021] px-4 py-4 pr-12 text-white">
+        {edit && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="absolute right-1 top-1 z-20 text-white hover:bg-white/10 hover:text-white"
+            title="Editar PDI"
+            aria-label={`Editar PDI de ${person.name}`}
+            onClick={edit}
+          >
+            <Pencil size={16} />
+          </Button>
+        )}
         <Portrait
           name={person.name}
           photo={person.photo ?? ""}
@@ -81,10 +103,10 @@ export function PlanCard({
           <div className="flex items-center justify-between gap-2 text-sm text-orange-900">
             {create ? (
               <>
-                <span className="flex items-center gap-1 font-medium">
+                <Button size="sm" className="relative z-20" onClick={create}>
                   <Plus size={16} />
                   Criar PDI
-                </span>
+                </Button>
                 <ArrowUpRight size={18} />
               </>
             ) : (
@@ -96,6 +118,6 @@ export function PlanCard({
           </div>
         )}
       </div>
-    </button>
+    </article>
   );
 }

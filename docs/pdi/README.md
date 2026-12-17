@@ -16,3 +16,7 @@ Validação: TypeScript e lint nos arquivos alterados; testes pontuais de aprova
 ## Composição visual e trajetória
 
 Visão Geral com escada gráfica, cobertura circular e prioridades agrupadas. Setores sem PDI ativo não são apresentados como progresso de 0%. Cards de profissionais abrem a ficha existente e mostram objetivo, período e ações validadas, com até quatro colunas conforme a área disponível. O histórico agrupa somente planos com situação `Concluído` por profissional; vigência expirada, rascunho ou aprovação pendente não equivale a encerramento. Essa seleção de apresentação não remove nem encerra registros automaticamente.
+
+## Painel individual
+
+A consulta ocorre na página, com retorno à lista e seções Resumo, Plano de ação, Acompanhamentos e Encerramento. Detalhes de atividades ficam recolhidos; referências de avaliação e Academy ficam nas respectivas seções. Versões e registros são uma ação secundária da gestão/liderança responsável. A liderança responsável dispõe de Novo PDI, Criar PDI e lápis de edição; revisão estrutural continua sujeita ao RH, mantendo a publicação anterior até nova aprovação. O encerramento e a preparação do próximo plano permanecem explícitos, sem mudanças automáticas.
