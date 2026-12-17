@@ -14,7 +14,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
-import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
+import { periodLabel } from "@/components/ui/period-select";
+import { HallPeriodSelect as PeriodSelect } from "./hall-period-select";
 import { Modal } from "../onboarding/components";
 import { admin, uid, dateNow, type Scope } from "../career/model";
 import {

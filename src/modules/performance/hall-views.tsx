@@ -3,7 +3,8 @@ import { useState, type CSSProperties } from "react";
 import { Medal, ArrowUpRight, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/fields";
-import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
+import { periodLabel } from "@/components/ui/period-select";
+import { HallPeriodSelect as PeriodSelect } from "./hall-period-select";
 import { Portrait } from "./ceremony";
 import {
   generalRanking,
