@@ -8,7 +8,7 @@ export async function chooseSimulation(data: FormData) {
   const { available, actor } = await simulationContext();
   if (!available)
     throw Error(
-      "Simulação disponível somente para RH/Diretoria autenticados na homologação.",
+      "Simulação disponível somente para RH e Diretoria autorizados.",
     );
   const selection = parseSelection({
     persona: data.get("persona"),
@@ -34,7 +34,8 @@ export async function chooseSimulation(data: FormData) {
 }
 export async function returnToRealProfile() {
   const { available } = await simulationContext();
-  if (!available) throw Error("Ação restrita à homologação autorizada.");
+  if (!available)
+    throw Error("Ação disponível somente para contas autorizadas.");
   (await cookies()).delete(simulationCookie);
   revalidatePath("/", "layout");
   redirect("/home");

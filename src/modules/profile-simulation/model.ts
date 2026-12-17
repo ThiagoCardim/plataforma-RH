@@ -35,7 +35,7 @@ export type Actor = {
 };
 export function eligible(actor: Actor, environment: string | undefined) {
   return (
-    environment === "preview" &&
+    (environment === "preview" || environment === "demo") &&
     actor.permissions.includes("home.view") &&
     actor.permissions.includes("people.management.view") &&
     actor.roles.some((r) => r === "hr" || r === "director")

@@ -105,3 +105,7 @@ Obrigatório nas próximas implementações, sem nova solicitação: manter iden
 - Explorar preto, laranja, neutros e degradês existentes com equilíbrio; manter consistência estética entre módulos e preservar identidades especiais já aprovadas.
 - Preservar compactação e aproveitamento da largura, conferindo notebooks a 100% de zoom. Não duplicar a listagem completa de profissionais na Visão Geral quando já existir uma subaba específica; indicadores podem direcionar à lista filtrada.
 - Aplicação progressiva no escopo solicitado, sem reformular os demais módulos ou alterar regras, permissões, banco e infraestrutura. Dados variados para validação visual devem ser exclusivamente demonstrativos, isolados e sem substituir registros manuais existentes.
+
+## Simulação no domínio principal — autorização mais recente
+
+O usuário retirou expressamente o bloqueio da alternância de perfis no domínio principal. Disponibilizar no menu Minha Conta exclusivamente a RH/Diretoria reais com as permissões de gestão já existentes. Esta autorização substitui a restrição anterior de simulação exclusiva de homologação; não autoriza mudar conta, Auth, papéis reais, RLS, banco ou dados reais. Toda visualização simulada continua em `/simulacao/...`, com pessoas fictícias, cookie vinculado à conta/organização, namespace de armazenamento separado e retorno ao perfil real. Perfis simulados nunca autorizam APIs reais.

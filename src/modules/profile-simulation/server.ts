@@ -19,6 +19,7 @@ export const simulationContext = cache(async () => {
       permissions: real.permissions,
     };
   const environment = simulationEnvironment({
+    allowProductionSimulation: true,
     vercel: process.env.VERCEL_ENV,
     environment: process.env.YOUCON_PEOPLE_ENV,
     origin: process.env.YOUCON_PEOPLE_ORIGIN,

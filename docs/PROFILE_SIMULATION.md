@@ -1,11 +1,11 @@
-# Simulação global de visualização na homologação
+# Simulação global de visualização
 
-A solicitação de 01/12/2026 autoriza o seletor global exclusivamente para contas reais RH/Diretoria na Preview. Esta é uma experiência com dados fictícios, separada da autorização real.
+A autorização mais recente do usuário estende o seletor às contas reais RH/Diretoria no domínio principal, além da homologação. A experiência continua exclusivamente fictícia e separada da autorização real.
 
 ## Limites e identidade
 
 - `getAccess`, `requirePermission`, `careerScope`, sessão Supabase, roles, grants e RLS continuam inalterados. O servidor valida a conta real antes de disponibilizar o seletor ou interpretar a configuração.
-- A disponibilidade exige um ambiente demonstrativo identificado no servidor, papel real RH ou Diretoria e permissões reais existentes de início e gestão. Na VPS: `YOUCON_PEOPLE_ENV=demo` e `YOUCON_PEOPLE_ORIGIN=https://rh-preview.youconprojetos.com.br`. Preview legado com `VERCEL_ENV=preview` permanece compatível. A configuração explícita de produção ou o domínio principal bloqueia a simulação. Produção e demais perfis ignoram cookies de simulação e não recebem o seletor. Não há ativação por query ou cabeçalho enviado pelo cliente.
+- O servidor habilita explicitamente a experiência fictícia com `allowProductionSimulation`. A conta real ainda precisa de papel RH/Diretoria e permissões de início e gestão. O sinal não vem de cookies, query ou cabeçalhos do cliente, e não muda a classificação real do ambiente ou os papéis de acesso. Contas não autorizadas ignoram cookies de simulação e não recebem o seletor.
 - A ação de seleção grava apenas um cookie próprio, HttpOnly, SameSite Strict, Secure na Preview e válido por 12 horas. Perfil/vínculo/setor são validados em listas explícitas. Usuário e organização de origem são derivados da autenticação, não de parâmetros do formulário. O cookie só vale para essa conta e organização.
 - A conta exibida em Minha Conta permanece real. O indicador laranja identifica o perfil fictício; Voltar ao perfil real limpa somente o cookie demonstrativo e retorna ao início.
 - Pessoas e organizações simuladas têm identificadores com prefixos fictícios. Não substituem a identidade autenticada e não devem ser enviados a APIs reais.
@@ -32,9 +32,9 @@ Ao adicionar uma página protegida, usar `await redirectSimulation(caminho, quer
 
 ## Validação proporcional
 
-Tipos, lint dos arquivos alterados e build. Checagens pontuais indispensáveis verificam bloqueio em produção, perfis não autorizados, vínculo do cookie à conta/organização, identidades e chaves fictícias, preservação da navegação e retorno à conta real. Executadas somente com Auth/Data API sintética em loopback, sem escritas remotas. Não ampliar para suítes completas durante a prototipagem.
+Tipos, lint dos arquivos alterados e build. Checagens pontuais indispensáveis verificam a autorização explícita da experiência fictícia no domínio principal, o bloqueio de perfis não autorizados, vínculo do cookie à conta/organização, identidades e chaves fictícias, preservação da navegação e retorno à conta real. Executadas somente com Auth/Data API sintética em loopback, sem escritas remotas. Não ampliar para suítes completas durante a prototipagem.
 
-A publicação continua limitada ao alias fixo de Preview, após confirmar READY, SHA/branch/projeto/equipe e proteção existentes. Nenhuma alteração em Supabase, produção ou portal operacional está autorizada.
+A publicação segue o AGENTS.md vigente e a esteira existente do domínio principal. Não altera Supabase, autenticação, papéis reais, RLS ou portal operacional.
 
 ## Exceção específica: jornada de Home Office (03/12/2026)
 
@@ -44,4 +44,4 @@ Para permitir o fluxo completo solicitado, somente Home Office compartilha um ce
 
 Avaliação de Desempenho também utiliza cenário fictício compartilhado entre perfis do mesmo usuário de teste, organização e setor, para demonstrar rascunho do líder, acompanhamento interno do RH, publicação pelo líder e consulta do titular. O cadastro/supervisor de referência é o de Colaboradores no perfil RH/CLT desse setor. Projeções individuais não contêm rascunhos próprios, notas internas ou dados de terceiros; PJ consulta exclusivamente o próprio resultado técnico. Os demais namespaces, autenticação e permissões reais não mudam. Ver [especificação mensal](performance/MENSAL.md).
 
-A alternância fica no menu Minha Conta. Cookies continuam vinculados ao usuário e à organização reais, e a seleção permanece entre páginas. O domínio principal não recebe ativação demonstrativa. As variáveis acima são configuração do serviço de homologação; esta implementação não modifica o ambiente da VPS nem configura Auth ou banco.
+A alternância fica no menu Minha Conta. Cookies continuam vinculados ao usuário e à organização reais, e a seleção permanece entre páginas. A autorização no domínio principal habilita somente a experiência fictícia. Não modifica o ambiente da VPS, Auth, banco ou as permissões reais.

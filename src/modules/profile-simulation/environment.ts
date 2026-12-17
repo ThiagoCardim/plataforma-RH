@@ -3,7 +3,10 @@ export function simulationEnvironment(config: {
   vercel?: string;
   environment?: string;
   origin?: string;
-}): "preview" | "production" {
+  allowProductionSimulation?: boolean;
+}): "preview" | "production" | "demo" {
+  // Explicit server-side authorization for the isolated fictitious experience.
+  if (config.allowProductionSimulation === true) return "demo";
   if (config.vercel === "production" || config.environment === "production")
     return "production";
   let origin = "";
