@@ -1,4 +1,8 @@
 "use client";
+import {
+  useSurveyNotifications,
+  feedFromPerformance,
+} from "../surveys/notifications";
 import { useMonthlyNotifications } from "../performance/monthly-notifications";
 import type { Scope as PerformanceScope } from "../career/model";
 import type { Scope as HomeScope } from "../home-office/model";
@@ -48,13 +52,17 @@ export function NotificationCenter({
   const documents = useDocumentNotifications(documentScope);
   const home = useHomeNotifications(documentScope?.storageKey, homeScope);
   const monthly = useMonthlyNotifications(performanceFeed);
+  const surveys = useSurveyNotifications(feedFromPerformance(performanceFeed));
   const items = [
+    ...surveys,
     ...monthly,
     ...home,
     ...documents,
     ...baseItems.filter(
       (item) =>
-        !homeScope?.sandboxKey || item.id !== "demo-activity-home-office-v1",
+        (!homeScope?.sandboxKey ||
+          item.id !== "demo-activity-home-office-v1") &&
+        item.id !== "demo-activity-surveys-v1",
     ),
   ];
   const initial: ReadPreferences = { version: 1, readAt: {} },

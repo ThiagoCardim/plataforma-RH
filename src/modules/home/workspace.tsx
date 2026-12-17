@@ -1,4 +1,8 @@
 "use client";
+import {
+  useSurveyNotifications,
+  type SurveyFeed,
+} from "../surveys/notifications";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -193,6 +197,7 @@ export function HomeWorkspace({
   simulation = false,
   profileLabel,
   highlights = demoHighlights,
+  surveyFeed,
 }: {
   displayName: string;
   organization: string;
@@ -202,7 +207,9 @@ export function HomeWorkspace({
   simulation?: boolean;
   profileLabel?: string;
   highlights?: HomeHighlight[];
+  surveyFeed?: SurveyFeed;
 }) {
+  const surveys = useSurveyNotifications(surveyFeed);
   const defaults = defaultShortcuts(options, access),
     initial: HomePreferences = { version: 1, ids: defaults };
   const local = useLocalDemo(preferenceKey, initial, (v) =>
@@ -227,6 +234,31 @@ export function HomeWorkspace({
           {simulation ? profileLabel : organization}
         </p>
       </header>
+      {surveys.some(n=>n.id.startsWith("survey-invitation:")) && (
+        <section
+          aria-label="Pesquisas disponíveis"
+          className="rounded-xl border border-orange-200 bg-orange-50/70 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Sua voz importa</h2>
+              <p className="mt-1 text-sm">
+                {
+                  surveys.filter((n) => n.id.startsWith("survey-invitation:"))
+                    .length
+                }{" "}
+                pesquisa(s) disponível(is) para você.
+              </p>
+            </div>
+            <Button asChild size="sm">
+              <Link href={href("/pesquisas-internas")}>
+                Ver minhas pesquisas
+                <ArrowUpRight size={15} />
+              </Link>
+            </Button>
+          </div>
+        </section>
+      )}
       <section aria-labelledby="home-shortcuts-title" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>

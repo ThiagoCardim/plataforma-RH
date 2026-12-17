@@ -57,7 +57,7 @@ describe("navigation preserves access and existing destinations", () => {
         id !== "avaliacao-de-desempenho" &&
         id !== "metas-dos-lideres" &&
         id !== "youcon-academy" &&
-        id !== "cultura" && id !== "programa-de-indicacao-de-vagas",
+        id !== "cultura" && id !== "programa-de-indicacao-de-vagas" && id !== "pesquisas-internas",
     ))
       expect(html).not.toContain(`href="/${id}"`);
     expect(html).not.toContain("Dashboard Gerencial");
@@ -129,10 +129,10 @@ describe("evolved modules retain server guards", () => {
       expect(guard).toHaveBeenCalledWith("home.view");
     });
   }
-  it("restricts surveys to managers", async () => {
+  it("allows authenticated staff to participate while keeping management scoped", async () => {
     const { default: Page } = await import("../src/app/(platform)/pesquisas-internas/page");
     guard.mockResolvedValue(actor(false));
-    await expect(Page()).rejects.toThrow("/acesso-negado");
+    expect((await Page()).props.scope.rh).toBe(false);
     guard.mockResolvedValue(actor(true));
     expect((await Page()).props.scope.rh).toBe(true);
   });

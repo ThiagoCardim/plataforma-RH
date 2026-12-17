@@ -94,6 +94,11 @@ export function Navigation({
           {
             title: "Desempenho",
             links: [
+              {
+                href: "/pesquisas-internas",
+                label: "Pesquisas Internas",
+                icon: "performance" as const,
+              },
               ...(performance
                 ? [
                     {

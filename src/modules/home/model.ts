@@ -161,17 +161,15 @@ export function availableShortcuts(a: HomeAccess): Shortcut[] {
           },
         ]
       : []),
-    ...(a.management
-      ? [
-          {
-            id: "surveys",
-            title: "Pesquisas Internas",
-            description: "Clima e questionários",
-            href: "/pesquisas-internas",
-            icon: "performance" as const,
-          },
-        ]
-      : []),
+    {
+      id: "surveys",
+      title: "Pesquisas Internas",
+      description: a.management
+        ? "Clima e questionários"
+        : "Pesquisas disponíveis e melhorias",
+      href: "/pesquisas-internas",
+      icon: "performance" as const,
+    },
     ...(a.recruitment
       ? [
           {

@@ -73,6 +73,10 @@ export async function renderSimulation(
         options={availableShortcuts(access)}
         access={access}
         simulation
+        surveyFeed={{
+          key: `internal-surveys-v2:${(await import("../home-office/simulation-scope")).simulationHomeContext(v).scope.sandboxKey}`,
+          scope: simulationMonthlyContext(v).scope,
+        }}
         profileLabel={`${v.label} · ${v.contract} · ${v.sectorLabel}`}
       />
     );
@@ -261,11 +265,22 @@ export async function renderSimulation(
     );
   }
   if (path === "/pesquisas-internas") {
-    if (!cap.management) return <Unavailable />;
-    const { SurveysWorkspace } = await import("../surveys/workspace"),
-      { demoSurveys } = await import("../surveys/model");
-    return <SurveysWorkspace key={v.key} scope={c} initial={demoSurveys(c)} />;
+    const { SurveysWorkspace } = await import("../surveys/workspace");
+    const { simulationHomeContext } =
+      await import("../home-office/simulation-scope");
+    const home = simulationHomeContext(v);
+    const scope = { ...c, user: home.scope.user, name: home.scope.name };
+    return (
+      <SurveysWorkspace
+        key={v.key}
+        scope={scope}
+        sharedKey={`internal-surveys-v2:${home.scope.sandboxKey}`}
+        peopleContext={home.peopleContext}
+        legacyKey={`internal-surveys-v1:${c.key}`}
+      />
+    );
   }
+
   if (
     /^\/(politicas-compliance|politicas-internas|compliance)(\/|$)/.test(
       path,

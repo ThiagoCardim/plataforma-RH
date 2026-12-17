@@ -1,3 +1,5 @@
+import { careerScope } from "@/modules/career/access";
+import { localSurveyKey } from "@/modules/surveys/engine";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { requirePermission } from "@/modules/access/server";
 import { HomeWorkspace } from "@/modules/home/workspace";
@@ -31,6 +33,7 @@ export default async function Home() {
         ? "leader"
         : null,
   };
+  const surveyScope = await careerScope();
   return (
     <HomeWorkspace
       key={`${a.organization.id}:${a.user.id}`}
@@ -39,6 +42,7 @@ export default async function Home() {
       preferenceKey={`home-shortcuts-v1:real:${a.organization.id}:${a.user.id}`}
       options={availableShortcuts(access)}
       access={access}
+      surveyFeed={{ key: localSurveyKey(surveyScope), scope: surveyScope }}
     />
   );
 }

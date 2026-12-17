@@ -18,9 +18,14 @@ export const questionTypes = [
   "Múltipla escolha",
   "Caixas de seleção",
   "Escala de avaliação",
+  "Escala de satisfação",
+  "eNPS de 0 a 10",
+  "Sim ou não",
 ] as const;
 export const statuses = [
   "Rascunho",
+  "Planejada",
+  "Em aplicação",
   "Em revisão",
   "Programada",
   "Ativa",
@@ -34,6 +39,7 @@ export type Question = {
   description: string;
   type: (typeof questionTypes)[number];
   required: boolean;
+  allowNotApplicable?: boolean;
   dimension: string;
   options: string[];
   min: number;
@@ -66,6 +72,17 @@ export type Questionnaire = {
   revision: number;
   updatedAt: string;
   updatedBy: string;
+  opening?: string;
+  reference?: string;
+  instructions?: string;
+  reminders?: boolean;
+  published?: {
+    sections: Section[];
+    dimensions: Dimension[];
+    audience: string[];
+    revision: number;
+  };
+  eligibleCount?: number;
 };
 export type State = { version: 1; org: string; records: Questionnaire[] };
 export const newQuestion = (): Question => ({
@@ -191,6 +208,26 @@ export function saveRecord(s: State, c: Scope, r: Questionnaire): State {
     !old || old.kind === r.kind,
     "O tipo de registro não pode ser substituído. Crie uma pesquisa a partir do modelo.",
   );
+  assert(
+    !old?.published ||
+      JSON.stringify([
+        old.sections,
+        old.dimensions,
+        old.audience,
+        old.deadline,
+        old.opening,
+        old.reference,
+      ]) ===
+        JSON.stringify([
+          r.sections,
+          r.dimensions,
+          r.audience,
+          r.deadline,
+          r.opening,
+          r.reference,
+        ]),
+    "Questionário publicado preservado. Duplique a pesquisa para criar uma nova aplicação.",
+  );
   const next = {
     ...structuredClone(r),
     title: r.title.trim(),
@@ -217,6 +254,8 @@ export function copyRecord(
     title: r.title + (kind !== r.kind ? " · pesquisa" : " · cópia"),
     status: "Rascunho",
     revision: 0,
+    published: undefined,
+    eligibleCount: undefined,
     dimensions: r.dimensions.map((d) => ({ ...d, id: map.get(d.id)! })),
     sections: r.sections.map((s) => ({
       ...structuredClone(s),
@@ -231,6 +270,10 @@ export function copyRecord(
 }
 export function removeRecord(s: State, c: Scope, id: string): State {
   guard(s, c);
+  assert(
+    !s.records.find((r) => r.id === id)?.published,
+    "Pesquisas publicadas devem ser arquivadas, preservando os resultados.",
+  );
   return { ...s, records: s.records.filter((r) => r.id !== id) };
 }
 export function demoSurveys(c: Scope): State {
