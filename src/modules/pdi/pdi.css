@@ -25,3 +25,35 @@
     animation: none;
   }
 }
+.pdi-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 80% 60%, #fb923c18, transparent 50%);
+}
+.pdi-step {
+  animation: pdi-step-glow 6s ease-in-out infinite;
+}
+@keyframes pdi-step-glow {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.pdi-plan-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(222px, calc((100% - 36px) / 4))), 1fr)
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdi-step {
+    animation: none;
+  }
+}

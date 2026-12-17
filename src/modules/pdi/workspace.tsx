@@ -1,15 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  Plus,
-  Filter,
-  ArrowRight,
-  ArrowUp,
-  ArrowDown,
-  Trash2,
-  CalendarDays,
-  ChevronDown,
-} from "lucide-react";
+import { Plus, Filter, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, Textarea } from "@/components/ui/fields";
@@ -51,6 +42,8 @@ import {
 } from "./planning";
 
 import { PdiOverview } from "./overview";
+import { PlanCard } from "./plan-card";
+import { DevelopmentHistory } from "./history";
 import { withVisualExamples } from "./visual-examples";
 
 type DirectoryPerson = Person & { photo?: string; active?: boolean };
@@ -849,74 +842,30 @@ export function PdiWorkspace({
   if (!local.ready || (peopleContext && !directory && !directoryError))
     return <p role="status">Carregando planos…</p>;
   const cards = (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+    <div className="pdi-plan-grid">
       {filtered.map((person) => {
-        const p = recentFor(person.id);
+        const plan = recentFor(person.id);
+        const canCreate =
+          scope.leader &&
+          person.leader === scope.user &&
+          person.user !== scope.user;
         return (
-          <article
-            className="group relative space-y-3 overflow-hidden rounded-2xl border bg-card p-4 shadow-sm transition hover:border-primary/35 hover:shadow-md"
+          <PlanCard
             key={person.id}
-          >
-            <div className="flex items-center gap-3">
-              <Portrait
-                name={person.name}
-                photo={person.photo ?? ""}
-                className="size-14 rounded-2xl ring-2 ring-orange-100"
-              />
-              <div>
-                <h3 className="font-semibold">{person.name}</h3>
-                <p className="text-sm">
-                  {person.sector} · {person.contract}
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${!p || planLabel(p) === "Vencido" ? "bg-orange-50 text-orange-800" : activePlan(p) ? "bg-emerald-50 text-emerald-800" : p.status === "Em aprovação" ? "bg-blue-50 text-blue-800" : "bg-muted text-stone-700"}`}
-              >
-                {p ? planLabel(p) : "Sem PDI ativo"}
-              </span>
-              {p && (
-                <span className="text-lg font-semibold">{progress(p)}%</span>
-              )}
-            </div>
-            {p && (
-              <>
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CalendarDays size={15} /> {date(startOf(p))} a{" "}
-                  {date(endOf(p))}
-                </p>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <Meter value={progress(p)} />
-                  </div>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => openPlan(p)}>
-                  Abrir plano <ArrowRight size={16} />
-                </Button>
-              </>
-            )}
-            {scope.leader &&
-              person.leader === scope.user &&
-              person.user !== scope.user &&
-              !p && (
-                <Button size="sm" onClick={() => edit(person.id)}>
-                  <Plus size={16} />
-                  Criar PDI
-                </Button>
-              )}
-          </article>
+            person={person}
+            plan={plan}
+            label={plan ? planLabel(plan) : "Sem PDI ativo"}
+            open={() => {
+              if (plan) openPlan(plan);
+            }}
+            create={!plan && canCreate ? () => edit(person.id) : undefined}
+          />
         );
       })}
     </div>
   );
   const history = state.plans
-    .filter(
-      (p) =>
-        p.status === "Concluído" ||
-        !people.some((person) => person.id === p.person) ||
-        (!!p.published && endOf(p) < dateNow()),
-    )
+    .filter((p) => p.status === "Concluído")
     .filter(
       (p) =>
         !query ||
@@ -1063,58 +1012,11 @@ export function PdiWorkspace({
           </section>
         )
       ) : tab === "Histórico" ? (
-        <div className="space-y-2">
-          {history.length ? (
-            history
-              .sort((a, b) => endOf(b).localeCompare(endOf(a)))
-              .map((p) => (
-                <details
-                  key={p.id}
-                  className="group/history rounded-2xl border bg-card p-4 shadow-sm open:border-primary/30"
-                >
-                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 font-medium [&::-webkit-details-marker]:hidden">
-                    <Portrait
-                      photo={
-                        (
-                          state.people.find((x) => x.id === p.person) as
-                            DirectoryPerson | undefined
-                        )?.photo ?? ""
-                      }
-                      name={
-                        state.people.find((x) => x.id === p.person)?.name ?? ""
-                      }
-                      className="size-11 rounded-xl"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <strong className="block">
-                        {state.people.find((x) => x.id === p.person)?.name}
-                      </strong>
-                      <span className="mt-1 flex items-center gap-1 text-sm font-normal text-muted-foreground">
-                        <CalendarDays size={14} />
-                        {date(startOf(p))} a {date(endOf(p))}
-                      </span>
-                    </div>
-                    <Badge>{planLabel(p)}</Badge>
-                    <strong className="text-lg">{progress(p)}%</strong>
-                    <ChevronDown
-                      size={18}
-                      className="transition group-open/history:rotate-180"
-                    />
-                  </summary>
-                  <p className="my-2">{p.published?.objective}</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openPlan(p)}
-                  >
-                    Consultar plano <ArrowRight size={16} />
-                  </Button>
-                </details>
-              ))
-          ) : (
-            <p>Nenhum plano anterior.</p>
-          )}
-        </div>
+        <DevelopmentHistory
+          plans={history}
+          people={state.people as DirectoryPerson[]}
+          open={openPlan}
+        />
       ) : (
         <>
           {tab.startsWith("Visão Geral") && (
@@ -1182,6 +1084,7 @@ export function PdiWorkspace({
           {state.plans
             .filter(
               (plan) =>
+                plan.status === "Concluído" &&
                 plan.published &&
                 state.people.find((person) => person.id === plan.person)
                   ?.user === scope.user,

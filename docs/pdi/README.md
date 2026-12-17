@@ -12,3 +12,7 @@ Experiência demonstrativa local, sem escritas em Supabase ou alteração de per
 - Avaliação e Academy reutilizam referências locais existentes. O campo de treinamento referencia o ID de conteúdo publicado no catálogo local. `integrations.ts` prepara feed autorizado para notificações; não envia notificações nem cria integração remota. Integração financeira/carreira automática não existe.
 
 Validação: TypeScript e lint nos arquivos alterados; testes pontuais de aprovação, visibilidade por data, sobreposição, versões, evidências, exclusão de PJ e progresso validado; conferência de navegação por perfil e viewport desktop/celular com API sintética em loopback.
+
+## Composição visual e trajetória
+
+Visão Geral com escada gráfica, cobertura circular e prioridades agrupadas. Setores sem PDI ativo não são apresentados como progresso de 0%. Cards de profissionais abrem a ficha existente e mostram objetivo, período e ações validadas, com até quatro colunas conforme a área disponível. O histórico agrupa somente planos com situação `Concluído` por profissional; vigência expirada, rascunho ou aprovação pendente não equivale a encerramento. Essa seleção de apresentação não remove nem encerra registros automaticamente.
