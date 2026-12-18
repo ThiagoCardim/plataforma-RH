@@ -1,3 +1,6 @@
+import { requirePermission } from "@/modules/access/server";
+import { realDocumentsContext } from "@/modules/people/document-scope";
+import { upgrade } from "@/modules/academy/v1-model";
 import { redirectSimulation } from "@/modules/profile-simulation/server";
 import { careerScope } from "@/modules/career/access";
 import { admin } from "@/modules/career/model";
@@ -75,7 +78,8 @@ export default async function Page({
     <AcademyWorkspace
       key={scope.key}
       scope={scope}
-      initial={demoAcademy(scope)}
+      initial={upgrade(demoAcademy({ ...scope, rh: true }), scope)}
+      peopleContext={realDocumentsContext(await requirePermission("home.view"))}
       targets={targets}
       initialContent={
         typeof params.content === "string" ? params.content : undefined

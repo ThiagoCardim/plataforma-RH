@@ -1,631 +1,927 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
-  BookOpen,
-  CalendarDays,
-  GraduationCap,
   Plus,
-  Medal,
+  Search,
+  BookOpen,
+  Clock,
+  GraduationCap,
   Layers,
+  Medal,
+  Trophy,
+  ArrowRight,
+  ArrowLeft,
+  CalendarDays,
+  CheckCircle2,
+  Lock,
+  ChevronDown,
+  Pencil,
+  Copy,
+  Send,
+  Archive,
+  Settings,
+  Trash2,
+  Eye,
+  Link2,
+  Target,
+  Star,
+  FileCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/modules/onboarding/components";
-import { EntityForm, type Field } from "@/modules/career/components";
-import { FileCard } from "@/modules/documents/file-card";
-import {
-  Tabs,
-  Stat,
-  Notice,
-  Empty,
-  Events,
-  GoalBar,
-} from "@/modules/performance/components";
-import {
-  type Scope,
-  type Contract,
-  admin,
-  uid,
-  dateNow,
-  brl,
-  cents,
-} from "../career/model";
-import {
-  type AcademyState,
-  type Course,
-  type Track,
-  type Enrollment,
-  own,
-  team,
-  visibleCourse,
-  activeLicense,
-  progress,
-  kinds,
-  audienceAllows,
-  sessionEnded,
-  saveCourse,
-  submitCourse,
-  publishCourse,
-  duplicateCourse,
-  archiveCourse,
-  enroll,
-  completeLesson,
-  checkQuiz,
-  submitProof,
-  reviewProof,
-  saveTrack,
-  publishTrack,
-  submitTrack,
-  archiveTrack,
-  trackAllows,
-  trackView,
-  joinTrack,
-  recommend,
-  saveFinance,
-  assignLicense,
-  releaseLicense,
-  registerSession,
-  addParticipant,
-  markAttendance,
-  closeSession,
-  saveRecording,
-  prepareRecording,
-  saveCategory,
-  saveSettings,
-} from "./model";
-import { useAcademy } from "./store";
-import { CourseEditor } from "./editor";
+import { Input } from "@/components/ui/input";
+import { PeriodSelect, periodLabel } from "@/components/ui/period-select";
+import { admin, uid, dateNow, assert, type Scope } from "../career/model";
+import type { DocumentsContext } from "../people/document-scope";
+import { useLocalDemo } from "../local-demo/use-local-demo";
+import { Portrait } from "../performance/ceremony";
+import { FileControls } from "../people/components/document-file-controls";
+import * as core from "./model";
+import * as domain from "./v1-model";
+import { useAcademyV1 } from "./v1-store";
+import { CourseEditor, newCourse } from "./editor";
 import { LearningPlayer } from "./player";
 import { Certificate } from "./certificate";
 import {
-  type AcademyDestination,
-  AcademyLinkEditor,
-  useAcademyLinks,
-} from "./links";
-import {
-  CourseCard,
   Cover,
   BlockView,
-  TextField,
-  AreaField,
+  hours,
+  TextField as Field,
+  AreaField as Area,
   Pick,
   Check,
-  Upload,
-  Reorder,
-  move,
-  sectors,
-  sectorName,
-  jobName,
-  hours,
-  dt,
 } from "./components";
+import {
+  AcademyLinkEditor,
+  useAcademyLinks,
+  type AcademyDestination,
+} from "./links";
+import {
+  Hero,
+  Stat,
+  Meter,
+  State,
+  Empty,
+  IconButton,
+  Menu,
+  CourseTile,
+  Rail,
+  BadgeArt,
+  Modal,
+} from "./v1-ui";
+import {
+  TrackForm,
+  AssignmentForm,
+  ExternalForm,
+  EventForm,
+  BadgeForm,
+  PointsForm,
+} from "./v1-forms";
 import "./academy.css";
-const academyTabs = [
+const tabs = [
   "Início",
   "Catálogo",
   "Trilhas de Aprendizagem",
   "Agenda de Treinamentos",
   "Meu Aprendizado",
   "Minhas Conquistas",
+  "Ranking de Aprendizagem",
   "Gestão Academy",
 ];
-const choices = (items: readonly string[]) =>
-  items.map((v) => ({ id: v, name: v }));
+type Act = (
+  fn: (s: domain.V1State) => domain.V1State,
+  text?: string,
+) => Promise<boolean>;
+function Study({
+  e,
+  s,
+  c,
+  act,
+  storageKey,
+  error,
+}: {
+  e: core.Enrollment;
+  s: domain.V1State;
+  c: Scope;
+  act: Act;
+  storageKey: string;
+  error: string;
+}) {
+  const blank = {
+    org: c.org,
+    user: c.user,
+    notes: {} as Record<string, string>,
+    last: {} as Record<string, string>,
+  };
+  const own = useLocalDemo(
+    `${storageKey}:private-learning:${c.user}`,
+    blank,
+    (v) => (v.org === c.org && v.user === c.user ? v : blank),
+  );
+  if (!own.ready) return <p role="status">Abrindo seu curso…</p>;
+  return (
+    <>
+      {error && (
+        <p role="alert" className="learn-error">
+          {error}
+        </p>
+      )}
+      <LearningPlayer
+        key={e.id + String(own.ready)}
+        enrollment={e}
+        state={s}
+        scope={c}
+        complete={(lesson) =>
+          void act(
+            (v) => domain.complete(v, c, e.id, lesson),
+            "Progresso atualizado.",
+          )
+        }
+        quiz={(lesson, answers) =>
+          void act(
+            (v) => domain.quiz(v, c, e.id, lesson, answers),
+            "Avaliação registrada.",
+          )
+        }
+        proof={(text, file) =>
+          void act(
+            (v) => core.submitProof(v, c, e.id, text, file) as domain.V1State,
+            "Atividade encaminhada ao RH.",
+          )
+        }
+        notes={own.value.notes[e.course] ?? ""}
+        onNotes={(text) =>
+          own.setValue((v) => ({
+            ...v,
+            notes: { ...v.notes, [e.course]: text.slice(0, 15000) },
+          }))
+        }
+        lastLesson={own.value.last[e.id]}
+        navigate={(id) =>
+          own.setValue((v) => ({ ...v, last: { ...v.last, [e.id]: id } }))
+        }
+      />
+      {own.error && <p className="learn-error">{own.error}</p>}
+    </>
+  );
+}
 export function AcademyWorkspace({
   initial,
-  scope,
-  targets,
+  scope: c,
+  targets = [],
   initialContent,
+  sharedKey,
+  peopleContext,
 }: {
-  initial: AcademyState;
+  initial: core.AcademyState;
   scope: Scope;
-  targets: AcademyDestination[];
+  targets?: AcademyDestination[];
   initialContent?: string;
+  sharedKey?: string;
+  peopleContext?: DocumentsContext;
 }) {
-  const { state, ready, act, error, notice, clear } = useAcademy(
-      initial,
-      scope,
-    ),
-    manager = admin(scope),
-    creator = manager || scope.leader,
-    me = own(state, scope),
-    links = useAcademyLinks(scope);
+  const store = useAcademyV1(initial, c, sharedKey, peopleContext),
+    s = store.state,
+    act = store.act,
+    me = domain.ownLearner(s, c),
+    manager = admin(c),
+    creator = manager || c.leader,
+    links = useAcademyLinks(c);
   const [tab, setTab] = useState("Início"),
-    [management, setManagement] = useState("Visão gerencial"),
     [search, setSearch] = useState(""),
+    [filters, setFilters] = useState(false),
     [category, setCategory] = useState(""),
-    [type, setType] = useState(""),
-    [sector, setSector] = useState(""),
+    [kind, setKind] = useState(""),
     [person, setPerson] = useState(""),
+    [sector, setSector] = useState(""),
     [contract, setContract] = useState(""),
-    [start, setStart] = useState(""),
-    [end, setEnd] = useState("");
-  const [detail, setDetail] = useState<string | null>(initialContent ?? null),
-    [editorial, setEditorial] = useState(false),
-    [editor, setEditor] = useState<string | null | undefined>(undefined),
-    [player, setPlayer] = useState<string | null>(null),
-    [trackEdit, setTrackEdit] = useState<Track | null | undefined>(undefined),
-    [trackDetail, setTrackDetail] = useState<string | null>(null),
-    [sessionId, setSession] = useState<string | null>(null),
-    [artifactId, setArtifact] = useState<string | null>(null),
-    [reviewId, setReview] = useState<string | null>(null),
-    [terms, setTerms] = useState<string | null>(null),
-    [linkId, setLink] = useState<string | null>(null),
-    [config, setConfig] = useState<"category" | "settings" | null>(null),
-    [recommendCourse, setRecommendCourse] = useState<string | null>(null);
-  const [comment, setComment] = useState(""),
-    [licensePerson, setLicensePerson] = useState(""),
-    [attendee, setAttendee] = useState(""),
-    [agenda, setAgenda] = useState("Próximos");
-  const selected = state.courses.find((c) => c.id === detail),
-    data = selected
-      ? editorial && (manager || selected.author === scope.user)
-        ? (selected.draft ?? selected.published)
-        : selected.published
-      : undefined;
-  const enrollment = state.enrollments.find(
-      (e) => e.id === player && e.person === me?.id,
-    ),
-    editing = state.courses.find((c) => c.id === editor),
-    track = state.tracks.find((t) => t.id === trackDetail),
-    session = state.sessions.find((s) => s.id === sessionId),
-    artifact = state.artifacts.find(
-      (a) => a.id === artifactId && (manager || a.person === me?.id),
-    ),
-    review = state.enrollments.find(
-      (e) =>
-        e.id === reviewId &&
-        (manager ||
-          team(
-            state,
-            scope,
-            state.people.find((p) => p.id === e.person)!,
-          )),
-    ),
-    commercial = state.courses.find((c) => c.id === terms);
-  const catalog = state.courses.filter(
-    (c) =>
-      c.published &&
-      c.state !== "Arquivado" &&
-      (manager || visibleCourse(state, scope, c)),
-  );
-  const match = (c: Course) => {
-    const d = c.published!;
-    return (
-      (!category || d.category === category) &&
-      (!type || d.kind === type) &&
-      (!sector ||
-        d.audience.sectors.length === 0 ||
-        d.audience.sectors.includes(sector)) &&
-      (!search ||
-        `${d.title} ${d.description} ${d.tags.join(" ")} ${d.instructor}`
-          .toLocaleLowerCase("pt-BR")
-          .includes(search.toLocaleLowerCase("pt-BR")))
-    );
+    [courseFilter, setCourseFilter] = useState(""),
+    [competence, setCompetence] = useState(dateNow().slice(0, 7)),
+    [detail, setDetail] = useState(initialContent),
+    [editor, setEditor] = useState<{ id: string; data: core.CourseData }>(),
+    [preview, setPreview] = useState<core.CourseData>(),
+    [study, setStudy] = useState<{ course?: string; enrollment?: string }>(),
+    [trackEdit, setTrackEdit] = useState<core.Track>(),
+    [trackDetail, setTrackDetail] = useState<string>(),
+    [eventEdit, setEventEdit] = useState<core.Session | null>(),
+    [eventDetail, setEventDetail] = useState<string>(),
+    [agendaMode, setAgendaMode] = useState("Calendário"),
+    [agendaMonth, setAgendaMonth] = useState(dateNow().slice(0, 7)),
+    [external, setExternal] = useState<{ initial?: domain.ExternalRequest }>(),
+    [artifact, setArtifact] = useState<core.LearningArtifact>(),
+    [assign, setAssign] = useState(false),
+    [management, setManagement] = useState("Indicadores"),
+    [review, setReview] = useState<{
+      id: string;
+      kind: "course" | "track" | "proof" | "external";
+    }>(),
+    [decision, setDecision] = useState<
+      "Aprovado" | "Ajustes solicitados" | "Rejeitado"
+    >("Aprovado"),
+    [comment, setComment] = useState(""),
+    [reviewXP, setReviewXP] = useState(50),
+    [categoryEdit, setCategoryEdit] =
+      useState<core.AcademyState["categories"][number]>(),
+    [badge, setBadge] = useState<domain.BadgeRule>(),
+    [points, setPoints] = useState(false),
+    [certificateConfig, setCertificateConfig] =
+      useState<core.CertificateTemplate>(),
+    [historyPerson, setHistoryPerson] = useState<string>(),
+    [manual, setManual] = useState(false),
+    [manualPerson, setManualPerson] = useState(""),
+    [manualCourse, setManualCourse] = useState(""),
+    [manualDate, setManualDate] = useState(dateNow()),
+    [rankingMode, setRankingMode] = useState("Mensal"),
+    [rankYear, setRankYear] = useState(dateNow().slice(0, 4)),
+    [link, setLink] = useState<string>(),
+    [badgeDetail, setBadgeDetail] = useState<domain.BadgeRule>(),
+    [confirmation, setConfirmation] = useState<{
+      title: string;
+      description: string;
+      run: () => Promise<boolean>;
+    }>();
+  const openReview = (value: NonNullable<typeof review>) => {
+    setComment("");
+    setDecision("Aprovado");
+    setReviewXP(s.points.external);
+    store.clear();
+    setReview(value);
   };
-  const my = state.enrollments.filter((e) => e.person === me?.id),
+  const eligible = s.courses.filter((x) => domain.courseAllowed(s, c, x)),
+    my = s.enrollments.filter((e) => e.person === me?.id),
     ongoing = my.filter(
       (e) =>
-        e.state !== "Concluído" &&
-        e.state !== "Não participou" &&
-        state.courses.some(
-          (c) => c.id === e.course && visibleCourse(state, scope, c),
+        !["Concluído", "Não participou"].includes(e.state) &&
+        s.courses.some(
+          (x) => x.id === e.course && domain.courseAllowed(s, c, x),
         ),
-    );
-  const counts = {
-    courses: catalog.length,
-    completed: my.filter((e) => e.state === "Concluído").length,
-    minutes: my
-      .filter((e) => e.state === "Concluído")
-      .reduce((n, e) => n + e.snapshot.minutes, 0),
-    artifacts: state.artifacts.filter((a) => a.person === me?.id).length,
+    ),
+    history = me ? domain.learningHistory(s, me.id) : [],
+    ownAwards = s.artifacts.filter((a) => a.person === me?.id),
+    myTracks = s.trackJoins.filter((j) => j.person === me?.id),
+    myAssignments = s.assignments.filter(
+      (a) => a.active && a.people.includes(me?.id ?? ""),
+    ),
+    myXP = s.ledger
+      .filter((x) => x.person === me?.id)
+      .reduce((n, x) => n + x.points, 0),
+    rank = store.rank(rankingMode === "Anual" ? rankYear : competence),
+    myPosition = store
+      .rank(dateNow().slice(0, 7))
+      .find((p) => p.id === me?.id)?.position;
+  const years = [
+    ...new Set([
+      dateNow().slice(0, 4),
+      ...store.periods.map((x) => x.slice(0, 4)),
+    ]),
+  ]
+    .sort()
+    .reverse();
+  const names = (id: string) =>
+    s.directory.sectors.find((x) => x.id === id)?.name ?? id;
+  const author = (x: core.Course) =>
+    manager || (c.leader && x.author === c.user);
+  const reset = () => {
+    setSearch("");
+    setCategory("");
+    setKind("");
+    setSector("");
+    setPerson("");
+    setContract("");
+    setCourseFilter("");
+    setFilters(false);
   };
-  const ownArtifacts = state.artifacts.filter((a) => a.person === me?.id);
-  const teamPeople = state.people.filter(
-    (p) => manager || team(state, scope, p),
-  );
-  const rows = state.enrollments.filter((e) => {
-    const p = state.people.find((p) => p.id === e.person);
-    return (
-      p &&
-      (manager || team(state, scope, p)) &&
-      (!sector || p.sector === sector) &&
-      (!person || p.id === person) &&
-      (!contract || p.contract === contract) &&
-      (!start || e.joinedAt.slice(0, 10) >= start) &&
-      (!end || e.joinedAt.slice(0, 10) <= end)
-    );
-  });
-  const f = (
-    key: string,
-    label: string,
-    type: Field["type"] = "text",
-    options?: Field["options"],
-  ): Field => ({ key, label, type, options });
-  const modal =
-    detail ||
-    editor !== undefined ||
-    player ||
-    trackEdit !== undefined ||
-    trackDetail ||
-    sessionId ||
-    artifactId ||
-    reviewId ||
-    terms ||
-    linkId ||
-    config ||
-    recommendCourse;
-  const message = <Notice error={error || links.error} notice={notice} />;
-  function openCourse(id: string, draft = false) {
-    clear();
-    setTrackDetail(null);
-    setPlayer(null);
-    setDetail(id);
-    setEditorial(draft);
-  }
-  function openPlayer(e: Enrollment) {
-    clear();
-    setDetail(null);
-    setPlayer(e.id);
-  }
-  function learn(course: Course) {
-    const next = act(
-      (s) => enroll(s, scope, course.id),
-      "Inscrição local registrada.",
-    );
-    if (next) {
-      const e = next.enrollments.find(
-        (e) =>
-          e.course === course.id &&
-          e.version === course.version &&
-          e.person === me?.id,
+  const navigate = (name: string) => {
+    setTab(name);
+    reset();
+    store.clear();
+  };
+  const openEditor = (x?: core.Course) => {
+    store.clear();
+    const data = structuredClone(x?.draft ?? x?.published ?? newCourse());
+    data.completion ??= {
+      allLessons: true,
+      assessment: false,
+      practical: false,
+      manual: false,
+      minScore: 70,
+      attempts: 3,
+    };
+    if (!x)
+      data.certificate = structuredClone(
+        s.certificateTemplate ?? core.defaultCertificate,
       );
-      if (e) openPlayer(e);
+    if (!manager) {
+      data.category =
+        s.categories.find((x) => x.active && x.kind === "Técnica")?.id ??
+        data.category;
+      data.audience.sectors = [me?.sector ?? ""];
     }
-  }
-  function close() {
-    clear();
-    setComment("");
-    setLicensePerson("");
-    setAttendee("");
-  }
-  function reset() {
+    setEditor({ id: x?.id ?? uid(), data });
+  };
+  const newTrack = () => {
+    store.clear();
+    setTrackEdit({
+      id: uid(),
+      author: c.user,
+      name: "",
+      description: "",
+      sector: manager ? "" : (me?.sector ?? ""),
+      role: "",
+      contracts: ["CLT", "Estágio"],
+      competency: "",
+      objective: "",
+      serviceOptional: true,
+      courseIds: [],
+      state: "Rascunho",
+      format: "Sequencial",
+      cover: { theme: "ink", icon: "compass" },
+      certificate: true,
+      xp: undefined,
+      type: "Técnica",
+    });
+  };
+  const ask = (
+    title: string,
+    description: string,
+    run: () => Promise<boolean>,
+  ) => setConfirmation({ title, description, run });
+  async function learn(id: string, track?: string) {
+    store.clear();
     if (
-      window.confirm(
-        "Restaurar somente os exemplos da Academy desta conta? Referências em outros módulos permanecem como histórico.",
+      await act(
+        (v) => domain.startCourse(v, c, id, track),
+        "Curso disponível para continuar.",
       )
     ) {
-      act(() => initial, "Exemplos da Academy restaurados.");
+      setDetail(undefined);
+      setTrackDetail(undefined);
+      setStudy({ course: id });
     }
   }
-  function courseGrid(list: Course[], carousel = false) {
-    return list.length ? (
-      <div
-        className={
-          carousel
-            ? "academy-carousel grid auto-cols-[300px] grid-flow-col gap-4 overflow-x-auto pb-3"
-            : "grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
-        }
-      >
-        {list.map((c) => {
-          const e = my.find(
-            (e) => e.course === c.id && e.version === c.version,
-          );
-          return (
-            <CourseCard
-              key={c.id}
-              data={c.published!}
-              onOpen={() => openCourse(c.id)}
-              progressValue={e ? progress(e) : undefined}
-              extra={
-                c.published!.kind === "Curso externo" &&
-                !activeLicense(state, c.id, me?.id ?? "")
-                  ? "Licença não atribuída a esta conta"
-                  : undefined
+  function editMenu(x: core.Course) {
+    return (
+      <Menu label={`Ações de ${domain.courseData(x).title}`}>
+        <button onClick={() => openEditor(x)}>
+          <Pencil size={14} />
+          Editar conteúdo
+        </button>
+        <button onClick={() => setPreview(domain.courseData(x))}>
+          <Eye size={14} />
+          Pré-visualizar
+        </button>
+        <button
+          onClick={() =>
+            void act(
+              (v) => core.duplicateCourse(v, c, x.id) as domain.V1State,
+              "Cópia independente criada em rascunho.",
+            )
+          }
+        >
+          <Copy size={14} />
+          Duplicar
+        </button>
+        {x.draft &&
+          ["Rascunho", "Ajustes solicitados", "Rejeitado"].includes(
+            x.state,
+          ) && (
+            <button
+              onClick={() =>
+                void act(
+                  (v) => core.submitCourse(v, c, x.id) as domain.V1State,
+                  "Conteúdo enviado para aprovação.",
+                )
               }
-            />
-          );
-        })}
-      </div>
-    ) : (
-      <Empty>Nenhum conteúdo autorizado neste filtro.</Empty>
+            >
+              <Send size={14} />
+              Enviar para aprovação
+            </button>
+          )}
+        {manager && x.draft && x.state !== "Aprovado" && (
+          <button
+            onClick={() => {
+              openReview({ kind: "course", id: x.id });
+            }}
+          >
+            <FileCheck size={14} />
+            Analisar conteúdo
+          </button>
+        )}
+        {manager && x.state === "Aprovado" && (
+          <button
+            onClick={() =>
+              ask(
+                "Publicar curso",
+                "Disponibilizar esta versão para o público elegível? As inscrições anteriores manterão sua versão.",
+                () =>
+                  act(
+                    (v) => domain.publish(v, c, x.id, "course"),
+                    "Curso publicado.",
+                  ),
+              )
+            }
+          >
+            <Send size={14} />
+            Publicar
+          </button>
+        )}
+        {manager && x.published && (
+          <button onClick={() => setLink(x.id)}>
+            <Link2 size={14} />
+            Vincular recurso
+          </button>
+        )}
+        {x.state !== "Arquivado" && (
+          <button
+            onClick={() =>
+              ask(
+                "Arquivar conteúdo",
+                "Preservar o histórico e retirar o conteúdo do catálogo?",
+                () =>
+                  act(
+                    (v) => core.archiveCourse(v, c, x.id) as domain.V1State,
+                    "Conteúdo arquivado.",
+                  ),
+              )
+            }
+          >
+            <Archive size={14} />
+            Arquivar
+          </button>
+        )}
+      </Menu>
     );
   }
-  function launchTrack(t: Track) {
-    clear();
-    setTrackDetail(t.id);
+  function tile(x: core.Course) {
+    const e = me ? domain.enrollmentFor(s, me.id, x.id) : undefined;
+    return (
+      <CourseTile
+        key={x.id}
+        course={x}
+        percent={e ? core.progress(e) : undefined}
+        click={() => setDetail(x.id)}
+      />
+    );
   }
-  if (!ready) return <p role="status">Preparando sua YouCon Academy…</p>;
-  return (
-    <div className="academy-shell min-w-0 space-y-6 overflow-x-clip">
-      <div className="rounded-xl border border-orange-200 bg-accent p-4 text-sm leading-6">
-        <strong>Academy demonstrativa · conhecimento em prática</strong>
-        <p>
-          Dados e arquivos apenas neste navegador, usuário e organização, sem
-          sincronização entre contas. Não há emissão oficial, avisos, pagamentos
-          ou integração externa. Conquistas não geram pontos no Hall ou
-          promoções.
-        </p>
-      </div>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="section-kicker mb-3">
-            Desempenho / Aprendizagem em movimento
-          </p>
-          <h1 className="page-title">YouCon Academy</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Novos repertórios. Melhores entregas. Conhecimento compartilhado.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={reset}>
-            Restaurar exemplos
+  function toolbar(extra?: ReactNode) {
+    return (
+      <>
+        <div className="learn-toolbar">
+          <label className="learn-search">
+            <Search size={16} />
+            <Input
+              aria-label="Buscar na Academy"
+              placeholder="O que você quer aprender?"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          {extra}
+          <Button
+            variant="outline"
+            aria-expanded={filters}
+            onClick={() => setFilters(!filters)}
+          >
+            <Settings size={15} />
+            Filtros
           </Button>
-          {creator && (
-            <Button
-              onClick={() => {
-                close();
-                setEditor(null);
-              }}
-            >
-              <Plus size={16} />
-              {manager ? "Novo conteúdo" : "Propor conteúdo"}
+          {creator && tab === "Catálogo" && (
+            <Button onClick={() => openEditor()}>
+              <Plus size={15} />
+              Novo curso
             </Button>
           )}
         </div>
-      </header>
-      <Tabs
-        items={academyTabs.filter((t) => t !== "Gestão Academy" || creator)}
-        value={tab}
-        change={(v) => {
-          setTab(v);
-          clear();
-        }}
-        label="Abas da YouCon Academy"
-      />
-      {!modal && message}
-      {tab === "Início" && (
-        <>
-          <section className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 p-7 text-white sm:p-10">
-            <div className="absolute -right-16 -top-24 size-96 rounded-full border-[70px] border-white/[.035]" />
-            <div className="relative grid gap-8 lg:grid-cols-[1.3fr_.7fr]">
-              <div>
-                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.2em] text-orange-200">
-                  <GraduationCap size={18} />
-                  Universidade corporativa YouCon
-                </p>
-                <h2 className="mt-6 max-w-2xl text-4xl font-semibold leading-tight sm:text-5xl">
-                  {state.settings.headline}
-                </h2>
-                <p className="mt-6 max-w-2xl text-base leading-8 text-stone-300">
-                  {state.settings.description}
-                </p>
-                <Button
-                  className="mt-7 bg-orange-600 hover:bg-orange-500"
-                  onClick={() => setTab("Catálogo")}
-                >
-                  Explorar o catálogo
-                </Button>
-                <p className="mt-4 text-xs text-stone-400">
-                  {scope.contract === "PJ"
-                    ? "Aprendizagem opcional, pertinente aos serviços autorizados."
-                    : "Escolha um conteúdo e transforme conhecimento em prática."}
-                </p>
-              </div>
-              <div className="grid content-center gap-3">
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-                  <BookOpen className="text-orange-300" size={24} />
-                  <p className="mt-4 text-3xl font-semibold">
-                    {counts.courses}
-                  </p>
-                  <p className="mt-2 text-sm text-stone-300">
-                    conteúdos no seu contexto
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <p className="text-2xl font-semibold">{counts.completed}</p>
-                    <p className="mt-2 text-xs text-stone-300">conclusões</p>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                    <p className="text-2xl font-semibold">
-                      {hours(counts.minutes)}
-                    </p>
-                    <p className="mt-2 text-xs text-stone-300">
-                      carga horária concluída
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="section-title">Continue aprendendo</h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setTab("Meu Aprendizado")}
-              >
-                Meu aprendizado
-              </Button>
-            </div>
-            {ongoing.length ? (
-              <div className="academy-carousel grid auto-cols-[320px] grid-flow-col gap-4 overflow-x-auto pb-3">
-                {ongoing.map((e) => (
-                  <CourseCard
-                    key={e.id}
-                    data={e.snapshot}
-                    onOpen={() => openPlayer(e)}
-                    progressValue={progress(e)}
-                    extra={e.state}
-                  />
-                ))}
-              </div>
-            ) : (
-              <Empty>Seu próximo aprendizado começa no catálogo.</Empty>
-            )}
-          </section>
-          <section className="space-y-4">
-            <h2 className="section-title">
-              Para ampliar o seu repertório · {sectorName(me?.sector ?? "")}
-            </h2>
-            {courseGrid(
-              catalog
-                .filter(
-                  (c) =>
-                    !c.published!.audience.sectors.length ||
-                    c.published!.audience.sectors.includes(me?.sector ?? ""),
-                )
-                .filter(
-                  (c) =>
-                    !my.some(
-                      (e) => e.course === c.id && e.state === "Concluído",
-                    ),
-                )
-                .slice(0, 6),
-              true,
-            )}
-          </section>
-          <section className="space-y-4">
-            <h2 className="section-title">Novidades e conteúdos em destaque</h2>
-            {courseGrid(
-              catalog.filter((c) => c.published!.featured).slice(0, 4),
-              true,
-            )}
-          </section>
-          {state.recommendations.filter((r) => r.person === me?.id).length >
-            0 && (
-            <section className="space-y-3 rounded-2xl border bg-card p-6">
-              <h2 className="section-title">
-                Uma orientação para o seu aprendizado
-              </h2>
-              {state.recommendations
-                .filter((r) => r.person === me?.id)
-                .map((r) => (
-                  <article
-                    key={r.id}
-                    className="rounded-xl border bg-muted/30 p-4"
-                  >
-                    <p className="text-sm leading-6">{r.note}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {r.by} · recomendação, sem progressão automática
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-3"
-                      onClick={() => openCourse(r.course)}
-                    >
-                      Explorar conteúdo recomendado
-                    </Button>
-                  </article>
-                ))}
-            </section>
-          )}
-        </>
-      )}
-      {tab === "Catálogo" && (
-        <>
-          <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
-            <TextField
-              label="Buscar no catálogo"
-              value={search}
-              onChange={setSearch}
-            />
+        {filters && (
+          <div className="learn-filter-fields">
             <Pick
-              label="Categoria do catálogo"
+              label="Categoria"
               value={category}
               onChange={setCategory}
               options={[
                 { id: "", name: "Todas" },
-                ...state.categories.map((c) => ({ id: c.id, name: c.name })),
+                ...s.categories
+                  .filter((x) => x.active)
+                  .map((x) => ({ id: x.id, name: x.name })),
               ]}
             />
             <Pick
-              label="Tipo no catálogo"
-              value={type}
-              onChange={setType}
-              options={[{ id: "", name: "Todos" }, ...choices(kinds)]}
+              label="Modalidade"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { id: "", name: "Todas" },
+                ...core.kinds.map((id) => ({ id, name: id })),
+              ]}
             />
-            <Pick
-              label="Setor do catálogo"
-              value={sector}
-              onChange={setSector}
-              options={[{ id: "", name: "Todos autorizados" }, ...sectors]}
+            <Button variant="ghost" onClick={reset}>
+              Limpar filtros
+            </Button>
+          </div>
+        )}
+      </>
+    );
+  }
+  const matched = eligible.filter((x) => {
+    const d = x.published!;
+    return (
+      (!search ||
+        (d.title + " " + d.description + " " + d.tags.join(" "))
+          .toLowerCase()
+          .includes(search.toLowerCase())) &&
+      (!category || d.category === category) &&
+      (!kind || d.kind === kind)
+    );
+  });
+  const studying = study
+    ? study.enrollment
+      ? my.find((e) => e.id === study.enrollment)
+      : me
+        ? domain.enrollmentFor(s, me.id, study.course ?? "")
+        : undefined
+    : undefined;
+  const header = (
+    <header className="learn-page-header">
+      <div>
+        <h1>
+          YouCon <span>Academy</span>
+        </h1>
+        <p>Aprender. Evoluir. Conquistar.</p>
+      </div>
+      <div className="learn-person-chip">
+        <GraduationCap size={18} />
+        <strong>{myXP} XP</strong>
+        <span>{me?.name ?? c.name}</span>
+      </div>
+    </header>
+  );
+  if (editor)
+    return (
+      <div className="academy-shell learn-workspace">
+        <div className="learn-toolbar">
+          <Button variant="ghost" onClick={() => setEditor(undefined)}>
+            <ArrowLeft size={16} />
+            Voltar
+          </Button>
+          <h1 className="text-xl font-semibold flex-1">Editor de curso</h1>
+        </div>
+        {store.error && (
+          <p role="alert" className="learn-error">
+            {store.error}
+          </p>
+        )}
+        <CourseEditor
+          preview={setPreview}
+          badgeOptions={s.badges
+            .filter((b) => b.active)
+            .map((b) => ({ id: b.id, name: b.name }))}
+          key={editor.id}
+          state={
+            manager
+              ? s
+              : {
+                  ...s,
+                  categories: s.categories.filter(
+                    (cat) => cat.kind === "Técnica",
+                  ),
+                }
+          }
+          v1
+          sectorOptions={s.directory.sectors.filter(
+            (x) => x.active && (manager || x.id === me?.sector),
+          )}
+          initial={editor.data}
+          save={async (d) => {
+            if (
+              await act(
+                (v) => domain.saveCourse(v, c, editor.id, d),
+                "Rascunho salvo. A publicação exige aprovação.",
+              )
+            ) {
+              setEditor(undefined);
+              setTab("Gestão Academy");
+              setManagement("Conteúdos");
+            }
+          }}
+        />
+        {preview && (
+          <Modal
+            title="Pré-visualização do curso"
+            close={() => setPreview(undefined)}
+            wide
+            compact
+          >
+            <Cover cover={preview.cover} title={preview.title} />
+            {preview.modules.map((m) => (
+              <section key={m.id} className="space-y-4">
+                <h3 className="font-semibold">{m.name}</h3>
+                {m.lessons.map((l) => (
+                  <div key={l.id}>
+                    <h4 className="mb-3 font-medium">{l.name}</h4>
+                    {l.blocks.map((b) => (
+                      <BlockView key={b.id} block={b} />
+                    ))}
+                  </div>
+                ))}
+              </section>
+            ))}
+          </Modal>
+        )}
+      </div>
+    );
+  if (study && studying)
+    return (
+      <div className="academy-shell learn-workspace">
+        <Button
+          className="justify-self-start"
+          variant="ghost"
+          onClick={() => setStudy(undefined)}
+        >
+          <ArrowLeft size={16} />
+          Voltar à Academy
+        </Button>
+        <Study
+          e={studying}
+          s={s}
+          c={c}
+          act={act}
+          storageKey={store.key}
+          error={store.error}
+        />
+        {store.notice && (
+          <div className="learn-toast" role="status">
+            {store.notice}
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <div className="academy-shell learn-workspace">
+      {header}
+      <nav aria-label="Navegação da Academy" className="learn-nav">
+        {tabs
+          .filter((t) => t !== "Gestão Academy" || creator)
+          .map((t) => (
+            <button
+              key={t}
+              onClick={() => navigate(t)}
+              aria-pressed={t === tab}
+            >
+              {t}
+            </button>
+          ))}
+      </nav>
+      <div className="learn-demo">
+        <GraduationCap size={14} />
+        Demonstração · dados e materiais fictícios salvos neste navegador.
+        Certificados sem validade oficial.
+      </div>
+      {store.error && (
+        <p role="alert" className="learn-error">
+          {store.error}
+        </p>
+      )}
+      {!store.ready && (
+        <p role="status">Carregando sua experiência de aprendizagem…</p>
+      )}
+      {tab === "Início" && (
+        <>
+          <Hero
+            title={`Olá, ${(me?.name ?? c.name).split(" ")[0]}. Conhecimento que transforma.`}
+            description="Conhecimento que transforma as suas possibilidades."
+          >
+            <Button onClick={() => navigate("Catálogo")}>
+              Explorar o catálogo
+              <ArrowRight size={16} />
+            </Button>
+            <span className="learn-hero-xp">
+              {myXP} XP ·{" "}
+              {myPosition
+                ? `${myPosition}º no ranking do mês`
+                : "Seu conhecimento ganha espaço"}
+            </span>
+          </Hero>
+          <div className="learn-stats">
+            <Stat
+              label="Horas de aprendizagem"
+              value={hours(history.reduce((n, e) => n + e.minutes, 0))}
+              icon={<Clock />}
+            />
+            <Stat
+              label="Cursos concluídos"
+              value={my.filter((e) => e.state === "Concluído").length}
+              icon={<BookOpen />}
+            />
+            <Stat
+              label="Certificados"
+              value={
+                ownAwards.filter((a) => a.mode === "Certificado de conclusão")
+                  .length
+              }
+              icon={<GraduationCap />}
+            />
+            <Stat
+              label="Trilhas em andamento"
+              value={
+                myTracks.filter(
+                  (j) =>
+                    !s.trackAwards.some(
+                      (a) => a.person === me?.id && a.track === j.track,
+                    ),
+                ).length
+              }
+              icon={<Layers />}
             />
           </div>
-          {courseGrid(catalog.filter(match))}
+          {myAssignments.some(
+            (a) => domain.assignmentStatus(s, a, me!.id) !== "Concluído",
+          ) && (
+            <section className="learn-priority">
+              <h2>
+                <Target size={17} />
+                Seus próximos compromissos
+              </h2>
+              {myAssignments
+                .filter(
+                  (a) => domain.assignmentStatus(s, a, me!.id) !== "Concluído",
+                )
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    onClick={() =>
+                      a.kind === "course"
+                        ? setDetail(a.target)
+                        : setTrackDetail(a.target)
+                    }
+                  >
+                    <div>
+                      <strong>
+                        {a.kind === "course"
+                          ? s.courses.find((x) => x.id === a.target)?.published
+                              ?.title
+                          : s.tracks.find((t) => t.id === a.target)?.name}
+                      </strong>
+                      <span>Até {domain.when(a.due)}</span>
+                    </div>
+                    <State value={domain.assignmentStatus(s, a, me!.id)} />
+                    <ArrowRight size={16} />
+                  </button>
+                ))}
+            </section>
+          )}
+          <Rail title="Continue aprendendo">
+            {ongoing.length
+              ? ongoing.map((e) => (
+                  <CourseTile
+                    key={e.id}
+                    data={e.snapshot}
+                    percent={core.progress(e)}
+                    click={() => setStudy({ enrollment: e.id })}
+                  />
+                ))
+              : eligible.slice(0, 3).map(tile)}
+          </Rail>
+          <Rail title="Recomendados para você">
+            {eligible
+              .filter(
+                (x) =>
+                  x.published?.featured ||
+                  s.recommendations.some(
+                    (r) => r.course === x.id && r.person === me?.id,
+                  ),
+              )
+              .slice(0, 6)
+              .map(tile)}
+          </Rail>
+          <Rail title="Novidades do catálogo">
+            {eligible.slice(-6).map(tile)}
+          </Rail>
+          <div className="learn-home-bottom">
+            <section className="learn-panel">
+              <h2>Próximos treinamentos</h2>
+              {s.sessions
+                .filter(
+                  (x) =>
+                    x.schedule.date >= dateNow() &&
+                    me &&
+                    core.audienceAllows(x.audience, me),
+                )
+                .sort((a, b) => a.schedule.date.localeCompare(b.schedule.date))
+                .slice(0, 3)
+                .map((e) => (
+                  <button
+                    className="learn-event-mini"
+                    key={e.id}
+                    onClick={() => setEventDetail(e.id)}
+                  >
+                    <span className="learn-date-chip">
+                      {new Date(e.schedule.date + "T12:00:00Z").getDate()}
+                      <small>
+                        {new Date(
+                          e.schedule.date + "T12:00:00Z",
+                        ).toLocaleDateString("pt-BR", { month: "short" })}
+                      </small>
+                    </span>
+                    <span>
+                      <strong>{e.title}</strong>
+                      <small>
+                        {e.schedule.time} · {e.schedule.format}
+                      </small>
+                    </span>
+                    <ArrowRight size={14} />
+                  </button>
+                ))}
+            </section>
+            <section className="learn-panel">
+              <h2>Últimas conquistas</h2>
+              <div className="learn-mini-medals">
+                {s.unlocks
+                  .filter((u) => u.person === me?.id)
+                  .slice(-3)
+                  .map((u) => (
+                    <button key={u.id} onClick={() => setBadgeDetail(u.badge)}>
+                      <BadgeArt badge={u.badge} unlocked />
+                      <span>{u.badge.name}</span>
+                    </button>
+                  ))}
+              </div>
+              {!s.unlocks.some((u) => u.person === me?.id) && (
+                <Empty>
+                  Seu primeiro aprendizado pode abrir uma nova conquista.
+                </Empty>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+      {tab === "Catálogo" && (
+        <>
+          {toolbar()}
+          <div className="learn-course-grid">{matched.map(tile)}</div>
+          {!matched.length && (
+            <Empty>Nenhum conteúdo para este filtro e perfil.</Empty>
+          )}
         </>
       )}
       {tab === "Trilhas de Aprendizagem" && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="section-title">
-                Caminhos para aprender e aplicar
-              </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Sequências personalizáveis por setor, cargo, vínculo,
-                competência e objetivo. Nenhuma progressão de carreira é
-                automática.
-              </p>
-            </div>
+          <div className="learn-toolbar">
+            <h2 className="flex-1 text-xl font-semibold">
+              Jornadas para ampliar seu repertório
+            </h2>
             {creator && (
-              <Button
-                onClick={() => {
-                  close();
-                  setTrackEdit(null);
-                }}
-              >
+              <Button onClick={newTrack}>
+                <Plus size={15} />
                 Nova trilha
               </Button>
             )}
           </div>
-          <div className="grid gap-5 md:grid-cols-2">
-            {state.tracks
-              .filter(
-                (t) =>
-                  manager ||
-                  trackAllows(state, scope, t) ||
-                  (scope.leader && t.author === scope.user),
-              )
+          <div className="learn-track-grid">
+            {s.tracks
+              .filter((t) => core.trackAllows(s, c, t))
               .map((t) => {
-                const v = trackView(t),
-                  completed = v.courseIds.filter((id) =>
-                    my.some((e) => e.course === id && e.state === "Concluído"),
-                  ).length;
+                const p = domain.trackProgress(s, t, me?.id ?? "");
                 return (
                   <button
                     key={t.id}
-                    onClick={() => launchTrack(t)}
-                    className="rounded-2xl border bg-card p-6 text-left transition-shadow hover:shadow-xl"
+                    className="learn-track-card"
+                    onClick={() => setTrackDetail(t.id)}
                   >
-                    <div className="flex items-center justify-between">
-                      <Layers className="text-primary" />
-                      <Badge>{v.state}</Badge>
+                    <Cover
+                      cover={t.cover ?? { theme: "ink", icon: "compass" }}
+                      title={t.name}
+                    />
+                    <div>
+                      <span className="learn-kicker">
+                        {t.format ?? "Flexível"} ·{" "}
+                        {t.type ??
+                          (t.serviceOptional ? "Técnica" : "Institucional")}
+                      </span>
+                      <h3>{t.name}</h3>
+                      <p>{t.objective}</p>
+                      <div className="learn-connected-dots">
+                        {t.courseIds.map((id, index) => (
+                          <span
+                            key={id}
+                            className={
+                              s.enrollments.some(
+                                (e) =>
+                                  e.person === me?.id &&
+                                  e.course === id &&
+                                  e.state === "Concluído",
+                              )
+                                ? "done"
+                                : ""
+                            }
+                          >
+                            {index + 1}
+                          </span>
+                        ))}
+                      </div>
+                      <Meter value={p.percent} />
+                      <small>
+                        {p.done} de {p.total} etapas · {p.percent}%
+                      </small>
                     </div>
-                    <h3 className="mt-5 text-2xl font-semibold">{v.name}</h3>
-                    <p className="mt-3 text-sm leading-7 text-muted-foreground">
-                      {v.objective}
-                    </p>
-                    <p className="mt-4 text-xs text-muted-foreground">
-                      {v.competency} · {v.contracts.join(" · ")}
-                    </p>
-                    <div className="mt-5 flex gap-2">
-                      {v.courseIds.map((id, i) => (
-                        <span
-                          key={id}
-                          className={`flex size-9 items-center justify-center rounded-full border text-xs font-semibold ${my.some((e) => e.course === id && e.state === "Concluído") ? "border-orange-300 bg-orange-50 text-primary" : "bg-muted"}`}
-                        >
-                          {i + 1}
-                        </span>
-                      ))}
-                    </div>
-                    <p className="mt-4 text-sm">
-                      {completed}/{v.courseIds.length} conteúdos concluídos
-                      {v.serviceOptional ? " · opcional para serviços" : ""}
-                    </p>
                   </button>
                 );
               })}
@@ -634,1896 +930,2469 @@ export function AcademyWorkspace({
       )}
       {tab === "Agenda de Treinamentos" && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="section-title">
-                Encontros para compartilhar conhecimento
-              </h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Datas e horários de Brasília. Inscrições e registros são
-                demonstrativos, sem convites reais.
-              </p>
-            </div>
-            <Pick
-              label="Período da agenda"
-              value={agenda}
-              onChange={setAgenda}
-              options={choices(["Próximos", "Realizados e histórico", "Todos"])}
+          <div className="learn-toolbar">
+            <PeriodSelect
+              value={agendaMonth}
+              onChange={setAgendaMonth}
+              label="Mês da agenda"
             />
+            <Button
+              variant={agendaMode === "Calendário" ? "secondary" : "ghost"}
+              onClick={() => setAgendaMode("Calendário")}
+            >
+              Calendário
+            </Button>
+            <Button
+              variant={agendaMode === "Lista" ? "secondary" : "ghost"}
+              onClick={() => setAgendaMode("Lista")}
+            >
+              Próximos eventos
+            </Button>
+            {manager && (
+              <Button onClick={() => setEventEdit(null)}>
+                <Plus size={15} />
+                Novo evento
+              </Button>
+            )}
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {state.sessions
-              .filter(
-                (s) =>
-                  agenda === "Todos" ||
-                  (agenda === "Próximos" ? !sessionEnded(s) : sessionEnded(s)),
-              )
-              .map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => {
-                    close();
-                    setSession(s.id);
-                  }}
-                  className="flex gap-5 rounded-2xl border bg-card p-5 text-left hover:shadow-lg"
-                >
-                  <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-2xl bg-orange-50 text-primary">
-                    <CalendarDays size={23} />
-                    <p className="mt-2 text-xs font-semibold">
-                      {dt(s.schedule.date)}
-                    </p>
-                  </div>
-                  <div>
-                    <Badge>
-                      {s.closed
-                        ? "Realizado"
-                        : sessionEnded(s)
-                          ? "Aguardando registro"
-                          : "Inscrições abertas"}{" "}
-                      · v{s.version}
-                    </Badge>
-                    <h3 className="mt-3 text-lg font-semibold">{s.title}</h3>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      {s.schedule.time} · {s.schedule.duration} min ·{" "}
-                      {s.schedule.format}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {s.instructor}
-                    </p>
-                  </div>
-                </button>
-              ))}
+          <div className="learn-agenda-layout">
+            {agendaMode === "Calendário" && (
+              <section className="learn-calendar">
+                <div className="learn-weekdays">
+                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(
+                    (x) => (
+                      <span key={x}>{x}</span>
+                    ),
+                  )}
+                </div>
+                <div className="learn-days">
+                  {Array.from(
+                    {
+                      length: new Date(
+                        +agendaMonth.slice(0, 4),
+                        +agendaMonth.slice(5, 7) - 1,
+                        1,
+                      ).getDay(),
+                    },
+                    (_, i) => (
+                      <div className="blank" key={"b" + i} />
+                    ),
+                  )}
+                  {Array.from(
+                    {
+                      length: new Date(
+                        +agendaMonth.slice(0, 4),
+                        +agendaMonth.slice(5, 7),
+                        0,
+                      ).getDate(),
+                    },
+                    (_, i) => {
+                      const date =
+                          agendaMonth + "-" + String(i + 1).padStart(2, "0"),
+                        events = s.sessions.filter(
+                          (e) =>
+                            e.schedule.date === date &&
+                            (manager ||
+                              (me && core.audienceAllows(e.audience, me))),
+                        );
+                      return (
+                        <div
+                          key={date}
+                          className={date === dateNow() ? "today" : ""}
+                        >
+                          <strong>{i + 1}</strong>
+                          {events.slice(0, 2).map((e) => (
+                            <button
+                              key={e.id}
+                              onClick={() => setEventDetail(e.id)}
+                            >
+                              {e.schedule.time} · {e.title}
+                            </button>
+                          ))}
+                          {events.length > 2 && (
+                            <button
+                              onClick={() => {
+                                setAgendaMode("Lista");
+                              }}
+                            >
+                              + {events.length - 2} eventos
+                            </button>
+                          )}
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              </section>
+            )}
+            <section className="learn-agenda-list">
+              {s.sessions
+                .filter(
+                  (e) =>
+                    (manager || (me && core.audienceAllows(e.audience, me))) &&
+                    (agendaMode === "Calendário"
+                      ? e.schedule.date.startsWith(agendaMonth)
+                      : e.schedule.date >= dateNow()),
+                )
+                .sort(
+                  (a, b) =>
+                    a.schedule.date.localeCompare(b.schedule.date) ||
+                    a.schedule.time.localeCompare(b.schedule.time),
+                )
+                .map((e) => (
+                  <article key={e.id}>
+                    <button
+                      className="learn-event-mini"
+                      onClick={() => setEventDetail(e.id)}
+                    >
+                      <span className="learn-date-chip">
+                        {new Date(e.schedule.date + "T12:00:00Z").getDate()}
+                        <small>
+                          {new Date(
+                            e.schedule.date + "T12:00:00Z",
+                          ).toLocaleDateString("pt-BR", { month: "short" })}
+                        </small>
+                      </span>
+                      <span>
+                        <strong>{e.title}</strong>
+                        <small>
+                          {e.schedule.time} · {e.schedule.format}
+                        </small>
+                      </span>
+                      <ArrowRight size={15} />
+                    </button>
+                  </article>
+                ))}
+            </section>
           </div>
         </>
       )}
       {tab === "Meu Aprendizado" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Stat label="Em andamento / em revisão" value={ongoing.length} />
-            <Stat label="Conteúdos concluídos" value={counts.completed} />
+          <Hero
+            title="Sua jornada de conhecimento."
+            description={`${history.length} conclusões registradas · ${hours(history.reduce((n, x) => n + x.minutes, 0))} de aprendizagem.`}
+          />
+          <div className="learn-toolbar">
+            <PeriodSelect
+              value={competence}
+              onChange={setCompetence}
+              label="Período"
+            />
+            <Button className="ml-auto" onClick={() => setExternal({})}>
+              <Plus size={15} />
+              Registrar treinamento externo
+            </Button>
+          </div>
+          <div className="learn-stats">
             <Stat
-              label="Carga horária de catálogo concluída"
-              value={hours(counts.minutes)}
+              label="Horas no mês"
+              value={hours(
+                history
+                  .filter((e) => e.date.startsWith(competence))
+                  .reduce((n, e) => n + e.minutes, 0),
+              )}
+            />
+            <Stat
+              label="Horas no ano"
+              value={hours(
+                history
+                  .filter((e) => e.date.startsWith(competence.slice(0, 4)))
+                  .reduce((n, e) => n + e.minutes, 0),
+              )}
+            />
+            <Stat label="Em andamento" value={ongoing.length} />
+            <Stat
+              label="Obrigações atrasadas"
+              value={
+                myAssignments.filter(
+                  (a) => domain.assignmentStatus(s, a, me!.id) === "Atrasado",
+                ).length
+              }
             />
           </div>
-          <p className="text-sm text-muted-foreground">
-            Carga horária declarada dos conteúdos, sem cálculo de jornada ou
-            garantia por tempo de reprodução. Arquivados permanecem no
-            histórico.
-          </p>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {my.map((e) => (
-              <CourseCard
+          {myAssignments.length > 0 && (
+            <section className="learn-panel">
+              <h2>Treinamentos obrigatórios</h2>
+              {myAssignments.map((a) => (
+                <button
+                  className="learn-learning-row"
+                  key={a.id}
+                  onClick={() =>
+                    a.kind === "course"
+                      ? setDetail(a.target)
+                      : setTrackDetail(a.target)
+                  }
+                >
+                  <span>
+                    {a.kind === "course"
+                      ? s.courses.find((x) => x.id === a.target)?.published
+                          ?.title
+                      : s.tracks.find((t) => t.id === a.target)?.name}
+                    <small>Prazo: {domain.when(a.due)}</small>
+                  </span>
+                  <State value={domain.assignmentStatus(s, a, me!.id)} />
+                  <ArrowRight size={16} />
+                </button>
+              ))}
+            </section>
+          )}
+          <Rail title="Cursos em andamento">
+            {ongoing.map((e) => (
+              <CourseTile
                 key={e.id}
                 data={e.snapshot}
-                progressValue={progress(e)}
-                extra={`${e.state} · versão ${e.version}`}
-                onOpen={() => openPlayer(e)}
+                percent={core.progress(e)}
+                click={() => setStudy({ enrollment: e.id })}
               />
             ))}
-          </div>
-          {!my.length && (
-            <Empty>Explore o catálogo para iniciar seu aprendizado.</Empty>
+          </Rail>
+          <section className="learn-panel">
+            <h2>Minhas trilhas</h2>
+            {myTracks.map((j) => {
+              const t = s.tracks.find((t) => t.id === j.track);
+              if (!t) return null;
+              const p = domain.trackProgress(s, t, me!.id);
+              return (
+                <button
+                  className="learn-learning-row"
+                  key={j.id}
+                  onClick={() => setTrackDetail(j.track)}
+                >
+                  <span>
+                    {j.title ?? t.name}
+                    <Meter value={p.percent} />
+                  </span>
+                  <strong>{p.percent}%</strong>
+                  <ArrowRight size={15} />
+                </button>
+              );
+            })}
+          </section>
+          <details className="learn-detail">
+            <summary>
+              Histórico de aprendizagem
+              <ChevronDown size={16} />
+            </summary>
+            <div>
+              {history.map((h) => (
+                <div className="learn-learning-row" key={h.id}>
+                  <span>
+                    <strong>{h.title}</strong>
+                    <small>
+                      {domain.when(h.date)} · {hours(h.minutes)} · {h.source}
+                    </small>
+                  </span>
+                  {h.certificate && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setArtifact(h.certificate)}
+                    >
+                      Certificado
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </details>
+          <details className="learn-detail">
+            <summary>
+              Resultados das avaliações
+              <ChevronDown size={16} />
+            </summary>
+            <div>
+              {my.flatMap((e) =>
+                e.attempts.map((a) => (
+                  <div className="learn-learning-row" key={a.id}>
+                    <span>
+                      {e.snapshot.title}
+                      <small>
+                        {domain.when(a.at)} · {a.correct}/{a.total} questões
+                      </small>
+                    </span>
+                    <strong>{Math.round((a.correct / a.total) * 100)}%</strong>
+                    <State value={a.passed ? "Aprovado" : "Não aprovado"} />
+                  </div>
+                )),
+              )}
+            </div>
+          </details>
+          {s.externalRequests.filter((r) => r.person === me?.id).length > 0 && (
+            <section className="learn-panel">
+              <h2>Solicitações de treinamentos externos</h2>
+              {s.externalRequests
+                .filter((r) => r.person === me?.id)
+                .map((r) => (
+                  <div key={r.id} className="learn-learning-row">
+                    <span>
+                      <strong>{r.title}</strong>
+                      <small>{r.history.at(-1)?.text}</small>
+                    </span>
+                    <State value={r.status} />
+                    {["Ajustes solicitados", "Rejeitado"].includes(
+                      r.status,
+                    ) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setExternal({ initial: r })}
+                      >
+                        Complementar
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </section>
           )}
         </>
       )}
       {tab === "Minhas Conquistas" && (
         <>
-          <section className="rounded-3xl bg-gradient-to-br from-stone-950 to-orange-950 p-7 text-white">
-            <Medal size={38} className="text-orange-200" />
-            <h2 className="mt-5 text-3xl font-semibold">
-              Cada aprendizado amplia o seu repertório.
-            </h2>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-stone-300">
-              Uma coleção de certificados, participações e registros
-              demonstrativos. Selos da Academy são independentes do Hall e não
-              geram pontos ou elegibilidade para promoções.
-            </p>
+          <Hero
+            title="Conhecimento que vira conquista."
+            description="Cada passo amplia o que você pode construir."
+          />
+          <div className="learn-stats">
+            <Stat label="XP acumulado" value={myXP} icon={<Star />} />
+            <Stat
+              label="Selos conquistados"
+              value={s.unlocks.filter((u) => u.person === me?.id).length}
+              icon={<Medal />}
+            />
+            <Stat
+              label="Certificados e registros"
+              value={ownAwards.length}
+              icon={<GraduationCap />}
+            />
+          </div>
+          <section className="learn-section">
+            <h2>Sua coleção</h2>
+            <div className="learn-badge-grid">
+              {s.badges
+                .filter(
+                  (b) =>
+                    b.active ||
+                    s.unlocks.some(
+                      (u) => u.person === me?.id && u.badge.id === b.id,
+                    ),
+                )
+                .map((b) => {
+                  const unlocked = s.unlocks.find(
+                      (u) => u.person === me?.id && u.badge.id === b.id,
+                    ),
+                    progress = domain.badgeProgress(s, me?.id ?? "", b);
+                  return (
+                    <button
+                      key={b.id}
+                      className="learn-badge-card"
+                      onClick={() => setBadgeDetail(unlocked?.badge ?? b)}
+                    >
+                      <BadgeArt
+                        badge={unlocked?.badge ?? b}
+                        unlocked={!!unlocked}
+                      />
+                      <h3>{unlocked?.badge.name ?? b.name}</h3>
+                      <p>
+                        {unlocked
+                          ? "Conquistado em " + domain.when(unlocked.at)
+                          : `${Math.min(progress, b.target).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} / ${b.target}`}
+                      </p>
+                      {!unlocked && (
+                        <Meter value={(progress / b.target) * 100} />
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
           </section>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {ownArtifacts.map((a) => (
+          <section className="learn-panel">
+            <h2>Certificados e comprovantes</h2>
+            {ownAwards.map((a) => (
               <button
                 key={a.id}
-                onClick={() => setArtifact(a.id)}
-                className="rounded-2xl border bg-gradient-to-br from-white to-orange-50 p-6 text-left hover:shadow-lg"
+                className="learn-learning-row"
+                onClick={() => setArtifact(a)}
               >
-                <div className="flex items-center justify-between">
-                  <Medal size={34} className="text-primary" />
-                  <Badge>{a.mode}</Badge>
-                </div>
-                <h3 className="mt-6 text-xl font-semibold">{a.title}</h3>
-                <p className="mt-4 text-sm text-muted-foreground">
-                  {a.badge} · {hours(a.minutes)}
-                </p>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  {new Date(a.issuedAt).toLocaleDateString("pt-BR")} · sem
-                  validade oficial
-                </p>
+                <GraduationCap size={22} />
+                <span>
+                  <strong>{a.title}</strong>
+                  <small>
+                    {hours(a.minutes)} · {domain.when(a.issuedAt)}
+                  </small>
+                </span>
+                <Eye size={17} />
               </button>
             ))}
+            {!ownAwards.length && (
+              <Empty>
+                Os certificados aparecerão após as conclusões elegíveis.
+              </Empty>
+            )}
+          </section>
+        </>
+      )}
+      {tab === "Ranking de Aprendizagem" && (
+        <>
+          <Hero
+            title="Hall do conhecimento."
+            description="Aprender nos leva mais longe. Cada conquista conta."
+          />
+          <div className="learn-toolbar">
+            {["Mensal", "Anual", "Histórico"].map((x) => (
+              <Button
+                key={x}
+                variant={rankingMode === x ? "secondary" : "ghost"}
+                onClick={() => setRankingMode(x)}
+              >
+                {x}
+              </Button>
+            ))}
+            {rankingMode === "Anual" ? (
+              <Pick
+                label="Ano"
+                value={rankYear}
+                onChange={setRankYear}
+                options={years.map((id) => ({ id, name: id }))}
+              />
+            ) : (
+              <PeriodSelect
+                value={competence}
+                onChange={setCompetence}
+                label="Competência"
+              />
+            )}
           </div>
-          {!ownArtifacts.length && (
-            <Empty>
-              Conquistas aparecerão aqui conforme a configuração de cada
-              conteúdo. Concluir não gera reconhecimento de desempenho.
-            </Empty>
+          {rankingMode === "Histórico" ? (
+            <div className="space-y-3">
+              {store.periods
+                .sort()
+                .reverse()
+                .map((month) => (
+                  <details className="learn-detail" key={month}>
+                    <summary>
+                      {periodLabel(month)}
+                      <ChevronDown size={16} />
+                    </summary>
+                    <div>
+                      {store.rank(month).map((p) => (
+                        <div className="learn-ranking-row" key={p.id}>
+                          <strong>{p.position}º</strong>
+                          <Portrait
+                            photo={p.photo ?? ""}
+                            name={p.name}
+                            className="size-10 rounded-full aspect-square"
+                          />
+                          <span>{p.name}</span>
+                          <strong>{p.xp} XP</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+            </div>
+          ) : (
+            <>
+              <div className="learn-podium">
+                {[1, 0, 2].map((index, i) => {
+                  const p = rank[index];
+                  return p ? (
+                    <div
+                      key={p.id}
+                      className={`learn-podium-person spot-${index + 1}`}
+                      aria-label={`${p.position}º lugar, ${p.name}, ${p.xp} XP`}
+                    >
+                      <Portrait
+                        photo={p.photo ?? ""}
+                        name={p.name}
+                        className="size-16 rounded-full aspect-square"
+                      />
+                      <div>
+                        <Trophy size={index === 0 ? 27 : 20} />
+                        <span>{p.position}º</span>
+                        <h3>{p.name}</h3>
+                        <strong>{p.xp} XP</strong>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className={`learn-podium-person spot-${index + 1}`}
+                      key={i}
+                    >
+                      <div>
+                        <span>Novas conquistas</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {rank.find((p) => p.id === me?.id) && (
+                <div className="learn-rank-position">
+                  Sua posição:{" "}
+                  <strong>
+                    {rank.find((p) => p.id === me?.id)!.position}º
+                  </strong>{" "}
+                  · {rank.find((p) => p.id === me?.id)!.xp} XP
+                </div>
+              )}
+              <section className="learn-panel">
+                {rank.map((p) => (
+                  <div
+                    className={`learn-ranking-row ${p.id === me?.id ? "mine" : ""}`}
+                    key={p.id}
+                  >
+                    <strong>{p.position}º</strong>
+                    <Portrait
+                      photo={p.photo ?? ""}
+                      name={p.name}
+                      className="size-10 rounded-full aspect-square"
+                    />
+                    <span>
+                      {p.name}
+                      <small>{names(p.sector)}</small>
+                    </span>
+                    <strong>{p.xp} XP</strong>
+                  </div>
+                ))}
+                {!rank.length && (
+                  <Empty>Ainda não há XP registrado neste período.</Empty>
+                )}
+              </section>
+            </>
           )}
         </>
       )}
       {tab === "Gestão Academy" && creator && (
         <>
-          <Tabs
-            items={
-              manager
-                ? [
-                    "Visão gerencial",
-                    "Conteúdos e aprovação",
-                    "Cursos externos e licenças",
-                    "Conclusões e evidências",
-                    "Trilhas e configurações",
-                    "Histórico individual",
-                  ]
-                : [
-                    "Equipe",
-                    "Meus conteúdos propostos",
-                    "Recomendar treinamento",
-                  ]
-            }
-            value={
-              manager
-                ? management
-                : [
-                      "Equipe",
-                      "Meus conteúdos propostos",
-                      "Recomendar treinamento",
-                    ].includes(management)
-                  ? management
-                  : "Equipe"
-            }
-            change={(v) => {
-              setManagement(v);
-              clear();
-            }}
-            label="Gestão da Academy"
-          />
-          {((manager &&
-            ["Visão gerencial", "Histórico individual"].includes(management)) ||
-            (!manager &&
-              ["Visão gerencial", "Equipe"].includes(management))) && (
+          <div className="learn-management-nav">
+            {[
+              "Indicadores",
+              "Conteúdos",
+              "Trilhas",
+              "Atribuições",
+              ...(manager ? ["Aprovações"] : []),
+              "Histórico",
+              ...(c.rh
+                ? ["Categorias", "Certificados", "Selos", "Pontuações"]
+                : []),
+            ].map((t) => (
+              <button
+                key={t}
+                onClick={() => {
+                  setManagement(t);
+                  store.clear();
+                }}
+                aria-pressed={management === t}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          {management === "Indicadores" && (
             <>
-              <div className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-5">
-                <Pick
-                  label="Setor nos indicadores Academy"
-                  value={sector}
-                  onChange={setSector}
-                  options={[{ id: "", name: "Todos no escopo" }, ...sectors]}
+              <div className="learn-toolbar">
+                <PeriodSelect
+                  value={competence}
+                  onChange={setCompetence}
+                  label="Período de análise"
                 />
-                <Pick
-                  label="Profissional nos indicadores Academy"
-                  value={person}
-                  onChange={setPerson}
-                  options={[
-                    { id: "", name: "Todos no escopo" },
-                    ...teamPeople.map((p) => ({ id: p.id, name: p.name })),
-                  ]}
-                />
-                <Pick
-                  label="Vínculo nos indicadores Academy"
-                  value={contract}
-                  onChange={setContract}
-                  options={[
-                    { id: "", name: "Todos no escopo" },
-                    ...choices(
-                      manager ? ["CLT", "Estágio", "PJ"] : ["CLT", "Estágio"],
-                    ),
-                  ]}
-                />
-                <TextField
-                  label="Inscrições a partir de"
-                  type="date"
-                  value={start}
-                  onChange={setStart}
-                />
-                <TextField
-                  label="Inscrições até"
-                  type="date"
-                  value={end}
-                  onChange={setEnd}
-                />
+                <Button
+                  variant="outline"
+                  aria-expanded={filters}
+                  onClick={() => setFilters(!filters)}
+                >
+                  <Settings size={15} />
+                  Filtros
+                </Button>
+                {creator && (
+                  <Button onClick={() => setAssign(true)}>
+                    <Plus size={15} />
+                    Atribuir treinamento
+                  </Button>
+                )}
               </div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Stat label="Inscrições no contexto" value={rows.length} />
-                <Stat
-                  label="Taxa de conclusão"
-                  value={
-                    rows.length
-                      ? `${Math.round((rows.filter((e) => e.state === "Concluído").length / rows.length) * 100)}%`
-                      : "—"
-                  }
-                />
-                <Stat
-                  label="Carga horária declarada concluída"
-                  value={hours(
-                    rows
-                      .filter((e) => e.state === "Concluído")
-                      .reduce((n, e) => n + e.snapshot.minutes, 0),
-                  )}
-                />
-                <Stat
-                  label="Treinamentos pendentes"
-                  value={
-                    rows.filter(
-                      (e) =>
-                        e.state !== "Concluído" && e.state !== "Não participou",
-                    ).length
-                  }
-                />
-              </div>
-              {manager && (
-                <div className="grid gap-4 md:grid-cols-3">
-                  <Stat
-                    label="Investimento demonstrativo em capacitação"
-                    value={brl(
-                      (state.finance ?? [])
+              {filters && (
+                <div className="learn-filter-fields">
+                  <Pick
+                    label="Setor"
+                    value={sector}
+                    onChange={setSector}
+                    options={[
+                      { id: "", name: "Todos do meu escopo" },
+                      ...s.directory.sectors
                         .filter(
-                          (f) =>
-                            (!start || f.date >= start) &&
-                            (!end || f.date <= end),
+                          (x) => x.active && (manager || x.id === me?.sector),
                         )
-                        .reduce((n, f) => n + f.amount, 0),
-                    )}
-                    note="Total cadastrado no período financeiro, sem rateio por pessoa"
+                        .map((x) => ({ id: x.id, name: x.name })),
+                    ]}
                   />
-                  <Stat
-                    label="Licenças adquiridas"
-                    value={(state.finance ?? [])
-                      .filter(
-                        (f) =>
-                          state.courses.find((c) => c.id === f.course)
-                            ?.published?.kind === "Curso externo",
-                      )
-                      .reduce((n, f) => n + f.licenses, 0)}
+                  <Pick
+                    label="Profissional"
+                    value={person}
+                    onChange={setPerson}
+                    options={[
+                      { id: "", name: "Todos" },
+                      ...s.people
+                        .filter((p) => domain.mayManage(s, c, p))
+                        .map((p) => ({ id: p.id, name: p.name })),
+                    ]}
                   />
-                  <Stat
-                    label="Licenças atribuídas"
-                    value={state.grants.filter((g) => g.active).length}
+                  <Pick
+                    label="Vínculo"
+                    value={contract}
+                    onChange={setContract}
+                    options={[
+                      { id: "", name: "Todos" },
+                      ...["CLT", "Estágio", "PJ"].map((id) => ({
+                        id,
+                        name: id,
+                      })),
+                    ]}
+                  />
+                  <Pick
+                    label="Treinamento"
+                    value={courseFilter}
+                    onChange={setCourseFilter}
+                    options={[
+                      { id: "", name: "Todos" },
+                      ...s.courses.map((x) => ({
+                        id: x.id,
+                        name: domain.courseData(x).title,
+                      })),
+                    ]}
                   />
                 </div>
               )}
-              <div className="grid gap-5 lg:grid-cols-2">
-                <section className="space-y-5 rounded-2xl border bg-card p-6">
-                  <h3 className="section-title">Participação por setor</h3>
-                  {sectors.map((s) => {
-                    const members = new Set(
-                      rows
-                        .filter(
-                          (e) =>
-                            state.people.find((p) => p.id === e.person)
-                              ?.sector === s.id,
-                        )
-                        .map((e) => e.person),
-                    );
-                    return (
-                      <button
-                        key={s.id}
-                        className="block w-full text-left"
-                        onClick={() => setSector(s.id)}
-                      >
-                        <GoalBar
-                          label={`${s.name} · ${members.size} participantes`}
-                          value={
-                            rows.length
-                              ? (members.size /
-                                  new Set(rows.map((e) => e.person)).size) *
-                                100
-                              : 0
-                          }
-                          note="Pessoas distintas com inscrições; clique para filtrar"
-                        />
-                      </button>
-                    );
-                  })}
-                </section>
-                <section className="space-y-5 rounded-2xl border bg-card p-6">
-                  <h3 className="section-title">Aprendizagem por conteúdo</h3>
-                  {[...new Set(rows.map((e) => e.course))].map((id) => {
-                    const list = rows.filter((e) => e.course === id);
-                    return (
-                      <button
-                        key={id}
-                        className="block w-full text-left"
-                        onClick={() => openCourse(id)}
-                      >
-                        <GoalBar
-                          label={list[0].snapshot.title}
-                          value={
-                            (list.filter((e) => e.state === "Concluído")
-                              .length /
-                              list.length) *
-                            100
-                          }
-                          note={`${list.filter((e) => e.state === "Concluído").length}/${list.length} inscrições concluídas`}
-                        />
-                      </button>
-                    );
-                  })}
-                </section>
-              </div>
-              <section className="space-y-3 rounded-2xl border bg-card p-5">
-                <h3 className="mb-4 font-semibold">
-                  Histórico individual de aprendizagem
-                </h3>
-                {rows.map((e) => (
-                  <article
-                    key={e.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
-                  >
-                    <div>
-                      <h4 className="text-sm font-semibold">
-                        {state.people.find((p) => p.id === e.person)?.name} ·{" "}
-                        {e.snapshot.title}
-                      </h4>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {e.state} · {progress(e)}% · {hours(e.snapshot.minutes)}{" "}
-                        declaradas · v{e.version}
-                      </p>
-                    </div>
-                    {manager ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          close();
-                          setReview(e.id);
-                        }}
-                      >
-                        Consultar aprendizagem
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          close();
-                          setRecommendCourse(e.course);
-                          setLicensePerson(e.person);
-                        }}
-                      >
-                        Recomendar próximo passo
-                      </Button>
-                    )}
-                  </article>
-                ))}
-              </section>
+              <ManagementDashboard
+                s={s}
+                c={c}
+                period={competence}
+                sector={sector}
+                person={person}
+                contract={contract}
+                course={courseFilter}
+              />
             </>
           )}
-          {((manager && management === "Conteúdos e aprovação") ||
-            (!manager && management === "Meus conteúdos propostos")) && (
+          {management === "Conteúdos" && (
             <>
-              <div className="flex flex-wrap justify-between gap-3">
-                <h2 className="section-title">Curadoria e publicação</h2>
-                <Button
-                  onClick={() => {
-                    close();
-                    setEditor(null);
-                  }}
-                >
-                  Cadastrar conteúdo
+              <div className="learn-toolbar">
+                <label className="learn-search">
+                  <Search size={16} />
+                  <Input
+                    aria-label="Buscar conteúdos de gestão"
+                    placeholder="Buscar conteúdos"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
+                <Button onClick={() => openEditor()}>
+                  <Plus size={15} />
+                  Novo curso
                 </Button>
               </div>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {state.courses
-                  .filter((c) => manager || c.author === scope.user)
-                  .map((c) => {
-                    const d = c.draft ?? c.published!;
-                    return (
-                      <article
-                        key={c.id}
-                        className="rounded-2xl border bg-card p-4"
-                      >
-                        <Cover cover={d.cover} title={d.title} />
-                        <div className="mt-4 flex flex-wrap justify-between gap-2">
-                          <Badge>{c.state}</Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {c.published
-                              ? `Publicado v${c.version}`
-                              : "Ainda não publicado"}
-                          </span>
-                        </div>
-                        <h3 className="mt-4 text-lg font-semibold">
-                          {d.title}
-                        </h3>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {d.kind} · {d.instructor}
-                        </p>
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openCourse(c.id, true)}
-                          >
-                            Prévia editorial
-                          </Button>
-                          {c.state !== "Arquivado" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                close();
-                                setEditor(c.id);
-                              }}
-                            >
-                              Editar conteúdo
-                            </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              act(
-                                (s) => duplicateCourse(s, scope, c.id),
-                                "Cópia criada como rascunho, sem copiar licenças ou investimento.",
-                              )
-                            }
-                          >
-                            Duplicar conteúdo
-                          </Button>
-                          {c.draft && c.state === "Rascunho" && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                act(
-                                  (s) => submitCourse(s, scope, c.id),
-                                  "Proposta enviada para aprovação.",
-                                )
-                              }
-                            >
-                              Enviar para aprovação
-                            </Button>
-                          )}
-                          {manager && c.draft && c.state !== "Arquivado" && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                act(
-                                  (s) => publishCourse(s, scope, c.id),
-                                  "Conteúdo aprovado e publicado explicitamente.",
-                                )
-                              }
-                            >
-                              Aprovar e publicar
-                            </Button>
-                          )}
-                          {c.published && c.state !== "Arquivado" && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                close();
-                                setLink(c.id);
-                              }}
-                            >
-                              Vincular a outro módulo
-                            </Button>
-                          )}
-                          {(manager || !c.published) &&
-                            c.state !== "Arquivado" && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      "Arquivar este conteúdo sem apagar o histórico ou documentos?",
-                                    )
-                                  )
-                                    act(
-                                      (s) => archiveCourse(s, scope, c.id),
-                                      "Conteúdo arquivado.",
-                                    );
-                                }}
-                              >
-                                Arquivar conteúdo
-                              </Button>
-                            )}
-                        </div>
-                      </article>
-                    );
-                  })}
-              </div>
-            </>
-          )}
-          {manager && management === "Cursos externos e licenças" && (
-            <>
-              <p className="rounded-xl bg-accent p-4 text-sm leading-6">
-                Licenças e investimentos são exclusivos da gestão. Não há senhas
-                na Academy nem integração que conceda ou revogue acesso real ao
-                fornecedor.
-              </p>
-              <div className="grid gap-4 md:grid-cols-2">
-                {state.courses
+              <div className="learn-course-grid">
+                {s.courses
                   .filter(
-                    (c) => (c.published ?? c.draft)?.kind === "Curso externo",
+                    (x) =>
+                      author(x) &&
+                      domain
+                        .courseData(x)
+                        .title.toLowerCase()
+                        .includes(search.toLowerCase()),
                   )
-                  .map((c) => {
-                    const pool = state.finance?.find((f) => f.course === c.id),
-                      used = state.grants.filter(
-                        (g) => g.course === c.id && g.active,
-                      ).length;
-                    return (
-                      <article
-                        key={c.id}
-                        className="space-y-4 rounded-2xl border bg-card p-6"
-                      >
-                        <h3 className="text-xl font-semibold">
-                          {(c.published ?? c.draft)!.title}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          {(c.published ?? c.draft)!.external?.platform} ·{" "}
-                          {(c.published ?? c.draft)!.external?.vendor}
-                        </p>
-                        <div className="grid grid-cols-3 gap-3 text-sm">
-                          <div>
-                            <p className="text-xs text-muted-foreground">
-                              Adquiridas
-                            </p>
-                            <strong>{pool?.licenses ?? 0}</strong>
-                          </div>
-                          <div>
-                            <p className="text-xs text-muted-foreground">
-                              Atribuídas
-                            </p>
-                            <strong>{used}</strong>
-                          </div>
-                          <div>
-                            <p className="text-xs text-muted-foreground">
-                              Disponíveis
-                            </p>
-                            <strong>
-                              {pool && pool.validUntil >= dateNow()
-                                ? pool.licenses - used
-                                : 0}
-                            </strong>
-                          </div>
-                        </div>
-                        <p className="text-sm">
-                          Investimento: {brl(pool?.amount ?? 0)} · Validade:{" "}
-                          {pool?.validUntil ?? "Não configurada"}
-                        </p>
-                        <Button
-                          variant="outline"
-                          onClick={() => {
-                            close();
-                            setTerms(c.id);
-                          }}
-                        >
-                          Gerenciar condições e licenças
-                        </Button>
-                      </article>
-                    );
-                  })}
-              </div>
-            </>
-          )}
-          {manager && management === "Conclusões e evidências" && (
-            <>
-              <h2 className="section-title">Validações de aprendizagem</h2>
-              <div className="grid gap-4 md:grid-cols-2">
-                {state.enrollments
-                  .filter(
-                    (e) =>
-                      e.state === "Aguardando RH" ||
-                      e.state === "Ajustes solicitados",
-                  )
-                  .map((e) => (
-                    <article
-                      key={e.id}
-                      className="rounded-2xl border bg-card p-5"
-                    >
-                      <Badge>{e.state}</Badge>
-                      <h3 className="mt-4 text-lg font-semibold">
-                        {state.people.find((p) => p.id === e.person)?.name}
-                      </h3>
-                      <p className="mt-2 text-sm">{e.snapshot.title}</p>
-                      <Button
-                        className="mt-4"
-                        onClick={() => {
-                          close();
-                          setReview(e.id);
-                        }}
-                      >
-                        Revisar conclusão
-                      </Button>
-                    </article>
+                  .map((x) => (
+                    <CourseTile
+                      key={x.id}
+                      data={domain.courseData(x)}
+                      click={() => setPreview(domain.courseData(x))}
+                      action={
+                        <>
+                          <State value={domain.courseStatus(x.state)} />
+                          {editMenu(x)}
+                        </>
+                      }
+                    />
                   ))}
               </div>
             </>
           )}
-          {manager && management === "Trilhas e configurações" && (
+          {management === "Trilhas" && (
             <>
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  onClick={() => {
-                    close();
-                    setTrackEdit(null);
-                  }}
-                >
-                  Cadastrar trilha
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    close();
-                    setConfig("category");
-                  }}
-                >
-                  Configurar categorias
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    close();
-                    setConfig("settings");
-                  }}
-                >
-                  Personalizar início
+              <div className="learn-toolbar">
+                <h2 className="text-lg font-semibold flex-1">
+                  Gestão das jornadas
+                </h2>
+                <Button onClick={newTrack}>
+                  <Plus size={15} />
+                  Nova trilha
                 </Button>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                {state.tracks.map((t) => (
-                  <article
-                    key={t.id}
-                    className="rounded-2xl border bg-card p-5"
+              <section className="learn-panel">
+                {s.tracks
+                  .filter((t) => manager || t.author === c.user)
+                  .map((t) => (
+                    <div className="learn-learning-row" key={t.id}>
+                      <span>
+                        <strong>{t.name}</strong>
+                        <small>
+                          {t.courseIds.length} cursos · {t.format ?? "Flexível"}
+                        </small>
+                      </span>
+                      <State value={domain.courseStatus(t.state)} />
+                      <Menu label={`Ações da trilha ${t.name}`}>
+                        <button
+                          onClick={() => setTrackEdit(structuredClone(t))}
+                        >
+                          <Pencil size={14} />
+                          Editar
+                        </button>
+                        <button
+                          onClick={() => {
+                            const copy = {
+                              ...structuredClone(t),
+                              id: uid(),
+                              author: c.user,
+                              name: t.name + " · cópia",
+                              published: undefined,
+                              state: "Rascunho" as const,
+                            };
+                            void act(
+                              (v) => domain.saveTrack(v, c, copy),
+                              "Trilha duplicada.",
+                            );
+                          }}
+                        >
+                          <Copy size={14} />
+                          Duplicar
+                        </button>
+                        {[
+                          "Rascunho",
+                          "Ajustes solicitados",
+                          "Rejeitado",
+                        ].includes(t.state) && (
+                          <button
+                            onClick={() =>
+                              void act(
+                                (v) =>
+                                  core.submitTrack(
+                                    v,
+                                    c,
+                                    t.id,
+                                  ) as domain.V1State,
+                                "Trilha encaminhada para aprovação.",
+                              )
+                            }
+                          >
+                            <Send size={14} />
+                            Enviar para aprovação
+                          </button>
+                        )}
+                        {manager &&
+                          t.state !== "Publicada" &&
+                          t.state !== "Aprovado" &&
+                          t.state !== "Arquivada" && (
+                            <button
+                              onClick={() =>
+                                openReview({ kind: "track", id: t.id })
+                              }
+                            >
+                              <FileCheck size={14} />
+                              Analisar
+                            </button>
+                          )}
+                        {manager && t.state === "Aprovado" && (
+                          <button
+                            onClick={() =>
+                              ask(
+                                "Publicar trilha",
+                                "Liberar esta jornada para o público elegível?",
+                                () =>
+                                  act(
+                                    (v) => domain.publish(v, c, t.id, "track"),
+                                    "Trilha publicada.",
+                                  ),
+                              )
+                            }
+                          >
+                            <Send size={14} />
+                            Publicar
+                          </button>
+                        )}
+                        {manager && t.state !== "Arquivada" && (
+                          <button
+                            onClick={() =>
+                              ask(
+                                "Arquivar trilha",
+                                "As jornadas já iniciadas e suas conquistas serão preservadas.",
+                                () =>
+                                  act(
+                                    (v) =>
+                                      core.archiveTrack(
+                                        v,
+                                        c,
+                                        t.id,
+                                      ) as domain.V1State,
+                                    "Trilha arquivada.",
+                                  ),
+                              )
+                            }
+                          >
+                            <Archive size={14} />
+                            Arquivar
+                          </button>
+                        )}
+                      </Menu>
+                    </div>
+                  ))}
+              </section>
+            </>
+          )}
+          {management === "Atribuições" && (
+            <>
+              <Button
+                className="justify-self-start"
+                onClick={() => setAssign(true)}
+              >
+                <Plus size={15} />
+                Atribuir treinamento
+              </Button>
+              <section className="learn-panel">
+                {s.assignments
+                  .filter((a) => a.active)
+                  .flatMap((a) =>
+                    a.people.map((id) => {
+                      const p = s.people.find((p) => p.id === id);
+                      if (!p || !domain.mayManage(s, c, p)) return null;
+                      return (
+                        <div className="learn-learning-row" key={a.id + id}>
+                          <span>
+                            <strong>{p.name}</strong>
+                            <small>
+                              {a.kind === "course"
+                                ? s.courses.find((x) => x.id === a.target)
+                                    ?.published?.title
+                                : s.tracks.find((t) => t.id === a.target)
+                                    ?.name}{" "}
+                              · até {domain.when(a.due)}
+                            </small>
+                          </span>
+                          <State value={domain.assignmentStatus(s, a, id)} />
+                        </div>
+                      );
+                    }),
+                  )}
+                {!s.assignments.length && (
+                  <Empty>
+                    Crie uma atribuição para acompanhar prazos e progresso.
+                  </Empty>
+                )}
+              </section>
+            </>
+          )}
+          {management === "Aprovações" && manager && (
+            <section className="learn-panel">
+              <h2>Central de aprovações</h2>
+              {s.courses
+                .filter((x) => x.draft && x.state === "Em aprovação")
+                .map((x) => (
+                  <button
+                    className="learn-learning-row"
+                    key={x.id}
+                    onClick={() => openReview({ kind: "course", id: x.id })}
                   >
-                    <Badge>{t.state}</Badge>
-                    <h3 className="mt-4 text-lg font-semibold">{t.name}</h3>
-                    <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                      {t.objective}
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-2">
+                    <BookOpen size={20} />
+                    <span>
+                      <strong>{x.draft!.title}</strong>
+                      <small>Conteúdo aguardando revisão</small>
+                    </span>
+                    <ArrowRight size={16} />
+                  </button>
+                ))}
+              {s.tracks
+                .filter((t) => t.state === "Em aprovação")
+                .map((t) => (
+                  <button
+                    className="learn-learning-row"
+                    key={t.id}
+                    onClick={() => openReview({ kind: "track", id: t.id })}
+                  >
+                    <Layers size={20} />
+                    <span>
+                      {t.name}
+                      <small>Trilha aguardando revisão</small>
+                    </span>
+                    <ArrowRight size={16} />
+                  </button>
+                ))}
+              {s.enrollments
+                .filter((e) => e.state === "Aguardando RH")
+                .map((e) => (
+                  <div className="learn-learning-row" key={e.id}>
+                    <FileCheck size={20} />
+                    <span>
+                      <strong>{e.snapshot.title}</strong>
+                      <small>
+                        {s.people.find((p) => p.id === e.person)?.name} ·
+                        atividade ou comprovante
+                      </small>
+                    </span>
+                    {c.rh && e.person !== me?.id && (
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => {
-                          close();
-                          setTrackEdit(t);
-                        }}
+                        onClick={() => openReview({ kind: "proof", id: e.id })}
                       >
-                        Personalizar trilha
+                        Analisar
                       </Button>
-                      {t.state !== "Arquivada" && t.state !== "Publicada" && (
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            act(
-                              (s) => publishTrack(s, scope, t.id),
-                              "Trilha aprovada e publicada.",
-                            )
-                          }
-                        >
-                          Aprovar trilha
-                        </Button>
-                      )}
-                      {t.state !== "Arquivada" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Arquivar a trilha, preservando suas inscrições e o aprendizado?",
-                              )
-                            )
-                              act(
-                                (s) => archiveTrack(s, scope, t.id),
-                                "Trilha arquivada.",
-                              );
-                          }}
-                        >
-                          Arquivar trilha
-                        </Button>
-                      )}
-                    </div>
-                  </article>
+                    )}
+                  </div>
                 ))}
-              </div>
-              <section className="space-y-3 rounded-2xl border bg-card p-5">
-                <h3 className="font-semibold">Investimentos por conteúdo</h3>
-                <p className="text-sm text-muted-foreground">
-                  Dados demonstrativos, sem integração contábil ou pagamentos.
-                  Utilize o cadastro por conteúdo para incluir treinamentos
-                  internos.
-                </p>
-                {catalog.map((c) => (
-                  <button
-                    key={c.id}
-                    className="flex w-full justify-between rounded-xl border p-3 text-left text-sm"
-                    onClick={() => {
-                      close();
-                      setTerms(c.id);
-                    }}
-                  >
-                    <span>{c.published!.title}</span>
+              {s.externalRequests
+                .filter((r) => r.status === "Aguardando RH")
+                .map((r) => (
+                  <div className="learn-learning-row" key={r.id}>
+                    <GraduationCap size={20} />
                     <span>
-                      {brl(
-                        state.finance?.find((f) => f.course === c.id)?.amount ??
-                          0,
-                      )}
+                      <strong>{r.title}</strong>
+                      <small>
+                        {s.people.find((p) => p.id === r.person)?.name} ·{" "}
+                        {r.institution}
+                      </small>
                     </span>
-                  </button>
+                    {c.rh && r.person !== me?.id && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          openReview({ kind: "external", id: r.id })
+                        }
+                      >
+                        Analisar
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </section>
+          )}
+          {management === "Histórico" && (
+            <>
+              <div className="learn-toolbar">
+                <h2 className="text-lg font-semibold flex-1">
+                  Histórico individual de aprendizagem
+                </h2>
+                {c.rh && (
+                  <Button onClick={() => setManual(true)}>
+                    <Plus size={15} />
+                    Registrar conclusão manual
+                  </Button>
+                )}
+              </div>
+              <div className="learn-people-grid">
+                {s.people
+                  .filter((p) => domain.mayManage(s, c, p))
+                  .map((p) => (
+                    <button
+                      className="learn-person-card"
+                      key={p.id}
+                      onClick={() => setHistoryPerson(p.id)}
+                    >
+                      <Portrait
+                        photo={p.photo ?? ""}
+                        name={p.name}
+                        className="size-12 rounded-full aspect-square"
+                      />
+                      <span>
+                        <strong>{p.name}</strong>
+                        <small>
+                          {names(p.sector)} · {p.contract}
+                        </small>
+                      </span>
+                      <ArrowRight size={16} />
+                    </button>
+                  ))}
+              </div>
+            </>
+          )}
+          {management === "Categorias" && c.rh && (
+            <>
+              <Button
+                className="justify-self-start"
+                onClick={() =>
+                  setCategoryEdit({
+                    id: uid(),
+                    name: "",
+                    active: true,
+                    kind: "Técnica",
+                  })
+                }
+              >
+                <Plus size={15} />
+                Nova categoria
+              </Button>
+              <section className="learn-panel">
+                {s.categories.map((cat) => (
+                  <div className="learn-learning-row" key={cat.id}>
+                    <span>
+                      <strong>{cat.name}</strong>
+                      <small>
+                        {cat.kind ?? "Técnica"} ·{" "}
+                        {cat.active ? "Ativa" : "Inativa"}
+                      </small>
+                    </span>
+                    <IconButton
+                      label={`Editar categoria ${cat.name}`}
+                      click={() => setCategoryEdit(cat)}
+                    >
+                      <Pencil size={15} />
+                    </IconButton>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        void act((v) => {
+                          domain.rhOnly(v, c);
+                          return core.saveCategory(v, c, {
+                            ...cat,
+                            active: !cat.active,
+                          }) as domain.V1State;
+                        })
+                      }
+                    >
+                      {cat.active ? "Desativar" : "Reativar"}
+                    </Button>
+                    <IconButton
+                      label={`Excluir categoria ${cat.name}`}
+                      click={() =>
+                        ask(
+                          "Excluir categoria",
+                          "Categorias utilizadas só podem ser desativadas.",
+                          () =>
+                            act((v) => {
+                              domain.rhOnly(v, c);
+                              assert(
+                                !v.courses.some(
+                                  (x) =>
+                                    domain.courseData(x).category === cat.id,
+                                ),
+                                "Categoria em uso. Desative para preservar os conteúdos.",
+                              );
+                              return {
+                                ...v,
+                                categories: v.categories.filter(
+                                  (x) => x.id !== cat.id,
+                                ),
+                              };
+                            }),
+                        )
+                      }
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                  </div>
                 ))}
               </section>
             </>
           )}
-          {!manager && management === "Recomendar treinamento" && (
-            <section className="rounded-2xl border bg-card p-6">
-              <h2 className="section-title">
-                Compartilhe uma orientação de aprendizagem
-              </h2>
-              <p className="mt-3 text-sm leading-7 text-muted-foreground">
-                Recomende conteúdos autorizados a CLT e estagiários da sua
-                equipe. Nenhuma indicação de promoção, imposição ou aviso real é
-                gerado.
+          {management === "Selos" && c.rh && (
+            <>
+              <Button
+                className="justify-self-start"
+                onClick={() =>
+                  setBadge({
+                    id: uid(),
+                    name: "",
+                    description: "",
+                    criterion: "courses",
+                    target: 1,
+                    theme: "copper",
+                    symbol: "star",
+                    active: true,
+                  })
+                }
+              >
+                <Plus size={15} />
+                Novo selo
+              </Button>
+              <div className="learn-badge-grid">
+                {s.badges.map((b) => (
+                  <article key={b.id} className="learn-badge-card">
+                    <BadgeArt badge={b} unlocked />
+                    <h3>{b.name}</h3>
+                    <p>{b.description}</p>
+                    <div className="flex justify-center gap-1">
+                      <IconButton
+                        label={`Editar selo ${b.name}`}
+                        click={() => setBadge(b)}
+                      >
+                        <Pencil size={15} />
+                      </IconButton>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void act((v) => {
+                            domain.rhOnly(v, c);
+                            return {
+                              ...v,
+                              badges: v.badges.map((x) =>
+                                x.id === b.id ? { ...x, active: !x.active } : x,
+                              ),
+                            };
+                          })
+                        }
+                      >
+                        {b.active ? "Desativar" : "Reativar"}
+                      </Button>
+                      <IconButton
+                        label={`Excluir selo ${b.name}`}
+                        click={() =>
+                          ask(
+                            "Excluir selo",
+                            "Selos já conquistados devem ser desativados para preservar a coleção.",
+                            () =>
+                              act((v) => {
+                                domain.rhOnly(v, c);
+                                assert(
+                                  !v.unlocks.some((u) => u.badge.id === b.id),
+                                  "Este selo já foi conquistado. Desative para preservar o histórico.",
+                                );
+                                return {
+                                  ...v,
+                                  badges: v.badges.filter((x) => x.id !== b.id),
+                                };
+                              }),
+                          )
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </IconButton>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+          {management === "Certificados" && c.rh && (
+            <section className="learn-panel">
+              <div className="learn-toolbar">
+                <h2 className="flex-1">Certificados emitidos</h2>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    setCertificateConfig(
+                      structuredClone(
+                        s.certificateTemplate ?? core.defaultCertificate,
+                      ),
+                    )
+                  }
+                >
+                  <Settings size={15} />
+                  Modelo institucional
+                </Button>
+              </div>
+              {s.artifacts.map((a) => (
+                <button
+                  key={a.id}
+                  className="learn-learning-row"
+                  onClick={() => setArtifact(a)}
+                >
+                  <GraduationCap size={19} />
+                  <span>
+                    <strong>{a.title}</strong>
+                    <small>
+                      {a.student} · {domain.when(a.issuedAt)}
+                    </small>
+                  </span>
+                  <Eye size={16} />
+                </button>
+              ))}
+            </section>
+          )}
+          {management === "Pontuações" && c.rh && (
+            <section className="learn-panel">
+              <h2>Experiência que fica registrada</h2>
+              <p className="text-sm mt-2">
+                XP por atividade, com histórico preservado e sem duplicidade.
               </p>
-              <div className="mt-5">{courseGrid(catalog.slice(0, 6))}</div>
+              <div className="learn-point-grid">
+                {Object.entries(s.points).map(([name, value]) => (
+                  <div key={name}>
+                    <strong>{value} XP</strong>
+                    <span>
+                      {
+                        {
+                          lesson: "Aula",
+                          course: "Curso",
+                          assessment: "Avaliação",
+                          perfect: "Nota máxima",
+                          practical: "Atividade prática",
+                          live: "Treinamento coletivo",
+                          track: "Trilha",
+                          external: "Treinamento externo",
+                        }[name]
+                      }
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <Button onClick={() => setPoints(true)}>
+                <Settings size={15} />
+                Configurar pontuações
+              </Button>
             </section>
           )}
         </>
       )}
-      {selected &&
-        data &&
-        (manager ||
-          selected.author === scope.user ||
-          visibleCourse(state, scope, selected)) && (
-          <Modal
-            title={
-              editorial
-                ? "Prévia editorial do conteúdo"
-                : "Explorar aprendizagem"
-            }
-            close={() => {
-              setDetail(null);
-              close();
-            }}
-          >
-            {message}
-            <div className="space-y-5">
-              <Cover cover={data.cover} title={data.title} large />
-              <div className="flex flex-wrap gap-2">
-                <Badge>{data.kind}</Badge>
-                <Badge>{data.difficulty}</Badge>
-                <Badge>{hours(data.minutes)}</Badge>
-                {editorial && (
-                  <Badge>
-                    Prévia privada · não concede acesso como aprendiz
-                  </Badge>
-                )}
+      {detail &&
+        (() => {
+          const x = s.courses.find((x) => x.id === detail),
+            d = x?.published;
+          if (!x || !d) return null;
+          const e = me ? domain.enrollmentFor(s, me.id, x.id) : undefined;
+          return (
+            <Modal
+              title="Conhecer curso"
+              close={() => setDetail(undefined)}
+              compact
+              wide
+            >
+              {store.error && (
+                <p className="learn-error" role="alert">
+                  {store.error}
+                </p>
+              )}
+              <div className="learn-course-detail">
+                <Cover cover={d.cover} title={d.title} large />
+                <div>
+                  <span className="learn-kicker">
+                    {s.categories.find((cat) => cat.id === d.category)?.name} ·{" "}
+                    {d.difficulty}
+                  </span>
+                  <h2>{d.title}</h2>
+                  <p>{d.description}</p>
+                  <div className="learn-detail-meta">
+                    <span>
+                      <Clock size={16} />
+                      {hours(d.minutes)}
+                    </span>
+                    <span>
+                      <BookOpen size={16} />
+                      {core.allLessons(d).length} aulas
+                    </span>
+                    <span>
+                      <Star size={16} />
+                      {d.xp ?? s.points.course} XP pela conclusão
+                    </span>
+                  </div>
+                  <p className="text-sm">{d.instructor}</p>
+                  <div className="flex gap-2 flex-wrap mt-5">
+                    <Button
+                      disabled={!store.ready}
+                      onClick={() => void learn(x.id)}
+                    >
+                      {e ? "Continuar curso" : "Começar a aprender"}
+                      <ArrowRight size={15} />
+                    </Button>
+                    {author(x) && editMenu(x)}
+                  </div>
+                </div>
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-8">
-                {data.description}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {data.instructor} ·{" "}
-                {state.categories.find((c) => c.id === data.category)?.name} ·{" "}
-                {data.tags.join(" · ")}
-              </p>
-              <div className="space-y-3">
-                {data.modules.map((m) => (
-                  <details key={m.id} className="rounded-xl border p-4">
-                    <summary className="cursor-pointer text-sm font-semibold">
-                      {m.name} · {m.lessons.length} aulas
+              <section className="learn-panel">
+                <h3>O que você vai aprender</h3>
+                {d.modules.map((m) => (
+                  <details className="learn-detail mt-3" key={m.id}>
+                    <summary>
+                      {m.name}
+                      <span>{m.lessons.length} aulas</span>
+                      <ChevronDown size={16} />
                     </summary>
-                    <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
+                    <div>
                       {m.lessons.map((l) => (
-                        <li key={l.id}>{l.name}</li>
+                        <p className="learn-learning-row" key={l.id}>
+                          {l.name}
+                        </p>
                       ))}
-                    </ul>
+                    </div>
                   </details>
                 ))}
+                <p className="text-sm mt-4">
+                  {d.awardMode === "Nenhum documento"
+                    ? "Este curso não emite certificado."
+                    : d.awardMode + " após atender aos critérios."}
+                </p>
+              </section>
+            </Modal>
+          );
+        })()}
+      {preview && (
+        <Modal
+          title="Pré-visualização do conteúdo"
+          close={() => setPreview(undefined)}
+          compact
+          wide
+        >
+          <Cover cover={preview.cover} title={preview.title} />
+          <p>{preview.description}</p>
+          {preview.modules.map((m) => (
+            <section key={m.id} className="space-y-3">
+              <h3 className="font-semibold">{m.name}</h3>
+              {m.lessons.map((l) => (
+                <details className="learn-detail" key={l.id}>
+                  <summary>
+                    {l.name}
+                    <ChevronDown size={15} />
+                  </summary>
+                  <div>
+                    {l.blocks.map((b) => (
+                      <div className="mb-4" key={b.id}>
+                        {b.kind === "Questionário" ? (
+                          <div>
+                            <p>{b.text}</p>
+                            <ul className="mt-3 space-y-2">
+                              {b.question?.options.map((o, i) => (
+                                <li
+                                  key={i}
+                                  className="rounded-lg border p-2 text-sm"
+                                >
+                                  {o}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : (
+                          <BlockView block={b} />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </section>
+          ))}
+        </Modal>
+      )}
+      {trackEdit && (
+        <TrackForm
+          initial={trackEdit}
+          s={s}
+          c={c}
+          error={store.error}
+          close={() => setTrackEdit(undefined)}
+          save={async (t) => {
+            if (
+              await act(
+                (v) => domain.saveTrack(v, c, t),
+                "Trilha salva como rascunho.",
+              )
+            ) {
+              setTrackEdit(undefined);
+              setTab("Gestão Academy");
+              setManagement("Trilhas");
+            }
+          }}
+        />
+      )}
+      {trackDetail &&
+        (() => {
+          const t = s.tracks.find((t) => t.id === trackDetail);
+          if (!t || !me) return null;
+          const progress = domain.trackProgress(s, t, me.id),
+            joined = s.trackJoins.some(
+              (j) => j.track === t.id && j.person === me.id,
+            );
+          return (
+            <Modal
+              title="Sua jornada de aprendizagem"
+              close={() => setTrackDetail(undefined)}
+              compact
+            >
+              <Hero title={t.name} description={t.objective} />
+              <div className="flex items-center gap-3">
+                <Meter value={progress.percent} />
+                <strong className="shrink-0 text-sm">
+                  {progress.done} / {progress.total} etapas
+                </strong>
               </div>
-              {data.external && (
-                <div className="rounded-xl border p-4">
-                  <p className="text-sm font-semibold">
-                    {data.external.platform} · {data.external.vendor}
-                  </p>
-                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6">
-                    {data.external.instructions}
-                  </p>
-                  {!activeLicense(state, selected.id, me?.id ?? "") && (
-                    <p className="mt-3 text-sm text-primary">
-                      Licença não atribuída ou fora da vigência. Procure a
-                      gestão pelos canais existentes; a demonstração não envia
-                      solicitações.
-                    </p>
-                  )}
-                </div>
+              {!joined && (
+                <Button
+                  onClick={() =>
+                    void act(
+                      (v) =>
+                        domain.settle(
+                          core.joinTrack(v, c, t.id) as domain.V1State,
+                        ),
+                      "Você iniciou esta jornada.",
+                    )
+                  }
+                >
+                  <Plus size={15} />
+                  Iniciar trilha
+                </Button>
               )}
-              <p className="rounded-xl bg-accent p-4 text-sm leading-6">
-                Documento configurado: {data.awardMode}. Emissão apenas
-                demonstrativa, conforme os critérios de conclusão. Não gera
-                pontos no Hall nem elegibilidade automática de carreira.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                {!editorial &&
-                  selected.state !== "Arquivado" &&
-                  visibleCourse(state, scope, selected) &&
-                  data.kind !== "Treinamento ao vivo" && (
-                    <Button
-                      onClick={() => learn(selected)}
-                      disabled={
-                        data.kind === "Curso externo" &&
-                        !activeLicense(state, selected.id, me?.id ?? "")
-                      }
+              <div className="learn-journey">
+                {progress.ids.map((id, i) => {
+                  const x = s.courses.find((x) => x.id === id),
+                    e = domain.enrollmentFor(s, me.id, id),
+                    open = domain.stageAvailable(s, t, me.id, id);
+                  return (
+                    <article
+                      key={id}
+                      className={`${e?.state === "Concluído" ? "done" : open ? "available" : "locked"}`}
                     >
-                      {my.some(
-                        (e) =>
-                          e.course === selected.id &&
-                          e.version === selected.version,
-                      )
-                        ? "Continuar aprendizado"
-                        : "Iniciar aprendizado"}
-                    </Button>
-                  )}
-                {!editorial && data.kind === "Treinamento ao vivo" && (
-                  <Button
-                    onClick={() => {
-                      setDetail(null);
-                      setTab("Agenda de Treinamentos");
-                    }}
+                      <span className="learn-number">
+                        {e?.state === "Concluído" ? (
+                          <CheckCircle2 size={18} />
+                        ) : !open ? (
+                          <Lock size={16} />
+                        ) : (
+                          i + 1
+                        )}
+                      </span>
+                      <div>
+                        <h3>
+                          {x?.published?.title ??
+                            "Conteúdo arquivado · histórico preservado"}
+                        </h3>
+                        <p>
+                          {e?.state === "Concluído"
+                            ? "Concluído"
+                            : !open
+                              ? "Conclua a etapa anterior"
+                              : e
+                                ? "Em andamento"
+                                : "Disponível"}{" "}
+                          · {x?.published ? hours(x.published.minutes) : ""}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!open || !x || !joined}
+                        onClick={() => void learn(id, t.id)}
+                      >
+                        Acessar
+                      </Button>
+                    </article>
+                  );
+                })}
+              </div>
+              {t.deadline && (
+                <p className="text-sm">Prazo: {domain.when(t.deadline)}</p>
+              )}
+            </Modal>
+          );
+        })()}
+      {assign && (
+        <AssignmentForm
+          s={s}
+          c={c}
+          error={store.error}
+          close={() => setAssign(false)}
+          save={async (a) => {
+            if (
+              await act((v) => domain.assign(v, c, a), "Atribuição registrada.")
+            )
+              setAssign(false);
+          }}
+        />
+      )}
+      {external && me && (
+        <ExternalForm
+          initial={external.initial}
+          person={me.id}
+          error={store.error}
+          close={() => setExternal(undefined)}
+          save={async (r) => {
+            if (
+              await act(
+                (v) => domain.saveExternal(v, c, r),
+                "Treinamento enviado ao RH.",
+              )
+            )
+              setExternal(undefined);
+          }}
+        />
+      )}
+      {eventEdit !== undefined && manager && (
+        <EventForm
+          initial={eventEdit ?? undefined}
+          s={s}
+          error={store.error}
+          close={() => setEventEdit(undefined)}
+          save={async (e) => {
+            if (
+              await act(
+                (v) => domain.saveEvent(v, c, e),
+                "Evento salvo na agenda.",
+              )
+            )
+              setEventEdit(undefined);
+          }}
+        />
+      )}
+      {eventDetail &&
+        (() => {
+          const event = s.sessions.find((x) => x.id === eventDetail);
+          if (!event) return null;
+          return (
+            <Modal
+              title="Detalhes do treinamento"
+              close={() => setEventDetail(undefined)}
+              compact
+            >
+              <Hero
+                title={event.title}
+                description={
+                  event.description ??
+                  "Um encontro para compartilhar conhecimento."
+                }
+              />
+              <div className="learn-detail-meta">
+                <span>
+                  <CalendarDays size={16} />
+                  {domain.when(event.schedule.date)} · {event.schedule.time}
+                </span>
+                <span>
+                  <Clock size={16} />
+                  {hours(event.schedule.duration)}
+                </span>
+                <State value={event.schedule.format} />
+              </div>
+              <p>Instrutor: {event.instructor}</p>
+              <p>
+                {event.required && me?.contract !== "PJ"
+                  ? "Treinamento obrigatório para o público elegível."
+                  : "Participação opcional."}
+              </p>
+              {event.schedule.format === "Online" &&
+              core.safeUrl(event.schedule.location) ? (
+                <Button asChild>
+                  <a
+                    href={event.schedule.location}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    Consultar agenda deste treinamento
-                  </Button>
-                )}
-                {creator && (
+                    Abrir link do encontro
+                    <Link2 size={15} />
+                  </a>
+                </Button>
+              ) : (
+                <p>Local: {event.schedule.location}</p>
+              )}
+              {event.materials.map((b) => (
+                <BlockView key={b.id} block={b} />
+              ))}
+              {manager && (
+                <div className="flex gap-2">
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setDetail(null);
-                      close();
-                      setRecommendCourse(selected.id);
+                      setEventDetail(undefined);
+                      setEventEdit(event);
                     }}
                   >
-                    Recomendar conteúdo
+                    <Pencil size={15} />
+                    Editar
                   </Button>
-                )}
-                {creator &&
-                  selected.published &&
-                  selected.state !== "Arquivado" && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setDetail(null);
-                        close();
-                        setLink(selected.id);
-                      }}
-                    >
-                      Conectar conteúdo a outro módulo
-                    </Button>
-                  )}
-              </div>
-              {editorial && (
-                <div className="space-y-6 rounded-xl border p-4">
-                  <h3 className="font-semibold">Prévia dos blocos</h3>
-                  {data.modules
-                    .flatMap((m) => m.lessons)
-                    .flatMap((l) => l.blocks)
-                    .filter((b) => b.kind !== "Questionário")
-                    .map((b) => (
-                      <BlockView key={b.id} block={b} />
-                    ))}
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      ask(
+                        "Remover evento da agenda",
+                        "O histórico de conclusões do treinamento será preservado.",
+                        async () => {
+                          const ok = await act((v) => {
+                            domain.management(v, c);
+                            return {
+                              ...v,
+                              sessions: v.sessions.filter(
+                                (x) => x.id !== event.id,
+                              ),
+                            };
+                          });
+                          if (ok) setEventDetail(undefined);
+                          return ok;
+                        },
+                      )
+                    }
+                  >
+                    <Trash2 size={15} />
+                    Remover da agenda
+                  </Button>
                 </div>
               )}
-            </div>
-          </Modal>
-        )}
-      {detail && !selected && (
-        <Modal title="Conteúdo indisponível" close={() => setDetail(null)}>
-          <p className="text-sm leading-7">
-            O conteúdo não está disponível para este perfil, organização ou
-            navegador.
-          </p>
-        </Modal>
-      )}
-      {editor !== undefined && creator && (
-        <Modal
-          title={
-            editor ? "Editar conteúdo Academy" : "Cadastrar conteúdo Academy"
-          }
-          close={() => {
-            setEditor(undefined);
-            close();
-          }}
-        >
-          {message}
-          <CourseEditor
-            initial={editing?.draft ?? editing?.published}
-            state={state}
-            save={(d) => {
-              if (
-                act(
-                  (s) => saveCourse(s, scope, editing?.id ?? uid(), d),
-                  "Rascunho salvo. Aprovação e publicação são ações separadas.",
-                )
-              )
-                setEditor(undefined);
-            }}
-          />
-        </Modal>
-      )}
-      {enrollment && (
-        <Modal
-          title="Sala de aprendizagem"
-          close={() => {
-            setPlayer(null);
-            close();
-          }}
-        >
-          {message}
-          <LearningPlayer
-            key={enrollment.id}
-            enrollment={enrollment}
-            state={state}
-            scope={scope}
-            complete={(lesson) =>
-              act(
-                (s) => completeLesson(s, scope, enrollment.id, lesson),
-                "Progresso atualizado localmente.",
-              )
-            }
-            quiz={(lesson, answers) =>
-              act(
-                (s) => checkQuiz(s, scope, enrollment.id, lesson, answers),
-                "Tentativa de conhecimento registrada localmente.",
-              )
-            }
-            proof={(text, file) =>
-              act(
-                (s) => submitProof(s, scope, enrollment.id, text, file),
-                "Evidência enviada para validação demonstrativa.",
-              )
-            }
-          />
-        </Modal>
-      )}
+            </Modal>
+          );
+        })()}
       {artifact && (
         <Modal
-          title="Conquista de aprendizagem"
-          close={() => setArtifact(null)}
+          title="Certificado demonstrativo"
+          close={() => setArtifact(undefined)}
+          compact
+          wide
         >
           <Certificate artifact={artifact} />
         </Modal>
       )}
+      {badgeDetail && (
+        <Modal
+          title={badgeDetail.name}
+          close={() => setBadgeDetail(undefined)}
+          compact
+        >
+          <div className="text-center">
+            <BadgeArt
+              badge={badgeDetail}
+              unlocked={s.unlocks.some(
+                (u) => u.person === me?.id && u.badge.id === badgeDetail.id,
+              )}
+            />
+            <h3 className="text-2xl font-semibold mt-4">{badgeDetail.name}</h3>
+            <p className="mt-3">{badgeDetail.description}</p>
+            <State
+              value={
+                s.unlocks.some(
+                  (u) => u.person === me?.id && u.badge.id === badgeDetail.id,
+                )
+                  ? "Conquistado"
+                  : "Bloqueado"
+              }
+            />
+          </div>
+        </Modal>
+      )}
       {review && manager && (
         <Modal
-          title="Histórico e validação de aprendizagem"
-          close={() => {
-            setReview(null);
-            close();
-          }}
+          title="Central de aprovação"
+          close={() => setReview(undefined)}
+          compact
         >
-          {message}
-          <div className="space-y-5">
-            <h3 className="text-xl font-semibold">
-              {state.people.find((p) => p.id === review.person)?.name}
-            </h3>
-            <p className="text-sm">
-              {review.snapshot.title} · {review.state} · v{review.version}
-            </p>
-            <GoalBar
-              label="Progresso registrado"
-              value={progress(review)}
-              note="Conclusões são registros locais de aprendizagem, sem equivalência a jornada."
-            />
-            {review.proof && (
-              <section className="space-y-3 rounded-xl border p-4">
-                <h4 className="font-semibold">Evidência enviada</h4>
-                <p className="whitespace-pre-wrap text-sm leading-7">
-                  {review.proof.text}
-                </p>
-                {review.proof.file && <FileCard file={review.proof.file} />}
-                <p className="text-xs text-muted-foreground">
-                  Enviada em {new Date(review.proof.at).toLocaleString("pt-BR")}
-                </p>
-              </section>
+          <div className="space-y-4 learn-form">
+            {store.error && (
+              <p role="alert" className="learn-error">
+                {store.error}
+              </p>
             )}
-            {review.state === "Aguardando RH" && (
-              <>
-                <AreaField
-                  label="Parecer da conclusão Academy"
-                  value={comment}
-                  onChange={setComment}
-                />
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    onClick={() =>
-                      act(
-                        (s) => reviewProof(s, scope, review.id, true, comment),
-                        "Conclusão validada; documento demonstrativo gerado conforme configuração.",
-                      )
-                    }
-                  >
-                    Validar conclusão Academy
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      act(
-                        (s) => reviewProof(s, scope, review.id, false, comment),
-                        "Complementação solicitada localmente, sem envio de mensagem.",
-                      )
-                    }
-                  >
-                    Solicitar complementação Academy
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Não é permitida a validação da própria conclusão.
-                </p>
-              </>
-            )}
-            <Events events={review.events} />
-          </div>
-        </Modal>
-      )}
-      {commercial && manager && (
-        <Modal
-          title="Condições, investimento e licenças"
-          close={() => {
-            setTerms(null);
-            close();
-          }}
-        >
-          {message}
-          <h3 className="mb-5 text-xl font-semibold">
-            {(commercial.published ?? commercial.draft)!.title}
-          </h3>
-          <EntityForm
-            key={commercial.id}
-            fields={[
-              f("amount", "Investimento demonstrativo (R$)", "money"),
-              f("date", "Data do investimento", "date"),
-              f("validUntil", "Validade das condições / licenças", "date"),
-              ...((commercial.published ?? commercial.draft)!.kind ===
-              "Curso externo"
-                ? [f("licenses", "Licenças adquiridas", "number")]
-                : []),
-            ]}
-            initial={{
-              amount: String(
-                (state.finance?.find((f) => f.course === commercial.id)
-                  ?.amount ?? 0) / 100,
-              ),
-              date:
-                state.finance?.find((f) => f.course === commercial.id)?.date ??
-                dateNow(),
-              validUntil:
-                state.finance?.find((f) => f.course === commercial.id)
-                  ?.validUntil ?? dateNow().slice(0, 4) + "-12-31",
-              licenses: String(
-                state.finance?.find((f) => f.course === commercial.id)
-                  ?.licenses ?? 0,
-              ),
-            }}
-            description="Valores fictícios. Alterar este cadastro não realiza pagamento ou compra e não concede acesso real ao fornecedor. Quantidade não pode ficar abaixo das atribuições ativas."
-            save={(d) =>
-              !!act(
-                (s) =>
-                  saveFinance(s, scope, {
-                    course: commercial.id,
-                    amount: cents(d.amount),
-                    date: d.date,
-                    validUntil: d.validUntil,
-                    licenses: Number(d.licenses ?? 0),
-                  }),
-                "Condições registradas localmente.",
-              )
-            }
-          />
-          {commercial.published?.kind === "Curso externo" && (
-            <section className="mt-6 space-y-4 rounded-xl border p-4">
-              <h4 className="font-semibold">
-                Profissionais autorizados e utilização
-              </h4>
-              <Pick
-                label="Profissional para atribuir licença"
-                value={licensePerson}
-                onChange={setLicensePerson}
-                options={[
-                  { id: "", name: "Selecione elegível" },
-                  ...state.people
-                    .filter((p) => visibleCourse(state, scope, commercial, p))
-                    .map((p) => ({
-                      id: p.id,
-                      name: `${p.name} · ${p.contract}`,
-                    })),
-                ]}
-              />
-              <Button
-                onClick={() =>
-                  act(
-                    (s) =>
-                      assignLicense(s, scope, commercial.id, licensePerson),
-                    "Licença demonstrativa atribuída.",
-                  )
-                }
-              >
-                Atribuir licença
-              </Button>
-              {state.grants
-                .filter((g) => g.course === commercial.id)
-                .map((g) => (
-                  <article
-                    key={g.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted p-3"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">
-                        {state.people.find((p) => p.id === g.person)?.name}
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {g.active ? "Ativa" : "Liberada"} · atribuída em{" "}
-                        {new Date(g.assignedAt).toLocaleDateString("pt-BR")}
-                        {g.releasedAt
-                          ? ` · liberada em ${new Date(g.releasedAt).toLocaleDateString("pt-BR")}`
-                          : ""}
-                      </p>
-                    </div>
-                    {g.active && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "Liberar apenas a licença demonstrativa? O fornecedor não será alterado.",
-                            )
-                          )
-                            act(
-                              (s) => releaseLicense(s, scope, g.id),
-                              "Atribuição local liberada; histórico preservado.",
-                            );
-                        }}
-                      >
-                        Liberar licença demonstrativa
-                      </Button>
-                    )}
-                  </article>
-                ))}
-            </section>
-          )}
-        </Modal>
-      )}
-      {session && (
-        <Modal
-          title="Treinamento e participantes"
-          close={() => {
-            setSession(null);
-            close();
-          }}
-        >
-          {message}
-          <div className="space-y-5">
-            <h3 className="text-2xl font-semibold">{session.title}</h3>
-            <div className="flex flex-wrap gap-2">
-              <Badge>
-                {session.closed ? "Registro encerrado" : "Registro em aberto"}
-              </Badge>
-              <Badge>{session.schedule.format}</Badge>
-              <Badge>v{session.version}</Badge>
-            </div>
-            <p className="text-sm">
-              {dt(session.schedule.date)} · {session.schedule.time} (Brasília) ·{" "}
-              {session.schedule.duration} min
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {session.instructor} · {session.schedule.location}
-            </p>
-            {!session.closed &&
-              !sessionEnded(session) &&
-              state.courses.some(
-                (c) =>
-                  c.id === session.course &&
-                  c.version === session.version &&
-                  visibleCourse(state, scope, c),
-              ) && (
-                <Button
-                  onClick={() =>
-                    act(
-                      (s) => registerSession(s, scope, session.id),
-                      "Inscrição demonstrativa registrada, sem convite real.",
-                    )
-                  }
-                  disabled={session.participants.includes(me?.id ?? "")}
-                >
-                  {session.participants.includes(me?.id ?? "")
-                    ? "Minha participação registrada"
-                    : "Registrar minha participação"}
-                </Button>
-              )}
-            <section className="space-y-3">
-              <h4 className="font-semibold">Materiais complementares</h4>
-              {session.materials.map((b) => (
-                <BlockView key={b.id} block={b} />
-              ))}
-            </section>
-            {manager && (
-              <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
-                <h4 className="font-semibold">
-                  Registro de participantes e presença
-                </h4>
-                {!session.closed && (
+            {review.kind === "course" &&
+              (() => {
+                const x = s.courses.find((x) => x.id === review.id);
+                return x?.draft ? (
                   <>
-                    <Pick
-                      label="Participante autorizado para incluir"
-                      value={attendee}
-                      onChange={setAttendee}
-                      options={[
-                        { id: "", name: "Selecione" },
-                        ...state.people
-                          .filter(
-                            (p) =>
-                              audienceAllows(session.audience, p) &&
-                              !session.participants.includes(p.id),
-                          )
-                          .map((p) => ({ id: p.id, name: p.name })),
-                      ]}
-                    />
+                    <h3 className="font-semibold text-lg">{x.draft.title}</h3>
+                    <p>{x.draft.description}</p>
                     <Button
                       variant="outline"
-                      onClick={() =>
-                        act(
-                          (s) => addParticipant(s, scope, session.id, attendee),
-                          "Participante registrado localmente.",
-                        )
-                      }
+                      onClick={() => setPreview(x.draft)}
                     >
-                      Incluir participante
+                      <Eye size={15} />
+                      Revisar aulas e avaliações
                     </Button>
+                    <details className="learn-detail">
+                      <summary>
+                        Histórico das decisões
+                        <ChevronDown size={15} />
+                      </summary>
+                      <div>
+                        {x.events.map((e) => (
+                          <p key={e.id} className="text-sm py-2">
+                            {domain.when(e.at)} · {e.text}
+                          </p>
+                        ))}
+                      </div>
+                    </details>
                   </>
-                )}
-                {session.participants.map((id) => (
-                  <Check
-                    key={id}
-                    label={`Presença: ${state.people.find((p) => p.id === id)?.name}`}
-                    checked={session.present.includes(id)}
-                    disabled={session.closed}
-                    onChange={(present) =>
-                      act(
-                        (s) =>
-                          markAttendance(s, scope, session.id, id, present),
-                        "Presença preparada; confirme ao encerrar o registro.",
-                      )
-                    }
-                  />
-                ))}
-                {!session.closed && (
-                  <Button
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "Encerrar o registro de participação e gerar somente os documentos demonstrativos configurados?",
-                        )
-                      )
-                        act(
-                          (s) => closeSession(s, scope, session.id),
-                          "Participação consolidada localmente.",
-                        );
-                    }}
-                  >
-                    Encerrar registro de participação
-                  </Button>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  O encerramento requer que a sessão tenha terminado. Registros
-                  encerrados são preservados, sem avisos ou certificados
-                  oficiais.
-                </p>
-              </section>
+                ) : null;
+              })()}
+            {review.kind === "track" && (
+              <>
+                <h3 className="font-semibold">
+                  {s.tracks.find((t) => t.id === review.id)?.name}
+                </h3>
+                <p>{s.tracks.find((t) => t.id === review.id)?.objective}</p>
+              </>
             )}
-            {manager && session.closed && (
-              <section className="space-y-4 rounded-xl border p-4">
-                <h4 className="font-semibold">Gravação posterior e catálogo</h4>
-                <Upload
-                  label="Gravação demonstrativa local"
-                  accept="video/mp4,video/webm"
-                  limit={25}
-                  onFile={(f) =>
-                    act(
-                      (s) => saveRecording(s, scope, session.id, f.url),
-                      "Gravação local adicionada.",
-                    )
-                  }
-                />
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    act(
-                      (s) =>
-                        saveRecording(
-                          s,
-                          scope,
-                          session.id,
-                          "/demo/academy/intro.webm",
-                        ),
-                      "Vídeo demonstrativo local associado.",
-                    )
-                  }
-                >
-                  Usar gravação demonstrativa
-                </Button>
-                {session.recording && (
+            {review.kind === "proof" &&
+              (() => {
+                const e = s.enrollments.find((e) => e.id === review.id);
+                return e ? (
                   <>
-                    <BlockView
-                      block={{
-                        id: "recording",
-                        kind: "Vídeo",
-                        text: "Gravação local, sem publicação automática.",
-                        url: session.recording,
-                      }}
-                    />
-                    <Button
-                      onClick={() =>
-                        act(
-                          (s) => prepareRecording(s, scope, session.id),
-                          "Gravação enviada à aprovação no mesmo conteúdo do catálogo, sem duplicidade.",
-                        )
-                      }
-                    >
-                      Preparar conteúdo permanente
-                    </Button>
+                    <h3 className="font-semibold">{e.snapshot.title}</h3>
+                    <p>{s.people.find((p) => p.id === e.person)?.name}</p>
+                    <p className="whitespace-pre-wrap text-sm">
+                      {e.proof?.text}
+                    </p>
+                    {e.proof?.file && (
+                      <div className="learn-form-row">
+                        <span>{e.proof.file.name}</span>
+                        <FileControls file={e.proof.file} />
+                      </div>
+                    )}
+                    <details className="learn-detail">
+                      <summary>
+                        Envios anteriores
+                        <ChevronDown size={15} />
+                      </summary>
+                      <div>
+                        {e.proofHistory?.map((p, i) => (
+                          <div className="mb-3 text-sm" key={i}>
+                            <p>{p.text}</p>
+                            {p.file && <FileControls file={p.file} />}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   </>
-                )}
-              </section>
-            )}
-            <Events events={session.events} />
-          </div>
-        </Modal>
-      )}
-      {trackEdit !== undefined && creator && (
-        <Modal
-          title="Configurar trilha Academy"
-          close={() => {
-            setTrackEdit(undefined);
-            close();
-          }}
-        >
-          {message}
-          <TrackEditor
-            state={state}
-            initial={trackEdit ?? undefined}
-            save={(t) => {
-              if (
-                act(
-                  (s) => saveTrack(s, scope, t),
-                  "Trilha salva como rascunho.",
-                )
-              )
-                setTrackEdit(undefined);
-            }}
-          />
-        </Modal>
-      )}
-      {track && (
-        <Modal
-          title="Mapa da trilha de aprendizagem"
-          close={() => {
-            setTrackDetail(null);
-            close();
-          }}
-        >
-          {message}
-          <TrackDetail
-            state={state}
-            scope={scope}
-            track={track}
-            open={openCourse}
-            join={() =>
-              act(
-                (s) => joinTrack(s, scope, track.id),
-                "Trilha adicionada ao meu aprendizado.",
-              )
-            }
-            edit={() => {
-              setTrackDetail(null);
-              setTrackEdit(track);
-            }}
-            submit={() =>
-              act(
-                (s) => submitTrack(s, scope, track.id),
-                "Trilha enviada para aprovação.",
-              )
-            }
-            publish={() =>
-              act((s) => publishTrack(s, scope, track.id), "Trilha publicada.")
-            }
-          />
-        </Modal>
-      )}
-      {linkId && creator && (
-        <Modal
-          title="Reutilizar conteúdo em outro módulo"
-          close={() => {
-            setLink(null);
-            close();
-          }}
-        >
-          {message}
-          <AcademyLinkEditor
-            state={state}
-            scope={scope}
-            course={linkId}
-            initial={targets}
-            add={(ref) => {
-              if (
-                links.value.some(
-                  (r) =>
-                    r.course === ref.course &&
-                    r.kind === ref.kind &&
-                    r.target === ref.target,
-                )
-              ) {
-                act(() => {
-                  throw new Error(
-                    "Este conteúdo já está vinculado ao destino.",
-                  );
-                });
-                return;
-              }
-              links.setValue([...links.value, ref]);
-              act(
-                (s) => s,
-                "Referência ao catálogo adicionada. Nenhuma aula, avaliação ou etapa foi concluída automaticamente.",
-              );
-            }}
-          />
-        </Modal>
-      )}
-      {config === "category" && manager && (
-        <Modal
-          title="Categorias Academy"
-          close={() => {
-            setConfig(null);
-            close();
-          }}
-        >
-          {message}
-          <EntityForm
-            fields={[f("name", "Nome da nova categoria")]}
-            initial={{ name: "" }}
-            save={(d) =>
-              !!act(
-                (s) =>
-                  saveCategory(s, scope, {
-                    id: uid(),
-                    name: d.name,
-                    active: true,
-                  }),
-                "Categoria adicionada.",
-              )
-            }
-          />
-          <div className="mt-5 space-y-3">
-            {state.categories.map((c) => (
-              <CategoryRow
-                key={c.id}
-                category={c}
-                save={(name) =>
-                  act(
-                    (s) => saveCategory(s, scope, { ...c, name }),
-                    "Categoria atualizada.",
-                  )
-                }
-                toggle={() =>
-                  act(
-                    (s) => saveCategory(s, scope, { ...c, active: !c.active }),
-                    "Disponibilidade da categoria atualizada, sem apagar conteúdos.",
-                  )
-                }
-              />
-            ))}
-          </div>
-        </Modal>
-      )}
-      {config === "settings" && manager && (
-        <Modal
-          title="Identidade do início Academy"
-          close={() => {
-            setConfig(null);
-            close();
-          }}
-        >
-          {message}
-          <EntityForm
-            fields={[
-              f("headline", "Título do banner"),
-              f("description", "Mensagem do banner", "textarea"),
-            ]}
-            initial={state.settings}
-            save={(d) => {
-              const ok = act(
-                (s) => saveSettings(s, scope, d.headline, d.description),
-                "Início personalizado localmente.",
-              );
-              if (ok) setConfig(null);
-              return !!ok;
-            }}
-          />
-        </Modal>
-      )}
-      {recommendCourse && creator && (
-        <Modal
-          title="Recomendar aprendizagem"
-          close={() => {
-            setRecommendCourse(null);
-            close();
-          }}
-        >
-          {message}
-          <Pick
-            label="Profissional da recomendação"
-            value={licensePerson}
-            onChange={setLicensePerson}
-            options={[
-              { id: "", name: "Selecione no escopo" },
-              ...teamPeople
-                .filter((p) =>
-                  state.courses.some(
-                    (c) =>
-                      c.id === recommendCourse &&
-                      visibleCourse(state, scope, c, p),
-                  ),
-                )
-                .map((p) => ({ id: p.id, name: `${p.name} · ${p.contract}` })),
-            ]}
-          />
-          <div className="mt-4">
-            <AreaField
-              label="Orientação de aprendizagem"
+                ) : null;
+              })()}
+            {review.kind === "external" &&
+              (() => {
+                const r = s.externalRequests.find((r) => r.id === review.id);
+                return r ? (
+                  <>
+                    <h3 className="font-semibold text-lg">{r.title}</h3>
+                    <p>
+                      {r.institution} · {hours(r.minutes)} ·{" "}
+                      {domain.when(r.date)}
+                    </p>
+                    <p>{r.description}</p>
+                    {r.file && (
+                      <div className="learn-form-row">
+                        <span>{r.file.name}</span>
+                        <FileControls file={r.file} />
+                      </div>
+                    )}
+                    <Field
+                      label="XP após aprovação"
+                      type="number"
+                      min="0"
+                      value={reviewXP}
+                      onChange={(v) => setReviewXP(+v)}
+                    />
+                    <details className="learn-detail">
+                      <summary>
+                        Histórico da solicitação
+                        <ChevronDown size={15} />
+                      </summary>
+                      <div>
+                        {r.history.map((h, i) => (
+                          <div key={i} className="text-sm py-2">
+                            <strong>{h.status}</strong>
+                            <p>{h.text}</p>
+                            {h.file && <FileControls file={h.file} />}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </>
+                ) : null;
+              })()}
+            <Pick
+              label="Decisão"
+              value={decision}
+              onChange={(v) => setDecision(v as typeof decision)}
+              options={["Aprovado", "Ajustes solicitados", "Rejeitado"].map(
+                (id) => ({ id, name: id }),
+              )}
+            />
+            <Area
+              label="Parecer e orientações"
               value={comment}
               onChange={setComment}
             />
+            <Button
+              onClick={async () => {
+                const ok = await act(
+                  (v) =>
+                    review.kind === "external"
+                      ? domain.reviewExternal(
+                          v,
+                          c,
+                          review.id,
+                          decision,
+                          comment,
+                          reviewXP,
+                        )
+                      : review.kind === "proof"
+                        ? domain.reviewPractical(
+                            v,
+                            c,
+                            review.id,
+                            decision,
+                            comment,
+                          )
+                        : domain.decideContent(
+                            v,
+                            c,
+                            review.id,
+                            review.kind,
+                            decision,
+                            comment,
+                          ),
+                  "Decisão registrada.",
+                );
+                if (ok) setReview(undefined);
+              }}
+            >
+              <FileCheck size={15} />
+              Registrar decisão
+            </Button>
           </div>
-          <Button
-            className="mt-4"
-            onClick={() => {
+        </Modal>
+      )}
+      {categoryEdit && c.rh && (
+        <Modal
+          title="Categoria de aprendizagem"
+          close={() => setCategoryEdit(undefined)}
+          compact
+        >
+          <form
+            className="space-y-4 learn-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
               if (
-                act(
-                  (s) =>
-                    recommend(
-                      s,
-                      scope,
-                      licensePerson,
-                      recommendCourse,
-                      comment,
-                    ),
-                  "Recomendação registrada somente na demonstração.",
-                )
+                await act((v) => {
+                  domain.rhOnly(v, c);
+                  return core.saveCategory(
+                    v,
+                    c,
+                    categoryEdit,
+                  ) as domain.V1State;
+                })
               )
-                setRecommendCourse(null);
+                setCategoryEdit(undefined);
             }}
           >
-            Registrar recomendação local
-          </Button>
+            {store.error && (
+              <p className="learn-error" role="alert">
+                {store.error}
+              </p>
+            )}
+            <Field
+              label="Nome da categoria"
+              required
+              value={categoryEdit.name}
+              onChange={(name) => setCategoryEdit({ ...categoryEdit, name })}
+            />
+            <Pick
+              label="Tipo de conteúdo"
+              value={categoryEdit.kind ?? "Técnica"}
+              options={[
+                "Técnica",
+                "Institucional",
+                "Comportamental",
+                "Liderança",
+              ].map((id) => ({ id, name: id }))}
+              onChange={(kind) => setCategoryEdit({ ...categoryEdit, kind })}
+            />
+            <Check
+              label="Categoria ativa"
+              checked={categoryEdit.active}
+              onChange={(active) =>
+                setCategoryEdit({ ...categoryEdit, active })
+              }
+            />
+            <Button type="submit">Salvar categoria</Button>
+          </form>
         </Modal>
+      )}
+      {badge && c.rh && (
+        <BadgeForm
+          initial={badge}
+          error={store.error}
+          close={() => setBadge(undefined)}
+          save={async (b) => {
+            if (
+              await act((v) => {
+                domain.rhOnly(v, c);
+                assert(
+                  b.name.trim() &&
+                    b.description.trim() &&
+                    Number.isFinite(b.target) &&
+                    b.target > 0,
+                  "Preencha nome, descrição e meta positiva.",
+                );
+                assert(
+                  !b.image || b.image.type.startsWith("image/"),
+                  "Selecione uma imagem.",
+                );
+                return domain.settle({
+                  ...v,
+                  badges: [...v.badges.filter((x) => x.id !== b.id), b],
+                });
+              }, "Selo personalizado. Conquistas anteriores preservadas.")
+            )
+              setBadge(undefined);
+          }}
+        />
+      )}
+      {points && c.rh && (
+        <PointsForm
+          initial={s.points}
+          error={store.error}
+          close={() => setPoints(false)}
+          save={async (p) => {
+            if (
+              await act((v) => {
+                domain.rhOnly(v, c);
+                assert(
+                  Object.values(p).every(
+                    (x) => Number.isInteger(x) && x >= 0 && x <= 100000,
+                  ),
+                  "Use valores inteiros de 0 a 100.000 XP.",
+                );
+                return { ...domain.settle(v), points: p };
+              }, "Configuração atualizada para novas atividades.")
+            )
+              setPoints(false);
+          }}
+        />
+      )}
+      {historyPerson &&
+        (() => {
+          const p = s.people.find((p) => p.id === historyPerson);
+          if (!p || !domain.mayManage(s, c, p)) return null;
+          return (
+            <Modal
+              title="Histórico de aprendizagem"
+              close={() => setHistoryPerson(undefined)}
+              compact
+              wide
+            >
+              <div className="learn-history-person">
+                <Portrait
+                  photo={p.photo ?? ""}
+                  name={p.name}
+                  className="size-16 rounded-full aspect-square"
+                />
+                <div>
+                  <h3>{p.name}</h3>
+                  <p>
+                    {names(p.sector)} · {p.role}
+                  </p>
+                </div>
+              </div>
+              <div className="learn-stats">
+                <Stat
+                  label="Horas registradas"
+                  value={hours(
+                    domain
+                      .learningHistory(s, p.id)
+                      .reduce((n, x) => n + x.minutes, 0),
+                  )}
+                />
+                <Stat
+                  label="Conclusões"
+                  value={domain.learningHistory(s, p.id).length}
+                />
+              </div>
+              {domain.learningHistory(s, p.id).map((h) => (
+                <div className="learn-learning-row" key={h.id}>
+                  <span>
+                    <strong>{h.title}</strong>
+                    <small>
+                      {domain.when(h.date)} · {hours(h.minutes)} · {h.source}
+                    </small>
+                  </span>
+                  {h.certificate && manager && (
+                    <Button
+                      variant="outline"
+                      onClick={() => setArtifact(h.certificate)}
+                    >
+                      Certificado
+                    </Button>
+                  )}
+                </div>
+              ))}
+              <details className="learn-detail">
+                <summary>
+                  Resultados de aprendizagem
+                  <ChevronDown size={16} />
+                </summary>
+                <div>
+                  {s.enrollments
+                    .filter((e) => e.person === p.id)
+                    .flatMap((e) =>
+                      e.attempts.map((a) => (
+                        <div className="learn-learning-row" key={a.id}>
+                          <span>
+                            {e.snapshot.title}
+                            <small>{domain.when(a.at)}</small>
+                          </span>
+                          <strong>
+                            {Math.round((a.correct / a.total) * 100)}%
+                          </strong>
+                        </div>
+                      )),
+                    )}
+                </div>
+              </details>
+            </Modal>
+          );
+        })()}
+      {manual && c.rh && (
+        <Modal
+          title="Registrar conclusão de treinamento coletivo"
+          close={() => setManual(false)}
+          compact
+        >
+          <div className="space-y-4 learn-form">
+            {store.error && (
+              <p className="learn-error" role="alert">
+                {store.error}
+              </p>
+            )}
+            <Pick
+              label="Profissional"
+              value={manualPerson}
+              onChange={setManualPerson}
+              options={[
+                { id: "", name: "Selecione na Base Central" },
+                ...s.people
+                  .filter((p) => p.active !== false)
+                  .map((p) => ({ id: p.id, name: p.name })),
+              ]}
+            />
+            <Pick
+              label="Treinamento realizado"
+              value={manualCourse}
+              onChange={setManualCourse}
+              options={[
+                { id: "", name: "Selecione um treinamento coletivo" },
+                ...s.courses
+                  .filter((x) => x.published?.kind === "Treinamento ao vivo")
+                  .map((x) => ({ id: x.id, name: x.published!.title })),
+              ]}
+            />
+            <Field
+              label="Data de conclusão"
+              type="date"
+              value={manualDate}
+              onChange={setManualDate}
+            />
+            <Area
+              label="Justificativa do registro validado"
+              value={comment}
+              onChange={setComment}
+            />
+            <Button
+              onClick={async () => {
+                if (
+                  await act(
+                    (v) =>
+                      domain.manualConclusion(
+                        v,
+                        c,
+                        manualPerson,
+                        manualCourse,
+                        manualDate,
+                        comment,
+                      ),
+                    "Conclusão e XP registrados uma única vez.",
+                  )
+                )
+                  setManual(false);
+              }}
+            >
+              Registrar conclusão
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {link && (
+        <Modal
+          title="Reutilizar recurso de aprendizagem"
+          close={() => setLink(undefined)}
+          compact
+        >
+          <AcademyLinkEditor
+            scope={c}
+            state={s}
+            course={link}
+            initial={targets}
+            add={(r) => {
+              links.setValue((v) => [...v, r]);
+              setLink(undefined);
+            }}
+          />
+        </Modal>
+      )}
+      {certificateConfig && c.rh && (
+        <Modal
+          title="Modelo institucional do certificado"
+          close={() => setCertificateConfig(undefined)}
+          compact
+        >
+          <form
+            className="space-y-4 learn-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await act((v) => {
+                  domain.rhOnly(v, c);
+                  assert(
+                    certificateConfig.title.trim() &&
+                      certificateConfig.signature.trim() &&
+                      /^#[0-9a-fA-F]{6}$/.test(certificateConfig.color),
+                    "Preencha título, responsável e cor válida.",
+                  );
+                  return { ...v, certificateTemplate: certificateConfig };
+                }, "Modelo atualizado para novos cursos e trilhas.")
+              )
+                setCertificateConfig(undefined);
+            }}
+          >
+            <Field
+              label="Título institucional"
+              required
+              value={certificateConfig.title}
+              onChange={(title) =>
+                setCertificateConfig({ ...certificateConfig, title })
+              }
+            />
+            <Field
+              label="Subtítulo"
+              value={certificateConfig.subtitle}
+              onChange={(subtitle) =>
+                setCertificateConfig({ ...certificateConfig, subtitle })
+              }
+            />
+            <Field
+              label="Responsável"
+              required
+              value={certificateConfig.signature}
+              onChange={(signature) =>
+                setCertificateConfig({ ...certificateConfig, signature })
+              }
+            />
+            <Field
+              label="Cor de destaque"
+              type="color"
+              value={certificateConfig.color}
+              onChange={(color) =>
+                setCertificateConfig({ ...certificateConfig, color })
+              }
+            />
+            <Area
+              label="Rodapé"
+              value={certificateConfig.footer}
+              onChange={(footer) =>
+                setCertificateConfig({ ...certificateConfig, footer })
+              }
+            />
+            <p className="text-sm">
+              Certificados anteriores e as configurações próprias dos cursos são
+              preservados.
+            </p>
+            <Button type="submit">Salvar modelo</Button>
+          </form>
+        </Modal>
+      )}
+      {confirmation && (
+        <Modal
+          title={confirmation.title}
+          close={() => setConfirmation(undefined)}
+          compact
+        >
+          <p>{confirmation.description}</p>
+          {store.error && (
+            <p className="learn-error" role="alert">
+              {store.error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 mt-4">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmation(undefined)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={async () => {
+                if (await confirmation.run()) setConfirmation(undefined);
+              }}
+            >
+              Confirmar
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {store.notice && (
+        <div className="learn-toast" role="status">
+          {store.notice}
+        </div>
       )}
     </div>
   );
 }
-function CategoryRow({
-  category,
-  save,
-  toggle,
+function ManagementDashboard({
+  s,
+  c,
+  period,
+  sector,
+  person,
+  contract,
+  course,
 }: {
-  category: AcademyState["categories"][number];
-  save: (name: string) => unknown;
-  toggle: () => void;
+  s: domain.V1State;
+  c: Scope;
+  period: string;
+  sector: string;
+  person: string;
+  contract: string;
+  course: string;
 }) {
-  const [name, setName] = useState(category.name);
-  return (
-    <article className="space-y-3 rounded-xl border p-4">
-      <TextField
-        label={`Categoria: ${category.name}`}
-        value={name}
-        onChange={setName}
-      />
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => save(name)}>
-          Salvar nome da categoria
-        </Button>
-        <Button size="sm" variant="ghost" onClick={toggle}>
-          {category.active ? "Desativar categoria" : "Ativar categoria"}
-        </Button>
-      </div>
-    </article>
-  );
-}
-function TrackEditor({
-  state,
-  initial,
-  save,
-}: {
-  state: AcademyState;
-  initial?: Track;
-  save: (t: Track) => void;
-}) {
-  const [t, set] = useState<Track>(() =>
-    initial
-      ? structuredClone(initial)
-      : {
-          id: uid(),
-          name: "",
-          description: "",
-          sector: "",
-          role: "",
-          contracts: ["CLT", "Estágio"],
-          competency: "",
-          objective: "",
-          serviceOptional: false,
-          courseIds: [],
-          state: "Rascunho",
-          author: "",
-        },
-  );
-  const patch = (p: Partial<Track>) => set({ ...t, ...p });
-  const courses = state.courses.filter(
-    (c) => c.published && c.state !== "Arquivado",
-  );
-  const roles = [...new Set(state.people.map((p) => p.role).filter(Boolean))];
-  return (
-    <form
-      className="space-y-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(t);
-      }}
-    >
-      <p className="rounded-xl bg-accent p-4 text-sm leading-6">
-        Referências ao catálogo central, sem duplicar aulas. A sequência pode
-        ser reorganizada. Para PJ, a trilha deve ser opcional, pertinente aos
-        serviços e conter somente conteúdos autorizados.
-      </p>
-      <TextField
-        label="Nome da trilha"
-        value={t.name}
-        onChange={(name) => patch({ name })}
-        required
-      />
-      <AreaField
-        label="Descrição da trilha"
-        value={t.description}
-        onChange={(description) => patch({ description })}
-      />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Pick
-          label="Setor da trilha"
-          value={t.sector}
-          onChange={(sector) => patch({ sector })}
-          options={[{ id: "", name: "Todos os setores" }, ...sectors]}
-        />
-        <Pick
-          label="Cargo da trilha"
-          value={t.role}
-          onChange={(role) => patch({ role })}
-          options={[
-            { id: "", name: "Todos os cargos elegíveis" },
-            ...roles.map((id) => ({
-              id,
-              name: `${jobName(id)} · ${sectorName(id.split("-")[0])}`,
-            })),
-          ]}
-        />
-        <TextField
-          label="Competência da trilha"
-          value={t.competency}
-          onChange={(competency) => patch({ competency })}
-        />
-        <TextField
-          label="Objetivo de desenvolvimento ou serviços"
-          value={t.objective}
-          onChange={(objective) => patch({ objective })}
-          required
-        />
-      </div>
-      <fieldset className="flex flex-wrap gap-5">
-        <legend className="mb-3 text-sm font-semibold">
-          Modalidades autorizadas
-        </legend>
-        {(["CLT", "Estágio", "PJ"] as Contract[]).map((c) => (
-          <Check
-            key={c}
-            label={`Trilha para ${c}`}
-            checked={t.contracts.includes(c)}
-            onChange={(checked) =>
-              patch({
-                contracts: checked
-                  ? [...t.contracts, c]
-                  : t.contracts.filter((x) => x !== c),
-              })
-            }
-          />
-        ))}
-      </fieldset>
-      <Check
-        label="Trilha opcional e pertinente à prestação de serviços PJ"
-        checked={t.serviceOptional}
-        onChange={(serviceOptional) => patch({ serviceOptional })}
-      />
-      <section className="space-y-3 rounded-xl border p-4">
-        <h3 className="text-sm font-semibold">
-          Selecionar conteúdos publicados
-        </h3>
-        {courses.map((c) => (
-          <Check
-            key={c.id}
-            label={c.published!.title}
-            checked={t.courseIds.includes(c.id)}
-            onChange={(checked) =>
-              patch({
-                courseIds: checked
-                  ? [...t.courseIds, c.id]
-                  : t.courseIds.filter((id) => id !== c.id),
-              })
-            }
-          />
-        ))}
-      </section>
-      <section className="space-y-3">
-        <h3 className="text-sm font-semibold">Ordem da aprendizagem</h3>
-        {t.courseIds.map((id, i) => (
-          <div
-            key={id}
-            className="flex items-center justify-between gap-3 rounded-xl border p-3"
-          >
-            <p className="text-sm">
-              {i + 1}.{" "}
-              {state.courses.find((c) => c.id === id)?.published?.title}
-            </p>
-            <Reorder
-              name={`conteúdo da trilha ${i + 1}`}
-              first={i === 0}
-              last={i === t.courseIds.length - 1}
-              up={() => patch({ courseIds: move(t.courseIds, i, -1) })}
-              down={() => patch({ courseIds: move(t.courseIds, i, 1) })}
-              remove={() =>
-                patch({ courseIds: t.courseIds.filter((x) => x !== id) })
-              }
-            />
-          </div>
-        ))}
-      </section>
-      <Button type="submit">Salvar trilha como rascunho</Button>
-    </form>
-  );
-}
-function TrackDetail({
-  state,
-  scope,
-  track,
-  open,
-  join,
-  edit,
-  submit,
-  publish,
-}: {
-  state: AcademyState;
-  scope: Scope;
-  track: Track;
-  open: (id: string) => void;
-  join: () => void;
-  edit: () => void;
-  submit: () => void;
-  publish: () => void;
-}) {
-  const t = trackView(track),
-    p = own(state, scope),
-    joined = state.trackJoins.find(
-      (j) => j.person === p?.id && j.track === t.id,
+  const people = s.people.filter(
+      (p) =>
+        domain.mayManage(s, c, p) &&
+        (!sector || p.sector === sector) &&
+        (!person || p.id === person) &&
+        (!contract || p.contract === contract),
     ),
-    ids = joined?.courseIds ?? t.courseIds,
-    my = state.enrollments.filter((e) => e.person === p?.id),
-    done = ids.filter((id) =>
-      my.some((e) => e.course === id && e.state === "Concluído"),
-    ).length;
+    ids = new Set(people.map((p) => p.id)),
+    enroll = s.enrollments.filter(
+      (e) =>
+        ids.has(e.person) &&
+        (!course || e.course === course) &&
+        e.state !== "Não participou",
+    ),
+    rows = enroll.filter(
+      (e) => e.joinedAt.startsWith(period) || e.completedAt?.startsWith(period),
+    ),
+    completed = rows.filter((e) => e.state === "Concluído"),
+    hoursCount = people
+      .flatMap((p) => domain.learningHistory(s, p.id))
+      .filter(
+        (h) =>
+          h.date.startsWith(period) &&
+          (!course ||
+            s.enrollments.some((e) => e.id === h.id && e.course === course)),
+      )
+      .reduce((n, h) => n + h.minutes, 0),
+    late = s.assignments
+      .filter((a) => a.active)
+      .flatMap((a) =>
+        a.people.filter(
+          (id) =>
+            ids.has(id) && domain.assignmentStatus(s, a, id) === "Atrasado",
+        ),
+      ),
+    series = Array.from({ length: 6 }, (_, i) => {
+      const date = new Date(
+          +period.slice(0, 4),
+          +period.slice(5, 7) - 6 + i,
+          1,
+        ),
+        month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
+        minutes = people
+          .flatMap((p) => domain.learningHistory(s, p.id))
+          .filter(
+            (h) =>
+              h.date.startsWith(month) &&
+              (!course ||
+                s.enrollments.some(
+                  (e) => e.id === h.id && e.course === course,
+                )),
+          )
+          .reduce((n, h) => n + h.minutes, 0);
+      return { month, minutes };
+    }),
+    max = Math.max(60, ...series.map((x) => x.minutes));
   return (
-    <div className="space-y-5">
-      <header className="rounded-2xl bg-gradient-to-br from-stone-950 to-orange-950 p-6 text-white">
-        <p className="text-xs uppercase tracking-widest text-orange-200">
-          Trilha de aprendizagem
-        </p>
-        <h3 className="mt-4 text-2xl font-semibold">
-          {joined?.title ?? t.name}
-        </h3>
-        <p className="mt-3 text-sm leading-7 text-stone-300">{t.objective}</p>
-        <p className="mt-4 text-sm">
-          {done}/{ids.length} conteúdos concluídos · {t.competency}
-        </p>
-        <p className="mt-3 text-xs text-stone-300">
-          Sequência orientadora, sem promoção ou elegibilidade automática.{" "}
-          {t.serviceOptional ? "Opcional para prestadores autorizados." : ""}
-        </p>
-      </header>
-      {ids.map((id, i) => {
-        const c = state.courses.find((c) => c.id === id),
-          completed = my.some(
-            (e) => e.course === id && e.state === "Concluído",
-          );
-        return (
-          <div
-            key={id}
-            className="relative flex items-start gap-4 rounded-xl border bg-card p-4"
-          >
-            <span
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${completed ? "border-orange-300 bg-orange-50 text-primary" : "bg-muted"}`}
-            >
-              {i + 1}
-            </span>
-            <div className="flex-1">
-              <h4 className="text-sm font-semibold">
-                {c?.published?.title ?? "Conteúdo indisponível ou arquivado"}
-              </h4>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {completed
-                  ? "Aprendizagem concluída"
-                  : (c?.published?.kind ?? "Referência histórica")}
-              </p>
-              {c?.published && c.state !== "Arquivado" && (
-                <Button
-                  className="mt-3"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => open(id)}
-                >
-                  Explorar etapa da trilha
-                </Button>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap gap-3">
-        {trackAllows(state, scope, track) && (
-          <Button disabled={!!joined} onClick={join}>
-            {joined
-              ? "Trilha no meu aprendizado"
-              : "Adicionar ao meu aprendizado"}
-          </Button>
-        )}
-        {(admin(scope) || (scope.leader && track.author === scope.user)) && (
-          <Button variant="outline" onClick={edit}>
-            Personalizar esta trilha
-          </Button>
-        )}
-        {scope.leader &&
-          track.author === scope.user &&
-          track.state === "Rascunho" && (
-            <Button onClick={submit}>Enviar trilha para aprovação</Button>
-          )}
-        {admin(scope) &&
-          track.state !== "Publicada" &&
-          track.state !== "Arquivada" && (
-            <Button onClick={publish}>Aprovar e publicar trilha</Button>
-          )}
+    <>
+      <div className="learn-stats">
+        <Stat
+          label="Horas de capacitação"
+          value={hours(hoursCount)}
+          icon={<Clock />}
+        />
+        <Stat
+          label="Taxa de conclusão"
+          value={
+            rows.length
+              ? Math.round((completed.length / rows.length) * 100) + "%"
+              : "—"
+          }
+          detail={`${completed.length} de ${rows.length} inscrições no período`}
+          icon={<CheckCircle2 />}
+        />
+        <Stat
+          label="Cursos publicados"
+          value={
+            s.courses.filter(
+              (x) =>
+                x.published &&
+                x.state !== "Arquivado" &&
+                (!course || x.id === course),
+            ).length
+          }
+          icon={<BookOpen />}
+        />
+        <Stat
+          label="Certificados emitidos"
+          value={
+            s.artifacts.filter(
+              (a) =>
+                ids.has(a.person) &&
+                a.issuedAt.startsWith(period) &&
+                a.mode === "Certificado de conclusão" &&
+                (!course || a.course === course),
+            ).length
+          }
+          icon={<GraduationCap />}
+        />
+        <Stat
+          label="Profissionais em treinamento"
+          value={
+            new Set(
+              rows.filter((e) => e.state !== "Concluído").map((e) => e.person),
+            ).size
+          }
+          icon={<Target />}
+        />
+        <Stat
+          label="Aprovações pendentes"
+          value={
+            s.courses.filter((x) => x.state === "Em aprovação").length +
+            s.tracks.filter((t) => t.state === "Em aprovação").length +
+            s.enrollments.filter(
+              (e) => ids.has(e.person) && e.state === "Aguardando RH",
+            ).length +
+            s.externalRequests.filter(
+              (r) => ids.has(r.person) && r.status === "Aguardando RH",
+            ).length
+          }
+          icon={<FileCheck />}
+        />
+        <Stat
+          label="Atribuições atrasadas"
+          value={late.length}
+          icon={<Clock />}
+        />
       </div>
-    </div>
+      <div className="learn-dashboard-pair">
+        <section className="learn-panel">
+          <h2>Evolução das horas de aprendizagem</h2>
+          <div className="learn-hours-chart">
+            {series.map((x) => (
+              <div key={x.month}>
+                <strong>{hours(x.minutes)}</strong>
+                <div>
+                  <span
+                    style={{
+                      height: Math.max(0, (x.minutes / max) * 100) + "%",
+                    }}
+                  />
+                </div>
+                <small>
+                  {new Date(x.month + "-01T12:00:00Z").toLocaleDateString(
+                    "pt-BR",
+                    { month: "short" },
+                  )}
+                </small>
+              </div>
+            ))}
+          </div>
+          <p className="learn-caption">
+            Horas de conclusões validadas · {period.slice(0, 4)}
+          </p>
+        </section>
+        <section className="learn-panel">
+          <h2>Conclusão por setor</h2>
+          <div className="space-y-4 mt-4">
+            {s.directory.sectors
+              .filter((sec) => people.some((p) => p.sector === sec.id))
+              .map((sec) => {
+                const group = rows.filter(
+                    (e) =>
+                      people.find((p) => p.id === e.person)?.sector === sec.id,
+                  ),
+                  done = group.filter((e) => e.state === "Concluído").length;
+                return (
+                  <div key={sec.id}>
+                    <div className="flex justify-between gap-2 text-sm">
+                      <span>{sec.name}</span>
+                      <strong>
+                        {group.length
+                          ? Math.round((done / group.length) * 100) + "%"
+                          : "—"}
+                      </strong>
+                    </div>
+                    <Meter
+                      value={group.length ? (done / group.length) * 100 : 0}
+                    />
+                    <small className="text-xs text-muted-foreground">
+                      {done} / {group.length} inscrições
+                    </small>
+                  </div>
+                );
+              })}
+          </div>
+        </section>
+      </div>
+      <div className="learn-dashboard-pair">
+        <section className="learn-panel">
+          <h2>Cursos com maior adesão</h2>
+          {s.courses
+            .map((x) => ({
+              course: x,
+              total: new Set(
+                enroll.filter((e) => e.course === x.id).map((e) => e.person),
+              ).size,
+            }))
+            .filter((x) => x.total)
+            .sort((a, b) => b.total - a.total)
+            .slice(0, 5)
+            .map((x) => (
+              <div className="learn-learning-row" key={x.course.id}>
+                <span>{domain.courseData(x.course).title}</span>
+                <strong>{x.total}</strong>
+              </div>
+            ))}
+        </section>
+        <section className="learn-panel">
+          <h2>Participação nas trilhas</h2>
+          {s.tracks
+            .map((t) => ({
+              track: t,
+              count: s.trackJoins.filter(
+                (j) => j.track === t.id && ids.has(j.person),
+              ).length,
+            }))
+            .filter((x) => x.count)
+            .map((x) => (
+              <div className="learn-learning-row" key={x.track.id}>
+                <span>{x.track.name}</span>
+                <strong>{x.count}</strong>
+              </div>
+            ))}
+        </section>
+      </div>
+      <details className="learn-detail">
+        <summary>
+          Como os indicadores são calculados
+          <ChevronDown size={16} />
+        </summary>
+        <div className="text-sm space-y-2">
+          <p>
+            A conclusão considera as inscrições iniciadas ou concluídas no mês
+            selecionado. O numerador inclui somente inscrições concluídas desse
+            grupo.
+          </p>
+          <p>
+            Horas e certificados usam a data da conclusão válida. Treinamentos
+            externos entram nas horas após a aprovação do RH.
+          </p>
+          <p>
+            Adesão conta profissionais únicos por curso. Atrasos consideram
+            apenas atribuições com prazo vencido e ainda não concluídas.
+          </p>
+          <p>
+            Os indicadores são demonstrativos e usam somente registros locais
+            fictícios.
+          </p>
+        </div>
+      </details>
+    </>
   );
 }

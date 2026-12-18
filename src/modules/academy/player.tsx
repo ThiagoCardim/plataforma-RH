@@ -24,6 +24,10 @@ export function LearningPlayer({
   complete,
   quiz,
   proof,
+  notes,
+  onNotes,
+  lastLesson,
+  navigate,
 }: {
   enrollment: Enrollment;
   state: AcademyState;
@@ -31,13 +35,18 @@ export function LearningPlayer({
   complete: (lesson: string) => void;
   quiz: (lesson: string, answers: Record<string, number>) => void;
   proof: (text: string, file?: Attachment) => void;
+  notes?: string;
+  onNotes?: (text: string) => void;
+  lastLesson?: string;
+  navigate?: (id: string) => void;
 }) {
   const lessons = allLessons(e.snapshot),
     [selected, setSelected] = useState(
-      e.completedLessons.length < lessons.length
-        ? (lessons.find((l) => !e.completedLessons.includes(l.id))?.id ??
+      lastLesson ??
+        (e.completedLessons.length < lessons.length
+          ? (lessons.find((l) => !e.completedLessons.includes(l.id))?.id ??
             lessons[0]?.id)
-        : lessons[0]?.id,
+          : lessons[0]?.id),
     ),
     [answers, setAnswers] = useState<Record<string, number>>({}),
     [text, setText] = useState(e.proof?.text ?? ""),
@@ -45,13 +54,18 @@ export function LearningPlayer({
   const lesson = lessons.find((l) => l.id === selected) ?? lessons[0],
     attempt = [...e.attempts].reverse().find((a) => a.lesson === lesson?.id),
     external = e.snapshot.kind === "Curso externo",
-    practical = e.snapshot.kind === "Atividade prática",
+    practical =
+      e.snapshot.kind === "Atividade prática" ||
+      !!e.snapshot.completion?.practical ||
+      !!e.snapshot.completion?.manual,
     live = e.snapshot.kind === "Treinamento ao vivo",
     readable = state.courses.some(
       (c) => c.id === e.course && visibleCourse(state, scope, c),
     );
   return (
-    <div className="space-y-5">
+    <div
+      className={state.academyV1 ? "academy-v1-player space-y-4" : "space-y-5"}
+    >
       <header className="rounded-2xl bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 p-6 text-white">
         <p className="text-xs uppercase tracking-[.2em] text-orange-200">
           Meu aprendizado · versão {e.version}
@@ -87,7 +101,7 @@ export function LearningPlayer({
             {e.snapshot.external?.instructions}
           </p>
           {safeUrl(e.snapshot.external?.url ?? "") &&
-          activeLicense(state, e.course, e.person) ? (
+          (state.academyV1 || activeLicense(state, e.course, e.person)) ? (
             <a
               href={e.snapshot.external!.url}
               target="_blank"
@@ -98,17 +112,17 @@ export function LearningPlayer({
             </a>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Abertura indisponível: licença não atribuída ou fora da vigência.
+              Link externo indisponível.
             </p>
           )}
           <p className="text-xs text-muted-foreground">
-            Sem credenciais na Academy e sem integração com a plataforma
-            externa. Retorne para enviar certificado ou evidência.
+            Acesse o conteúdo no site responsável e retorne para enviar sua
+            evidência de conclusão.
           </p>
         </section>
       ) : (
-        <div className="grid gap-5 md:grid-cols-[220px_1fr]">
-          <aside className="space-y-4 rounded-xl border bg-muted/25 p-4">
+        <div className="grid gap-4 md:grid-cols-[1fr_270px]">
+          <aside className="order-2 space-y-4 rounded-xl border bg-muted/25 p-4">
             {e.snapshot.modules.map((m) => (
               <div key={m.id}>
                 <h4 className="mb-3 text-sm font-semibold">{m.name}</h4>
@@ -117,7 +131,10 @@ export function LearningPlayer({
                     <button
                       key={l.id}
                       aria-pressed={l.id === lesson?.id}
-                      onClick={() => setSelected(l.id)}
+                      onClick={() => {
+                        setSelected(l.id);
+                        navigate?.(l.id);
+                      }}
                       className={`flex w-full items-start gap-2 rounded-lg border p-3 text-left text-sm ${l.id === lesson?.id ? "border-orange-300 bg-orange-50" : "bg-card"}`}
                     >
                       {e.completedLessons.includes(l.id) ? (
@@ -135,7 +152,7 @@ export function LearningPlayer({
               </div>
             ))}
           </aside>
-          <article className="min-w-0 space-y-5">
+          <article className="order-1 min-w-0 space-y-5">
             <h4 className="text-xl font-semibold">{lesson?.name}</h4>
             {lesson?.blocks.map((b: Block) =>
               b.kind === "Questionário" ? (
@@ -205,15 +222,63 @@ export function LearningPlayer({
                 Concluir esta aula
               </Button>
             )}
+            <div className="flex justify-between gap-2">
+              <Button
+                variant="outline"
+                disabled={lessons.findIndex((l) => l.id === lesson?.id) <= 0}
+                onClick={() => {
+                  const next =
+                    lessons[lessons.findIndex((l) => l.id === lesson.id) - 1];
+                  setSelected(next.id);
+                  navigate?.(next.id);
+                }}
+              >
+                Aula anterior
+              </Button>
+              <Button
+                variant="outline"
+                disabled={
+                  lessons.findIndex((l) => l.id === lesson?.id) >=
+                  lessons.length - 1
+                }
+                onClick={() => {
+                  const next =
+                    lessons[lessons.findIndex((l) => l.id === lesson.id) + 1];
+                  setSelected(next.id);
+                  navigate?.(next.id);
+                }}
+              >
+                Próxima aula
+              </Button>
+            </div>
+            {onNotes && (
+              <details className="academy-detail">
+                <summary>Minhas anotações · privadas</summary>
+                <AreaField
+                  label="Anotações deste curso"
+                  value={notes ?? ""}
+                  onChange={onNotes}
+                />
+              </details>
+            )}
             {live && (
               <p className="rounded-xl bg-accent p-4 text-sm leading-6">
-                A participação deste encontro é registrada pela gestão na
-                Agenda. Concluir materiais não confirma presença nem emite
-                documento oficial.
+                A conclusão deste treinamento será registrada manualmente pelo
+                RH após a sua realização.
               </p>
             )}
           </article>
         </div>
+      )}
+      {external && onNotes && (
+        <details className="learn-detail">
+          <summary>Minhas anotações · privadas</summary>
+          <AreaField
+            label="Anotações deste curso"
+            value={notes ?? ""}
+            onChange={onNotes}
+          />
+        </details>
       )}
       {(external || practical) && readable && e.state !== "Concluído" && (
         <section className="space-y-4 rounded-2xl border border-orange-200 bg-accent/30 p-5">
@@ -275,7 +340,7 @@ export function LearningPlayer({
               {e.snapshot.awardMode === "Nenhum documento"
                 ? "Este conteúdo foi configurado sem emissão de documento."
                 : "Consulte o documento demonstrativo em Minhas Conquistas."}{" "}
-              Sem pontos no Hall ou progressão automática de carreira.
+              Consulte suas conquistas e seu XP na Academy.
             </p>
           </div>
         </div>

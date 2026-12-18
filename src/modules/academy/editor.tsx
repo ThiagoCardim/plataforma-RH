@@ -70,10 +70,18 @@ export function CourseEditor({
   state,
   initial,
   save,
+  sectorOptions = sectors,
+  v1 = false,
+  preview,
+  badgeOptions = [],
 }: {
   state: AcademyState;
   initial?: CourseData;
   save: (d: CourseData) => void;
+  sectorOptions?: { id: string; name: string }[];
+  v1?: boolean;
+  preview?: (d: CourseData) => void;
+  badgeOptions?: { id: string; name: string }[];
 }) {
   const [d, set] = useState(() => structuredClone(initial ?? newCourse())),
     [tab, setTab] = useState("Informações");
@@ -120,20 +128,108 @@ export function CourseEditor({
         utilizadas preservam o histórico de aprendizagem. Não inclua senhas ou
         dados reais.
       </p>
-      <div className="flex gap-2 overflow-x-auto">
-        {["Informações", "Aulas e blocos", "Documento de aprendizagem"].map(
-          (t) => (
-            <Button
-              type="button"
-              key={t}
-              variant={t === tab ? "secondary" : "ghost"}
-              onClick={() => setTab(t)}
-            >
-              {t}
-            </Button>
-          ),
+      <div className="flex flex-wrap gap-2">
+        {preview && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              preview({
+                ...d,
+                tags: tagsText
+                  .split(",")
+                  .map((v) => v.trim())
+                  .filter(Boolean),
+              })
+            }
+          >
+            Pré-visualizar curso
+          </Button>
         )}
+        {[
+          "Informações",
+          "Aulas e blocos",
+          ...(v1 ? ["Conclusão e avaliação"] : []),
+          "Documento de aprendizagem",
+        ].map((t) => (
+          <Button
+            type="button"
+            key={t}
+            variant={t === tab ? "secondary" : "ghost"}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </Button>
+        ))}
       </div>
+      {tab === "Conclusão e avaliação" && d.completion && (
+        <section className="space-y-4 rounded-xl border p-5">
+          <h3 className="font-semibold">Critérios de conclusão</h3>
+          {(
+            [
+              ["allLessons", "Concluir todas as aulas"],
+              ["assessment", "Aprovação em avaliação"],
+              ["practical", "Entrega de atividade prática"],
+              ["manual", "Validação manual pelo RH"],
+            ] as const
+          ).map(([key, label]) => (
+            <Check
+              key={key}
+              label={label}
+              checked={d.completion![key]}
+              onChange={(value) =>
+                patch({ completion: { ...d.completion!, [key]: value } })
+              }
+            />
+          ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Nota mínima (%)"
+              type="number"
+              min="0"
+              value={d.completion.minScore}
+              onChange={(v) =>
+                patch({ completion: { ...d.completion!, minScore: +v } })
+              }
+            />
+            <TextField
+              label="Quantidade de tentativas"
+              type="number"
+              min="1"
+              value={d.completion.attempts}
+              onChange={(v) =>
+                patch({ completion: { ...d.completion!, attempts: +v } })
+              }
+            />
+            <div>
+              <Check
+                label="Personalizar XP deste curso"
+                checked={d.xp !== undefined}
+                onChange={(yes) => patch({ xp: yes ? 50 : undefined })}
+              />
+              {d.xp !== undefined && (
+                <TextField
+                  label="XP pela conclusão do curso"
+                  type="number"
+                  min="0"
+                  value={d.xp}
+                  onChange={(v) => patch({ xp: +v })}
+                />
+              )}
+            </div>
+          </div>
+          <Pick
+            label="Selo específico (opcional)"
+            value={d.badgeId ?? ""}
+            options={[{ id: "", name: "Sem selo específico" }, ...badgeOptions]}
+            onChange={(badgeId) => patch({ badgeId })}
+          />
+          <p className="text-sm text-muted-foreground">
+            Os critérios selecionados são combinados. Inclua as questões
+            objetivas em Aulas e blocos.
+          </p>
+        </section>
+      )}
       {tab === "Informações" && (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -149,6 +245,18 @@ export function CourseEditor({
               onChange={(v) =>
                 patch({
                   kind: v as CourseData["kind"],
+                  ...(v1 && ["Curso externo", "Treinamento ao vivo"].includes(v)
+                    ? {
+                        completion: {
+                          allLessons: false,
+                          assessment: false,
+                          practical: false,
+                          manual: true,
+                          minScore: 70,
+                          attempts: 3,
+                        },
+                      }
+                    : {}),
                   external:
                     v === "Curso externo"
                       ? (d.external ?? {
@@ -250,11 +358,10 @@ export function CourseEditor({
             />
             <p className="text-xs text-muted-foreground">
               Sem setores selecionados: todos os setores elegíveis. Sem pessoas
-              selecionadas: todo o público configurado. Licenças externas são
-              atribuídas separadamente pela gestão.
+              selecionadas: todo o público configurado.
             </p>
             <div className="grid gap-2 sm:grid-cols-3">
-              {sectors.map((v) => (
+              {sectorOptions.map((v) => (
                 <Check
                   key={v.id}
                   label={`Setor: ${v.name}`}
@@ -400,7 +507,7 @@ export function CourseEditor({
           {d.live && (
             <section className="space-y-4 rounded-xl border p-4">
               <h3 className="font-semibold">
-                Treinamento ao vivo · America/Sao_Paulo
+                Treinamento ao vivo · horário de Brasília
               </h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField

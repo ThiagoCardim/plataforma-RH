@@ -355,6 +355,13 @@ export function BlockView({ block }: { block: Block }) {
   if (["Arquivo", "Apresentação"].includes(block.kind))
     return (
       <div className="space-y-2">
+        {block.file?.type === "application/pdf" && localUrl(block.file.url) && (
+          <iframe
+            title={block.file.name}
+            src={block.file.url}
+            className="h-[460px] w-full rounded-xl border"
+          />
+        )}
         {block.file ? (
           <FileCard file={block.file} />
         ) : safeUrl(url) ? (

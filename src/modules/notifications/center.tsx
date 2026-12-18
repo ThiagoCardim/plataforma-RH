@@ -1,4 +1,5 @@
 "use client";
+import { useAcademyNotifications } from "../academy/notifications";
 import {
   useSurveyNotifications,
   feedFromPerformance,
@@ -52,8 +53,10 @@ export function NotificationCenter({
   const documents = useDocumentNotifications(documentScope);
   const home = useHomeNotifications(documentScope?.storageKey, homeScope);
   const monthly = useMonthlyNotifications(performanceFeed);
+  const academy = useAcademyNotifications(performanceFeed);
   const surveys = useSurveyNotifications(feedFromPerformance(performanceFeed));
   const items = [
+    ...academy,
     ...surveys,
     ...monthly,
     ...home,
@@ -62,7 +65,8 @@ export function NotificationCenter({
       (item) =>
         (!homeScope?.sandboxKey ||
           item.id !== "demo-activity-home-office-v1") &&
-        item.id !== "demo-activity-surveys-v1",
+        item.id !== "demo-activity-surveys-v1" &&
+        item.id !== "demo-activity-academy-v1",
     ),
   ];
   const initial: ReadPreferences = { version: 1, readAt: {} },

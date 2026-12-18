@@ -2,6 +2,7 @@
 import { Award, Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type LearningArtifact } from "./model";
+import { certificatePdf, certificateCode } from "./certificate-pdf";
 import { hours } from "./components";
 const escape = (s: string) =>
   s
@@ -56,7 +57,8 @@ export function Certificate({ artifact: a }: { artifact: LearningArtifact }) {
         </p>
         <p className="mt-7 border-t pt-5 text-sm">{a.template.signature}</p>
         <p className="mt-2 text-xs text-muted-foreground">
-          {new Date(a.issuedAt).toLocaleDateString("pt-BR")} · {a.badge}
+          {new Date(a.issuedAt).toLocaleDateString("pt-BR")} ·{" "}
+          {certificateCode(a)}
         </p>
         <p className="mt-7 text-sm leading-6 text-muted-foreground">
           {a.template.footer}
@@ -69,7 +71,25 @@ export function Certificate({ artifact: a }: { artifact: LearningArtifact }) {
         </p>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Button onClick={download}>
+        <Button
+          onClick={() => {
+            const bytes = certificatePdf(a);
+            const url = URL.createObjectURL(
+              new Blob([new Uint8Array(bytes).buffer], {
+                type: "application/pdf",
+              }),
+            );
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = certificateCode(a) + ".pdf";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}
+        >
+          <Download size={16} />
+          Baixar certificado em PDF
+        </Button>
+        <Button variant="outline" onClick={download}>
           <Download size={16} />
           Baixar demonstração visual
         </Button>

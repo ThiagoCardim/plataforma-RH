@@ -218,17 +218,23 @@ export async function renderSimulation(
   }
   if (path === "/youcon-academy") {
     const { AcademyWorkspace } = await import("../academy/workspace"),
-      { demoAcademy } = await import("../academy/fixtures");
+      { demoAcademy } = await import("../academy/fixtures"),
+      { upgrade } = await import("../academy/v1-model"),
+      { simulationAcademyContext } = await import("../academy/v1-context");
+    const academy = simulationAcademyContext(v);
     return (
       <AcademyWorkspace
         key={v.key}
-        scope={c}
-        initial={demoAcademy(c)}
+        scope={academy.scope}
+        initial={upgrade(demoAcademy(academy.seedScope), academy.seedScope)}
+        peopleContext={academy.peopleContext}
+        sharedKey={academy.sharedKey}
         targets={[]}
         initialContent={q("content")}
       />
     );
   }
+
   if (path === "/onboarding-offboarding" || path === "/offboarding") {
     const off = path === "/offboarding";
 

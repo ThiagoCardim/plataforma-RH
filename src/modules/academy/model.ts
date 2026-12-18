@@ -75,6 +75,16 @@ export type CourseData = {
   awardMode: AwardMode;
   certificate: CertificateTemplate;
   featured: boolean;
+  completion?: {
+    allLessons: boolean;
+    assessment: boolean;
+    practical: boolean;
+    manual: boolean;
+    minScore: number;
+    attempts: number;
+  };
+  xp?: number;
+  badgeId?: string;
   external?: {
     platform: string;
     vendor: string;
@@ -93,7 +103,14 @@ export type Event = { id: string; at: string; by: string; text: string };
 export type Course = {
   id: string;
   author: string;
-  state: "Rascunho" | "Em aprovação" | "Publicado" | "Arquivado";
+  state:
+    | "Rascunho"
+    | "Em aprovação"
+    | "Ajustes solicitados"
+    | "Aprovado"
+    | "Rejeitado"
+    | "Publicado"
+    | "Arquivado";
   draft?: CourseData;
   published?: CourseData;
   version: number;
@@ -111,8 +128,23 @@ export type Track = {
   objective: string;
   serviceOptional: boolean;
   courseIds: string[];
-  state: "Rascunho" | "Em aprovação" | "Publicada" | "Arquivada";
+  state:
+    | "Rascunho"
+    | "Em aprovação"
+    | "Ajustes solicitados"
+    | "Aprovado"
+    | "Rejeitado"
+    | "Publicada"
+    | "Arquivada";
   author: string;
+  format?: "Sequencial" | "Flexível";
+  type?: string;
+  cover?: Cover;
+  deadline?: string;
+  certificate?: boolean;
+  badgeId?: string;
+  xp?: number;
+  decisions?: Event[];
   published?: Omit<Track, "published">;
 };
 export const trackView = (t: Track): Track =>
@@ -143,6 +175,7 @@ export type Enrollment = {
     | "Não participou";
   joinedAt: string;
   completedAt?: string;
+  rewardedAt?: string;
   proof?: { text: string; file?: Attachment; at: string };
   proofHistory?: { text: string; file?: Attachment; at: string }[];
   review?: { by: string; at: string; comment: string };
@@ -181,6 +214,9 @@ export type LearningArtifact = {
 };
 export type Session = {
   id: string;
+  description?: string;
+  required?: boolean;
+  reminders?: boolean;
   course: string;
   version: number;
   title: string;
@@ -204,9 +240,10 @@ export type Recommendation = {
 };
 export type AcademyState = {
   version: 1;
+  academyV1?: boolean;
   org: string;
   people: Person[];
-  categories: { id: string; name: string; active: boolean }[];
+  categories: { id: string; name: string; active: boolean; kind?: string }[];
   courses: Course[];
   tracks: Track[];
   enrollments: Enrollment[];
@@ -229,9 +266,11 @@ export type AcademyState = {
 export const allLessons = (data: CourseData) =>
   data.modules.flatMap((m) => m.lessons);
 export const progress = (e: Enrollment) =>
-  e.totalLessons
-    ? Math.round((e.completedLessons.length / e.totalLessons) * 100)
-    : 0;
+  e.state === "Concluído"
+    ? 100
+    : e.totalLessons
+      ? Math.round((e.completedLessons.length / e.totalLessons) * 100)
+      : 0;
 export const defaultCertificate: CertificateTemplate = {
   title: "YouCon Academy",
   subtitle: "Aprender, compartilhar e transformar.",
@@ -454,6 +493,17 @@ export function saveCourse(
     "Criação/edição restrita à gestão ou autor com papel de liderança.",
   );
   assert(!old || old.state !== "Arquivado", "Conteúdo arquivado.");
+  if (s.academyV1 && !admin(c)) {
+    const p = own(s, c);
+    assert(
+      c.leader &&
+        p &&
+        s.categories.find((x) => x.id === d.category)?.kind === "Técnica" &&
+        d.audience.sectors.length === 1 &&
+        d.audience.sectors[0] === p.sector,
+      "Liderança cria conteúdos técnicos somente para seu setor.",
+    );
+  }
   validateData(s, d);
   const course: Course = {
     id,
@@ -502,7 +552,7 @@ export function publishCourse(s: AcademyState, c: Scope, id: string) {
   manage(s, c);
   const x = s.courses.find((x) => x.id === id);
   assert(
-    x?.draft && ["Rascunho", "Em aprovação"].includes(x.state),
+    x?.draft && ["Rascunho", "Em aprovação", "Aprovado"].includes(x.state),
     "Conteúdo não está em aprovação.",
   );
   validateData(s, x.draft, true);
@@ -594,6 +644,7 @@ export function saveCategory(
   category: AcademyState["categories"][number],
 ) {
   manage(s, c);
+  assert(!s.academyV1 || c.rh, "Gestão de categorias exclusiva do RH.");
   assert(category.name.trim(), "Informe a categoria.");
   return {
     ...s,
@@ -606,6 +657,7 @@ export function saveFinance(
   f: Omit<FinanceItem, "events">,
 ) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   assert(s.finance, "Financeiro indisponível.");
   assert(
     s.courses.some((x) => x.id === f.course),
@@ -651,6 +703,7 @@ export function assignLicense(
   person: string,
 ) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   const x = s.courses.find((x) => x.id === course),
     p = s.people.find((p) => p.id === person && p.org === c.org),
     f = s.finance?.find((x) => x.course === course);
@@ -690,6 +743,7 @@ export function assignLicense(
 }
 export function releaseLicense(s: AcademyState, c: Scope, id: string) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   const g = s.grants.find((g) => g.id === id);
   assert(g?.active, "Atribuição não encontrada.");
   return {
@@ -709,7 +763,7 @@ export function enroll(s: AcademyState, c: Scope, course: string) {
     x && p && visibleCourse(s, c, x, p),
     "Conteúdo não autorizado para seu público.",
   );
-  if (x.published!.kind === "Curso externo")
+  if (x.published!.kind === "Curso externo" && !s.academyV1)
     assert(
       activeLicense(s, course, p.id),
       "É necessária uma licença atribuída e vigente.",
@@ -788,16 +842,28 @@ export function checkQuiz(
       ),
     "Responda a todas as perguntas.",
   );
+  const cfg = e.snapshot.completion;
+  if (cfg)
+    assert(
+      e.attempts.filter((a) => a.lesson === lessonId).length < cfg.attempts,
+      "Quantidade máxima de tentativas atingida.",
+    );
   const attempt: QuizAttempt = {
     id: uid(),
     lesson: lessonId,
     answers: structuredClone(answers),
     correct: qs.filter((b) => answers[b.id] === b.question!.correct).length,
     total: qs.length,
-    passed: qs.every(
-      (b) =>
-        !b.question!.requireCorrect || answers[b.id] === b.question!.correct,
-    ),
+    passed: cfg
+      ? (qs.filter((b) => answers[b.id] === b.question!.correct).length /
+          qs.length) *
+          100 >=
+        cfg.minScore
+      : qs.every(
+          (b) =>
+            !b.question!.requireCorrect ||
+            answers[b.id] === b.question!.correct,
+        ),
     at: new Date().toISOString(),
   };
   return changeEnrollment(
@@ -816,7 +882,10 @@ function finish(s: AcademyState, c: Scope, e: Enrollment) {
       {
         state: "Concluído",
         completedAt: at,
-        completedLessons: allLessons(e.snapshot).map((l) => l.id),
+        completedLessons:
+          e.snapshot.completion && !e.snapshot.completion.allLessons
+            ? e.completedLessons
+            : allLessons(e.snapshot).map((l) => l.id),
       },
       c,
       "Aprendizagem concluída somente na demonstração.",
@@ -862,9 +931,14 @@ export function completeLesson(
     "Aula inexistente.",
   );
   const lesson = allLessons(e.snapshot).find((l) => l.id === lessonId)!;
-  if (lesson.blocks.some((b) => b.kind === "Questionário"))
+  if (
+    lesson.blocks.some((b) => b.kind === "Questionário") &&
+    (!e.snapshot.completion || e.snapshot.completion.assessment)
+  )
     assert(
-      [...e.attempts].reverse().find((a) => a.lesson === lessonId)?.passed,
+      e.snapshot.completion
+        ? e.attempts.some((a) => a.lesson === lessonId && a.passed)
+        : [...e.attempts].reverse().find((a) => a.lesson === lessonId)?.passed,
       "Verifique o questionário e atenda aos critérios configurados.",
     );
   const completed = [...new Set([...e.completedLessons, lessonId])];
@@ -876,6 +950,7 @@ export function completeLesson(
     "Aula marcada como concluída, sem medir tempo de trabalho.",
   );
   const updated = next.enrollments.find((v) => v.id === id)!;
+  if (e.snapshot.completion) return next;
   return completed.length === e.totalLessons &&
     e.snapshot.kind !== "Atividade prática"
     ? finish(next, c, updated)
@@ -890,7 +965,9 @@ export function submitProof(
 ) {
   const e = myEnrollment(s, c, id);
   assert(
-    ["Curso externo", "Atividade prática"].includes(e.snapshot.kind) &&
+    (["Curso externo", "Atividade prática"].includes(e.snapshot.kind) ||
+      e.snapshot.completion?.practical ||
+      e.snapshot.completion?.manual) &&
       ["Em andamento", "Ajustes solicitados"].includes(e.state),
     "Conteúdo não aceita envio neste estado.",
   );
@@ -1104,6 +1181,7 @@ export function sessionEnded(x: Session, now = Date.now()) {
 }
 export function registerSession(s: AcademyState, c: Scope, id: string) {
   org(s, c);
+  assert(!s.academyV1, "A agenda V1 não utiliza controle de presença.");
   const session = s.sessions.find((x) => x.id === id),
     p = own(s, c),
     course = s.courses.find((x) => x.id === session?.course);
@@ -1143,6 +1221,7 @@ export function markAttendance(
   present: boolean,
 ) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   const session = s.sessions.find((x) => x.id === id);
   assert(
     session && !session.closed && session.participants.includes(person),
@@ -1164,6 +1243,7 @@ export function markAttendance(
 }
 export function closeSession(s: AcademyState, c: Scope, id: string) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   const x = s.sessions.find((x) => x.id === id);
   assert(
     x && !x.closed && sessionEnded(x),
@@ -1428,6 +1508,7 @@ export function addParticipant(
   person: string,
 ) {
   manage(s, c);
+  assert(!s.academyV1, "Este controle não faz parte da Academy V1.");
   const session = s.sessions.find((x) => x.id === id),
     p = s.people.find((p) => p.id === person && p.org === c.org),
     course = s.courses.find((x) => x.id === session?.course);
@@ -1521,4 +1602,35 @@ export function saveSettings(
     "Informe título e mensagem institucional.",
   );
   return { ...s, settings: { headline, description } };
+}
+
+export function completeConfigured(s: AcademyState, c: Scope, id: string) {
+  const e = myEnrollment(s, c, id),
+    cfg = e.snapshot.completion;
+  assert(cfg, "Critérios de conclusão não configurados.");
+  if (e.state === "Concluído") return s;
+  assert(
+    !cfg.allLessons || e.completedLessons.length === e.totalLessons,
+    "Conclua as aulas configuradas.",
+  );
+  const quizzes = allLessons(e.snapshot).filter((l) =>
+    l.blocks.some((b) => b.kind === "Questionário"),
+  );
+  assert(
+    !cfg.assessment ||
+      (quizzes.length > 0 &&
+        quizzes.every((l) =>
+          e.attempts.some((a) => a.lesson === l.id && a.passed),
+        )),
+    "Atenda à nota mínima das avaliações.",
+  );
+  assert(
+    !cfg.practical && !cfg.manual,
+    "Envie sua atividade para validação do RH.",
+  );
+  assert(
+    !["Curso externo", "Treinamento ao vivo"].includes(e.snapshot.kind),
+    "Este treinamento exige validação do RH.",
+  );
+  return finish(s, c, e);
 }
