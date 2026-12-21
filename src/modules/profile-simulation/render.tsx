@@ -205,14 +205,14 @@ export async function renderSimulation(
   }
   if (path === "/cultura") {
     const { CultureWorkspace } = await import("../culture/workspace"),
-      { demoCulture } = await import("../culture/fixtures"),
-      { culturalRecognitions } = await import("../culture/model");
+      { simulationCultureContext } = await import("../culture/hub-context");
+    const culture = simulationCultureContext(v);
     return (
       <CultureWorkspace
         key={v.key}
-        scope={c}
-        initial={demoCulture(c)}
-        initialRecognitions={culturalRecognitions(simulationPerformance(v), c)}
+        scope={culture.scope}
+        context={culture.context}
+        sharedKey={culture.sharedKey}
       />
     );
   }
