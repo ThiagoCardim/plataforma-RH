@@ -18,6 +18,12 @@ export const kinds = [
   "Atividade prática",
 ] as const;
 export type CourseKind = (typeof kinds)[number];
+// Scheduled variants remain readable for historical snapshots; new learning has no agenda.
+export const learningKinds = kinds.filter((k) => k !== "Treinamento ao vivo");
+export const isScheduledContent = (
+  d: Pick<CourseData, "kind" | "live"> | undefined,
+) => !!d && (d.kind === "Treinamento ao vivo" || !!d.live);
+
 export const documents = [
   "Certificado de conclusão",
   "Comprovante de participação",

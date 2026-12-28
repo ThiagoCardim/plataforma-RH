@@ -4,7 +4,7 @@ import { loadLocalDemo } from "../local-demo/use-local-demo";
 import { admin, dateNow, type Scope } from "../career/model";
 import type { NotificationItem } from "../notifications/model";
 import { assignmentStatus, type V1State } from "./v1-model";
-import { own, audienceAllows } from "./model";
+import { own, isScheduledContent } from "./model";
 export function useAcademyNotifications(feed?: { key: string; scope: Scope }) {
   const [items, setItems] = useState<NotificationItem[]>([]),
     serialized = JSON.stringify(feed);
@@ -29,7 +29,13 @@ export function useAcademyNotifications(feed?: { key: string; scope: Scope }) {
           at = dateNow() + "T12:00:00Z";
         if (p) {
           for (const a of s.assignments.filter(
-            (a) => a.active && a.people.includes(p.id),
+            (a) =>
+              a.active &&
+              a.people.includes(p.id) &&
+              (a.kind !== "course" ||
+                !isScheduledContent(
+                  s.courses.find((x) => x.id === a.target)?.published,
+                )),
           )) {
             const status = assignmentStatus(s, a, p.id);
             if (status === "Concluído") continue;
@@ -73,22 +79,6 @@ export function useAcademyNotifications(feed?: { key: string; scope: Scope }) {
               title: "Atividade de aprendizagem analisada",
               message: `${e.snapshot.title} · ${e.state}`,
               createdAt: e.review!.at,
-              destination: "academy",
-            });
-          for (const x of s.sessions.filter(
-            (x) =>
-              x.reminders &&
-              audienceAllows(x.audience, p) &&
-              x.schedule.date >= dateNow() &&
-              x.schedule.date <=
-                new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
-          ))
-            next.push({
-              id: `academy-event:${x.id}`,
-              kind: "Atividades",
-              title: "Próximo encontro na Academy",
-              message: `${x.title} · ${new Date(x.schedule.date + "T12:00:00Z").toLocaleDateString("pt-BR")} às ${x.schedule.time}`,
-              createdAt: at,
               destination: "academy",
             });
         }

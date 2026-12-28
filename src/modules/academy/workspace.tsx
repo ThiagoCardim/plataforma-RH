@@ -11,7 +11,6 @@ import {
   Trophy,
   ArrowRight,
   ArrowLeft,
-  CalendarDays,
   CheckCircle2,
   Lock,
   ChevronDown,
@@ -72,21 +71,12 @@ import {
   TrackForm,
   AssignmentForm,
   ExternalForm,
-  EventForm,
   BadgeForm,
   PointsForm,
 } from "./v1-forms";
 import "./academy.css";
-const tabs = [
-  "Início",
-  "Catálogo",
-  "Trilhas de Aprendizagem",
-  "Agenda de Treinamentos",
-  "Meu Aprendizado",
-  "Minhas Conquistas",
-  "Ranking de Aprendizagem",
-  "Gestão Academy",
-];
+import "./four-tabs.css";
+const tabs = ["Início", "Explorar", "Meu Aprendizado", "Ranking"] as const;
 type Act = (
   fn: (s: domain.V1State) => domain.V1State,
   text?: string,
@@ -186,11 +176,13 @@ export function AcademyWorkspace({
     manager = admin(c),
     creator = manager || c.leader,
     links = useAcademyLinks(c);
-  const [tab, setTab] = useState("Início"),
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Início"),
+    [managementOpen, setManagementOpen] = useState(false),
     [search, setSearch] = useState(""),
     [filters, setFilters] = useState(false),
     [category, setCategory] = useState(""),
-    [kind, setKind] = useState(""),
+    [contentType, setContentType] = useState("Todos"),
+    [difficulty, setDifficulty] = useState(""),
     [person, setPerson] = useState(""),
     [sector, setSector] = useState(""),
     [contract, setContract] = useState(""),
@@ -202,10 +194,6 @@ export function AcademyWorkspace({
     [study, setStudy] = useState<{ course?: string; enrollment?: string }>(),
     [trackEdit, setTrackEdit] = useState<core.Track>(),
     [trackDetail, setTrackDetail] = useState<string>(),
-    [eventEdit, setEventEdit] = useState<core.Session | null>(),
-    [eventDetail, setEventDetail] = useState<string>(),
-    [agendaMode, setAgendaMode] = useState("Calendário"),
-    [agendaMonth, setAgendaMonth] = useState(dateNow().slice(0, 7)),
     [external, setExternal] = useState<{ initial?: domain.ExternalRequest }>(),
     [artifact, setArtifact] = useState<core.LearningArtifact>(),
     [assign, setAssign] = useState(false),
@@ -246,11 +234,15 @@ export function AcademyWorkspace({
     store.clear();
     setReview(value);
   };
-  const eligible = s.courses.filter((x) => domain.courseAllowed(s, c, x)),
+  const eligible = s.courses.filter(
+      (x) =>
+        domain.courseAllowed(s, c, x) && !core.isScheduledContent(x.published!),
+    ),
     my = s.enrollments.filter((e) => e.person === me?.id),
     ongoing = my.filter(
       (e) =>
         !["Concluído", "Não participou"].includes(e.state) &&
+        !core.isScheduledContent(e.snapshot) &&
         s.courses.some(
           (x) => x.id === e.course && domain.courseAllowed(s, c, x),
         ),
@@ -259,7 +251,13 @@ export function AcademyWorkspace({
     ownAwards = s.artifacts.filter((a) => a.person === me?.id),
     myTracks = s.trackJoins.filter((j) => j.person === me?.id),
     myAssignments = s.assignments.filter(
-      (a) => a.active && a.people.includes(me?.id ?? ""),
+      (a) =>
+        a.active &&
+        a.people.includes(me?.id ?? "") &&
+        (a.kind !== "course" ||
+          !core.isScheduledContent(
+            s.courses.find((x) => x.id === a.target)?.published,
+          )),
     ),
     myXP = s.ledger
       .filter((x) => x.person === me?.id)
@@ -283,15 +281,17 @@ export function AcademyWorkspace({
   const reset = () => {
     setSearch("");
     setCategory("");
-    setKind("");
+    setContentType("Todos");
+    setDifficulty("");
     setSector("");
     setPerson("");
     setContract("");
     setCourseFilter("");
     setFilters(false);
   };
-  const navigate = (name: string) => {
+  const navigate = (name: (typeof tabs)[number]) => {
     setTab(name);
+    setManagementOpen(false);
     reset();
     store.clear();
   };
@@ -458,6 +458,7 @@ export function AcademyWorkspace({
         key={x.id}
         course={x}
         percent={e ? core.progress(e) : undefined}
+        summary={tab === "Explorar"}
         click={() => setDetail(x.id)}
       />
     );
@@ -484,12 +485,6 @@ export function AcademyWorkspace({
             <Settings size={15} />
             Filtros
           </Button>
-          {creator && tab === "Catálogo" && (
-            <Button onClick={() => openEditor()}>
-              <Plus size={15} />
-              Novo curso
-            </Button>
-          )}
         </div>
         {filters && (
           <div className="learn-filter-fields">
@@ -505,12 +500,15 @@ export function AcademyWorkspace({
               ]}
             />
             <Pick
-              label="Modalidade"
-              value={kind}
-              onChange={setKind}
+              label="Nível de dificuldade"
+              value={difficulty}
+              onChange={setDifficulty}
               options={[
-                { id: "", name: "Todas" },
-                ...core.kinds.map((id) => ({ id, name: id })),
+                { id: "", name: "Todos os níveis" },
+                ...["Fundamentos", "Intermediário", "Avançado"].map((id) => ({
+                  id,
+                  name: id,
+                })),
               ]}
             />
             <Button variant="ghost" onClick={reset}>
@@ -529,9 +527,118 @@ export function AcademyWorkspace({
           .toLowerCase()
           .includes(search.toLowerCase())) &&
       (!category || d.category === category) &&
-      (!kind || d.kind === kind)
+      (!difficulty || d.difficulty === difficulty)
     );
   });
+  const eligibleTracks = s.tracks.filter((t) => core.trackAllows(s, c, t));
+  const matchedTracks = eligibleTracks.filter((t) => {
+    const descriptions = [
+      t.name,
+      t.objective,
+      t.description,
+      ...t.courseIds.map(
+        (id) => s.courses.find((x) => x.id === id)?.published?.title ?? "",
+      ),
+    ].join(" ");
+    const data = t.courseIds.flatMap((id) => {
+      const d = s.courses.find((x) => x.id === id)?.published;
+      return d ? [d] : [];
+    });
+    return (
+      (!search ||
+        descriptions
+          .toLocaleLowerCase("pt-BR")
+          .includes(search.toLocaleLowerCase("pt-BR"))) &&
+      ((!category && !difficulty) ||
+        data.some(
+          (d) =>
+            (!category || d.category === category) &&
+            (!difficulty || d.difficulty === difficulty),
+        ))
+    );
+  });
+  function trackTile(t: core.Track) {
+    const p = domain.trackProgress(s, t, me?.id ?? "");
+    const minutes = t.courseIds.reduce(
+      (n, id) =>
+        n + (s.courses.find((x) => x.id === id)?.published?.minutes ?? 0),
+      0,
+    );
+    return (
+      <button
+        key={t.id}
+        className="learn-track-card"
+        onClick={() => setTrackDetail(t.id)}
+      >
+        <Cover
+          cover={t.cover ?? { theme: "ink", icon: "compass" }}
+          title={t.name}
+        />
+        <div>
+          <span className="learn-kicker">
+            TRILHA · {t.format ?? "Flexível"}
+          </span>
+          <h3>{t.name}</h3>
+          <p>{t.objective || t.description}</p>
+          <div className="academy-content-meta">
+            <span>
+              <Layers size={14} />
+              {t.courseIds.length} cursos
+            </span>
+            <span>
+              <Clock size={14} />
+              {hours(minutes)}
+            </span>
+          </div>
+          <div className="learn-connected-dots">
+            {t.courseIds.map((id, index) => (
+              <span
+                key={id}
+                className={
+                  s.enrollments.some(
+                    (e) =>
+                      e.person === me?.id &&
+                      e.course === id &&
+                      e.state === "Concluído",
+                  )
+                    ? "done"
+                    : ""
+                }
+              >
+                {index + 1}
+              </span>
+            ))}
+          </div>
+          <Meter value={p.percent} />
+          <small>
+            {p.done} de {p.total} etapas · {p.percent}%
+          </small>
+        </div>
+      </button>
+    );
+  }
+  const continueCourses = ongoing.length ? [] : eligible.slice(0, 3);
+  const continueIds = new Set([
+    ...ongoing.map((e) => e.course),
+    ...continueCourses.map((x) => x.id),
+  ]);
+  const recommendedCourses = eligible
+    .filter(
+      (x) =>
+        !continueIds.has(x.id) &&
+        (x.published?.featured ||
+          s.recommendations.some(
+            (r) => r.course === x.id && r.person === me?.id,
+          )),
+    )
+    .slice(0, 6);
+  const latestCourses = eligible
+    .filter(
+      (x) =>
+        !continueIds.has(x.id) &&
+        !recommendedCourses.some((r) => r.id === x.id),
+    )
+    .slice(-6);
   const studying = study
     ? study.enrollment
       ? my.find((e) => e.id === study.enrollment)
@@ -547,16 +654,32 @@ export function AcademyWorkspace({
         </h1>
         <p>Aprender. Evoluir. Conquistar.</p>
       </div>
-      <div className="learn-person-chip">
-        <GraduationCap size={18} />
-        <strong>{myXP} XP</strong>
-        <span>{me?.name ?? c.name}</span>
+      <div className="academy-header-actions">
+        <div className="learn-person-chip">
+          <GraduationCap size={18} />
+          <strong>{myXP} XP</strong>
+          <span>{me?.name ?? c.name}</span>
+        </div>
+        {creator && (
+          <Button
+            variant="outline"
+            aria-pressed={managementOpen}
+            onClick={() => {
+              setManagementOpen(!managementOpen);
+              reset();
+              store.clear();
+            }}
+          >
+            <Settings size={16} />
+            {managementOpen ? "Voltar à Academy" : "Gerenciar Academy"}
+          </Button>
+        )}
       </div>
     </header>
   );
   if (editor)
     return (
-      <div className="academy-shell learn-workspace">
+      <div className="academy-shell learn-workspace academy-four-tabs">
         <div className="learn-toolbar">
           <Button variant="ghost" onClick={() => setEditor(undefined)}>
             <ArrowLeft size={16} />
@@ -598,7 +721,7 @@ export function AcademyWorkspace({
               )
             ) {
               setEditor(undefined);
-              setTab("Gestão Academy");
+              setManagementOpen(true);
               setManagement("Conteúdos");
             }
           }}
@@ -630,7 +753,7 @@ export function AcademyWorkspace({
     );
   if (study && studying)
     return (
-      <div className="academy-shell learn-workspace">
+      <div className="academy-shell learn-workspace academy-four-tabs">
         <Button
           className="justify-self-start"
           variant="ghost"
@@ -655,20 +778,18 @@ export function AcademyWorkspace({
       </div>
     );
   return (
-    <div className="academy-shell learn-workspace">
+    <div className="academy-shell learn-workspace academy-four-tabs">
       {header}
       <nav aria-label="Navegação da Academy" className="learn-nav">
-        {tabs
-          .filter((t) => t !== "Gestão Academy" || creator)
-          .map((t) => (
-            <button
-              key={t}
-              onClick={() => navigate(t)}
-              aria-pressed={t === tab}
-            >
-              {t}
-            </button>
-          ))}
+        {tabs.map((t) => (
+          <button
+            key={t}
+            onClick={() => navigate(t)}
+            aria-pressed={!managementOpen && t === tab}
+          >
+            {t}
+          </button>
+        ))}
       </nav>
       <div className="learn-demo">
         <GraduationCap size={14} />
@@ -683,13 +804,13 @@ export function AcademyWorkspace({
       {!store.ready && (
         <p role="status">Carregando sua experiência de aprendizagem…</p>
       )}
-      {tab === "Início" && (
+      {!managementOpen && tab === "Início" && (
         <>
           <Hero
             title={`Olá, ${(me?.name ?? c.name).split(" ")[0]}. Conhecimento que transforma.`}
-            description="Conhecimento que transforma as suas possibilidades."
+            description="Aprenda no seu ritmo e amplie suas possibilidades."
           >
-            <Button onClick={() => navigate("Catálogo")}>
+            <Button onClick={() => navigate("Explorar")}>
               Explorar o catálogo
               <ArrowRight size={16} />
             </Button>
@@ -778,301 +899,106 @@ export function AcademyWorkspace({
                     click={() => setStudy({ enrollment: e.id })}
                   />
                 ))
-              : eligible.slice(0, 3).map(tile)}
+              : continueCourses.map(tile)}
           </Rail>
-          <Rail title="Recomendados para você">
-            {eligible
-              .filter(
-                (x) =>
-                  x.published?.featured ||
-                  s.recommendations.some(
-                    (r) => r.course === x.id && r.person === me?.id,
-                  ),
-              )
-              .slice(0, 6)
-              .map(tile)}
-          </Rail>
-          <Rail title="Novidades do catálogo">
-            {eligible.slice(-6).map(tile)}
-          </Rail>
-          <div className="learn-home-bottom">
-            <section className="learn-panel">
-              <h2>Próximos treinamentos</h2>
-              {s.sessions
-                .filter(
-                  (x) =>
-                    x.schedule.date >= dateNow() &&
-                    me &&
-                    core.audienceAllows(x.audience, me),
-                )
-                .sort((a, b) => a.schedule.date.localeCompare(b.schedule.date))
-                .slice(0, 3)
-                .map((e) => (
-                  <button
-                    className="learn-event-mini"
-                    key={e.id}
-                    onClick={() => setEventDetail(e.id)}
-                  >
-                    <span className="learn-date-chip">
-                      {new Date(e.schedule.date + "T12:00:00Z").getDate()}
-                      <small>
-                        {new Date(
-                          e.schedule.date + "T12:00:00Z",
-                        ).toLocaleDateString("pt-BR", { month: "short" })}
-                      </small>
-                    </span>
-                    <span>
-                      <strong>{e.title}</strong>
-                      <small>
-                        {e.schedule.time} · {e.schedule.format}
-                      </small>
-                    </span>
-                    <ArrowRight size={14} />
-                  </button>
-                ))}
-            </section>
-            <section className="learn-panel">
-              <h2>Últimas conquistas</h2>
-              <div className="learn-mini-medals">
-                {s.unlocks
-                  .filter((u) => u.person === me?.id)
-                  .slice(-3)
-                  .map((u) => (
-                    <button key={u.id} onClick={() => setBadgeDetail(u.badge)}>
-                      <BadgeArt badge={u.badge} unlocked />
-                      <span>{u.badge.name}</span>
-                    </button>
-                  ))}
-              </div>
-              {!s.unlocks.some((u) => u.person === me?.id) && (
-                <Empty>
-                  Seu primeiro aprendizado pode abrir uma nova conquista.
-                </Empty>
-              )}
-            </section>
-          </div>
-        </>
-      )}
-      {tab === "Catálogo" && (
-        <>
-          {toolbar()}
-          <div className="learn-course-grid">{matched.map(tile)}</div>
-          {!matched.length && (
-            <Empty>Nenhum conteúdo para este filtro e perfil.</Empty>
+          {!!recommendedCourses.length && (
+            <Rail title="Recomendados para você">
+              {recommendedCourses.map(tile)}
+            </Rail>
+          )}
+          {!!eligibleTracks.length && (
+            <Rail title="Trilhas para ampliar seu repertório">
+              {eligibleTracks.slice(0, 3).map(trackTile)}
+            </Rail>
+          )}
+          {!!latestCourses.length && (
+            <Rail title="Novidades da Academy">{latestCourses.map(tile)}</Rail>
           )}
         </>
       )}
-      {tab === "Trilhas de Aprendizagem" && (
+      {!managementOpen && tab === "Explorar" && (
         <>
-          <div className="learn-toolbar">
-            <h2 className="flex-1 text-xl font-semibold">
-              Jornadas para ampliar seu repertório
-            </h2>
-            {creator && (
-              <Button onClick={newTrack}>
-                <Plus size={15} />
-                Nova trilha
-              </Button>
-            )}
-          </div>
-          <div className="learn-track-grid">
-            {s.tracks
-              .filter((t) => core.trackAllows(s, c, t))
-              .map((t) => {
-                const p = domain.trackProgress(s, t, me?.id ?? "");
-                return (
-                  <button
-                    key={t.id}
-                    className="learn-track-card"
-                    onClick={() => setTrackDetail(t.id)}
-                  >
-                    <Cover
-                      cover={t.cover ?? { theme: "ink", icon: "compass" }}
-                      title={t.name}
-                    />
-                    <div>
-                      <span className="learn-kicker">
-                        {t.format ?? "Flexível"} ·{" "}
-                        {t.type ??
-                          (t.serviceOptional ? "Técnica" : "Institucional")}
-                      </span>
-                      <h3>{t.name}</h3>
-                      <p>{t.objective}</p>
-                      <div className="learn-connected-dots">
-                        {t.courseIds.map((id, index) => (
-                          <span
-                            key={id}
-                            className={
-                              s.enrollments.some(
-                                (e) =>
-                                  e.person === me?.id &&
-                                  e.course === id &&
-                                  e.state === "Concluído",
-                              )
-                                ? "done"
-                                : ""
-                            }
-                          >
-                            {index + 1}
-                          </span>
-                        ))}
-                      </div>
-                      <Meter value={p.percent} />
-                      <small>
-                        {p.done} de {p.total} etapas · {p.percent}%
-                      </small>
-                    </div>
-                  </button>
-                );
-              })}
-          </div>
-        </>
-      )}
-      {tab === "Agenda de Treinamentos" && (
-        <>
-          <div className="learn-toolbar">
-            <PeriodSelect
-              value={agendaMonth}
-              onChange={setAgendaMonth}
-              label="Mês da agenda"
-            />
-            <Button
-              variant={agendaMode === "Calendário" ? "secondary" : "ghost"}
-              onClick={() => setAgendaMode("Calendário")}
-            >
-              Calendário
-            </Button>
-            <Button
-              variant={agendaMode === "Lista" ? "secondary" : "ghost"}
-              onClick={() => setAgendaMode("Lista")}
-            >
-              Próximos eventos
-            </Button>
-            {manager && (
-              <Button onClick={() => setEventEdit(null)}>
-                <Plus size={15} />
-                Novo evento
-              </Button>
-            )}
-          </div>
-          <div className="learn-agenda-layout">
-            {agendaMode === "Calendário" && (
-              <section className="learn-calendar">
-                <div className="learn-weekdays">
-                  {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(
-                    (x) => (
-                      <span key={x}>{x}</span>
-                    ),
-                  )}
+          <header className="academy-explore-intro">
+            <span className="learn-kicker">CONHECIMENTO PARA IR ALÉM</span>
+            <h2>Seu próximo passo começa aqui.</h2>
+            <p>
+              Cursos para novas habilidades. Trilhas para uma jornada completa.
+            </p>
+          </header>
+          {toolbar(
+            <Pick
+              label="Mostrar"
+              value={contentType}
+              onChange={setContentType}
+              options={["Todos", "Cursos", "Trilhas"].map((id) => ({
+                id,
+                name: id,
+              }))}
+            />,
+          )}
+          {contentType !== "Trilhas" && (
+            <section className="academy-explore-section">
+              <div className="academy-section-heading">
+                <div>
+                  <BookOpen size={21} />
+                  <h2>Cursos</h2>
                 </div>
-                <div className="learn-days">
-                  {Array.from(
-                    {
-                      length: new Date(
-                        +agendaMonth.slice(0, 4),
-                        +agendaMonth.slice(5, 7) - 1,
-                        1,
-                      ).getDay(),
-                    },
-                    (_, i) => (
-                      <div className="blank" key={"b" + i} />
-                    ),
-                  )}
-                  {Array.from(
-                    {
-                      length: new Date(
-                        +agendaMonth.slice(0, 4),
-                        +agendaMonth.slice(5, 7),
-                        0,
-                      ).getDate(),
-                    },
-                    (_, i) => {
-                      const date =
-                          agendaMonth + "-" + String(i + 1).padStart(2, "0"),
-                        events = s.sessions.filter(
-                          (e) =>
-                            e.schedule.date === date &&
-                            (manager ||
-                              (me && core.audienceAllows(e.audience, me))),
-                        );
-                      return (
-                        <div
-                          key={date}
-                          className={date === dateNow() ? "today" : ""}
-                        >
-                          <strong>{i + 1}</strong>
-                          {events.slice(0, 2).map((e) => (
-                            <button
-                              key={e.id}
-                              onClick={() => setEventDetail(e.id)}
-                            >
-                              {e.schedule.time} · {e.title}
-                            </button>
-                          ))}
-                          {events.length > 2 && (
-                            <button
-                              onClick={() => {
-                                setAgendaMode("Lista");
-                              }}
-                            >
-                              + {events.length - 2} eventos
-                            </button>
-                          )}
-                        </div>
-                      );
-                    },
-                  )}
-                </div>
-              </section>
-            )}
-            <section className="learn-agenda-list">
-              {s.sessions
-                .filter(
-                  (e) =>
-                    (manager || (me && core.audienceAllows(e.audience, me))) &&
-                    (agendaMode === "Calendário"
-                      ? e.schedule.date.startsWith(agendaMonth)
-                      : e.schedule.date >= dateNow()),
-                )
-                .sort(
-                  (a, b) =>
-                    a.schedule.date.localeCompare(b.schedule.date) ||
-                    a.schedule.time.localeCompare(b.schedule.time),
-                )
-                .map((e) => (
-                  <article key={e.id}>
-                    <button
-                      className="learn-event-mini"
-                      onClick={() => setEventDetail(e.id)}
-                    >
-                      <span className="learn-date-chip">
-                        {new Date(e.schedule.date + "T12:00:00Z").getDate()}
-                        <small>
-                          {new Date(
-                            e.schedule.date + "T12:00:00Z",
-                          ).toLocaleDateString("pt-BR", { month: "short" })}
-                        </small>
-                      </span>
-                      <span>
-                        <strong>{e.title}</strong>
-                        <small>
-                          {e.schedule.time} · {e.schedule.format}
-                        </small>
-                      </span>
-                      <ArrowRight size={15} />
-                    </button>
-                  </article>
-                ))}
+                <span>{matched.length} conteúdos disponíveis</span>
+              </div>
+              <div className="learn-course-grid">{matched.map(tile)}</div>
+              {!matched.length && (
+                <Empty>Nenhum curso para estes filtros e perfil.</Empty>
+              )}
             </section>
-          </div>
+          )}
+          {contentType !== "Cursos" && (
+            <section className="academy-explore-section">
+              <div className="academy-section-heading">
+                <div>
+                  <Layers size={21} />
+                  <h2>Trilhas de aprendizagem</h2>
+                </div>
+                <span>{matchedTracks.length} jornadas disponíveis</span>
+              </div>
+              <div className="learn-track-grid">
+                {matchedTracks.map(trackTile)}
+              </div>
+              {!matchedTracks.length && (
+                <Empty>Nenhuma trilha para estes filtros e perfil.</Empty>
+              )}
+            </section>
+          )}
         </>
       )}
-      {tab === "Meu Aprendizado" && (
+      {!managementOpen && tab === "Meu Aprendizado" && (
         <>
-          <Hero
-            title="Sua jornada de conhecimento."
-            description={`${history.length} conclusões registradas · ${hours(history.reduce((n, x) => n + x.minutes, 0))} de aprendizagem.`}
-          />
+          <section className="academy-my-overview">
+            <div>
+              <Portrait
+                photo={me?.photo ?? ""}
+                name={me?.name ?? c.name}
+                className="size-16 rounded-full aspect-square"
+              />
+              <div>
+                <span className="learn-kicker">MEU APRENDIZADO</span>
+                <h2>{me?.name ?? c.name}</h2>
+                <p>
+                  {history.length} conclusões ·{" "}
+                  {hours(history.reduce((n, x) => n + x.minutes, 0))} de
+                  conhecimento construído.
+                </p>
+              </div>
+            </div>
+            <div className="academy-xp-summary">
+              <Star size={24} />
+              <strong>{myXP} XP</strong>
+              <span>
+                {myPosition
+                  ? `${myPosition}º no ranking do mês`
+                  : "Uma conquista a cada passo"}
+              </span>
+            </div>
+          </section>
           <div className="learn-toolbar">
             <PeriodSelect
               value={competence}
@@ -1102,14 +1028,16 @@ export function AcademyWorkspace({
               )}
             />
             <Stat label="Em andamento" value={ongoing.length} />
-            <Stat
-              label="Obrigações atrasadas"
-              value={
-                myAssignments.filter(
-                  (a) => domain.assignmentStatus(s, a, me!.id) === "Atrasado",
-                ).length
-              }
-            />
+            {c.contract !== "PJ" && (
+              <Stat
+                label="Obrigações atrasadas"
+                value={
+                  myAssignments.filter(
+                    (a) => domain.assignmentStatus(s, a, me!.id) === "Atrasado",
+                  ).length
+                }
+              />
+            )}
           </div>
           {myAssignments.length > 0 && (
             <section className="learn-panel">
@@ -1137,38 +1065,69 @@ export function AcademyWorkspace({
               ))}
             </section>
           )}
-          <Rail title="Cursos em andamento">
-            {ongoing.map((e) => (
-              <CourseTile
-                key={e.id}
-                data={e.snapshot}
-                percent={core.progress(e)}
-                click={() => setStudy({ enrollment: e.id })}
-              />
-            ))}
-          </Rail>
-          <section className="learn-panel">
-            <h2>Minhas trilhas</h2>
-            {myTracks.map((j) => {
-              const t = s.tracks.find((t) => t.id === j.track);
-              if (!t) return null;
-              const p = domain.trackProgress(s, t, me!.id);
-              return (
-                <button
-                  className="learn-learning-row"
-                  key={j.id}
-                  onClick={() => setTrackDetail(j.track)}
-                >
-                  <span>
-                    {j.title ?? t.name}
-                    <Meter value={p.percent} />
-                  </span>
-                  <strong>{p.percent}%</strong>
-                  <ArrowRight size={15} />
-                </button>
-              );
-            })}
-          </section>
+          {ongoing.length > 0 && (
+            <Rail title="Cursos em andamento">
+              {ongoing.map((e) => (
+                <CourseTile
+                  key={e.id}
+                  data={e.snapshot}
+                  percent={core.progress(e)}
+                  click={() => setStudy({ enrollment: e.id })}
+                />
+              ))}
+            </Rail>
+          )}
+          {myTracks.length > 0 && (
+            <section className="learn-panel">
+              <h2>Minhas trilhas</h2>
+              {myTracks.map((j) => {
+                const t = s.tracks.find((t) => t.id === j.track);
+                if (!t) return null;
+                const p = domain.trackProgress(s, t, me!.id);
+                return (
+                  <button
+                    className="learn-learning-row"
+                    key={j.id}
+                    onClick={() => setTrackDetail(j.track)}
+                  >
+                    <span>
+                      {j.title ?? t.name}
+                      <Meter value={p.percent} />
+                    </span>
+                    <strong>{p.percent}%</strong>
+                    <ArrowRight size={15} />
+                  </button>
+                );
+              })}
+            </section>
+          )}
+          {s.externalRequests.filter((r) => r.person === me?.id).length > 0 && (
+            <section className="learn-panel">
+              <h2>Solicitações de treinamentos externos</h2>
+              {s.externalRequests
+                .filter((r) => r.person === me?.id)
+                .map((r) => (
+                  <div key={r.id} className="learn-learning-row">
+                    <span>
+                      <strong>{r.title}</strong>
+                      <small>{r.history.at(-1)?.text}</small>
+                    </span>
+                    <State value={r.status} />
+                    {["Ajustes solicitados", "Rejeitado"].includes(
+                      r.status,
+                    ) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setExternal({ initial: r })}
+                      >
+                        Complementar
+                      </Button>
+                    )}
+                  </div>
+                ))}
+            </section>
+          )}
           <details className="learn-detail">
             <summary>
               Histórico de aprendizagem
@@ -1218,121 +1177,88 @@ export function AcademyWorkspace({
               )}
             </div>
           </details>
-          {s.externalRequests.filter((r) => r.person === me?.id).length > 0 && (
-            <section className="learn-panel">
-              <h2>Solicitações de treinamentos externos</h2>
-              {s.externalRequests
-                .filter((r) => r.person === me?.id)
-                .map((r) => (
-                  <div key={r.id} className="learn-learning-row">
+          <details className="learn-detail academy-achievements">
+            <summary>
+              <span>
+                <Medal size={20} />
+                Minhas conquistas{" "}
+                <small>
+                  {s.unlocks.filter((u) => u.person === me?.id).length} selos ·{" "}
+                  {ownAwards.length} certificados e registros
+                </small>
+              </span>
+              <ChevronDown size={17} />
+            </summary>
+            <div>
+              <section className="learn-section">
+                <h2>Sua coleção</h2>
+                <div className="learn-badge-grid">
+                  {s.badges
+                    .filter(
+                      (b) =>
+                        b.active ||
+                        s.unlocks.some(
+                          (u) => u.person === me?.id && u.badge.id === b.id,
+                        ),
+                    )
+                    .map((b) => {
+                      const unlocked = s.unlocks.find(
+                          (u) => u.person === me?.id && u.badge.id === b.id,
+                        ),
+                        progress = domain.badgeProgress(s, me?.id ?? "", b);
+                      return (
+                        <button
+                          key={b.id}
+                          className="learn-badge-card"
+                          onClick={() => setBadgeDetail(unlocked?.badge ?? b)}
+                        >
+                          <BadgeArt
+                            badge={unlocked?.badge ?? b}
+                            unlocked={!!unlocked}
+                          />
+                          <h3>{unlocked?.badge.name ?? b.name}</h3>
+                          <p>
+                            {unlocked
+                              ? "Conquistado em " + domain.when(unlocked.at)
+                              : `${Math.min(progress, b.target).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} / ${b.target}`}
+                          </p>
+                          {!unlocked && (
+                            <Meter value={(progress / b.target) * 100} />
+                          )}
+                        </button>
+                      );
+                    })}
+                </div>
+              </section>
+              <section className="learn-panel">
+                <h2>Certificados e comprovantes</h2>
+                {ownAwards.map((a) => (
+                  <button
+                    key={a.id}
+                    className="learn-learning-row"
+                    onClick={() => setArtifact(a)}
+                  >
+                    <GraduationCap size={22} />
                     <span>
-                      <strong>{r.title}</strong>
-                      <small>{r.history.at(-1)?.text}</small>
+                      <strong>{a.title}</strong>
+                      <small>
+                        {hours(a.minutes)} · {domain.when(a.issuedAt)}
+                      </small>
                     </span>
-                    <State value={r.status} />
-                    {["Ajustes solicitados", "Rejeitado"].includes(
-                      r.status,
-                    ) && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setExternal({ initial: r })}
-                      >
-                        Complementar
-                      </Button>
-                    )}
-                  </div>
+                    <Eye size={17} />
+                  </button>
                 ))}
-            </section>
-          )}
-        </>
-      )}
-      {tab === "Minhas Conquistas" && (
-        <>
-          <Hero
-            title="Conhecimento que vira conquista."
-            description="Cada passo amplia o que você pode construir."
-          />
-          <div className="learn-stats">
-            <Stat label="XP acumulado" value={myXP} icon={<Star />} />
-            <Stat
-              label="Selos conquistados"
-              value={s.unlocks.filter((u) => u.person === me?.id).length}
-              icon={<Medal />}
-            />
-            <Stat
-              label="Certificados e registros"
-              value={ownAwards.length}
-              icon={<GraduationCap />}
-            />
-          </div>
-          <section className="learn-section">
-            <h2>Sua coleção</h2>
-            <div className="learn-badge-grid">
-              {s.badges
-                .filter(
-                  (b) =>
-                    b.active ||
-                    s.unlocks.some(
-                      (u) => u.person === me?.id && u.badge.id === b.id,
-                    ),
-                )
-                .map((b) => {
-                  const unlocked = s.unlocks.find(
-                      (u) => u.person === me?.id && u.badge.id === b.id,
-                    ),
-                    progress = domain.badgeProgress(s, me?.id ?? "", b);
-                  return (
-                    <button
-                      key={b.id}
-                      className="learn-badge-card"
-                      onClick={() => setBadgeDetail(unlocked?.badge ?? b)}
-                    >
-                      <BadgeArt
-                        badge={unlocked?.badge ?? b}
-                        unlocked={!!unlocked}
-                      />
-                      <h3>{unlocked?.badge.name ?? b.name}</h3>
-                      <p>
-                        {unlocked
-                          ? "Conquistado em " + domain.when(unlocked.at)
-                          : `${Math.min(progress, b.target).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} / ${b.target}`}
-                      </p>
-                      {!unlocked && (
-                        <Meter value={(progress / b.target) * 100} />
-                      )}
-                    </button>
-                  );
-                })}
+                {!ownAwards.length && (
+                  <Empty>
+                    Os certificados aparecerão após as conclusões elegíveis.
+                  </Empty>
+                )}
+              </section>
             </div>
-          </section>
-          <section className="learn-panel">
-            <h2>Certificados e comprovantes</h2>
-            {ownAwards.map((a) => (
-              <button
-                key={a.id}
-                className="learn-learning-row"
-                onClick={() => setArtifact(a)}
-              >
-                <GraduationCap size={22} />
-                <span>
-                  <strong>{a.title}</strong>
-                  <small>
-                    {hours(a.minutes)} · {domain.when(a.issuedAt)}
-                  </small>
-                </span>
-                <Eye size={17} />
-              </button>
-            ))}
-            {!ownAwards.length && (
-              <Empty>
-                Os certificados aparecerão após as conclusões elegíveis.
-              </Empty>
-            )}
-          </section>
+          </details>
         </>
       )}
-      {tab === "Ranking de Aprendizagem" && (
+      {!managementOpen && tab === "Ranking" && (
         <>
           <Hero
             title="Hall do conhecimento."
@@ -1462,7 +1388,7 @@ export function AcademyWorkspace({
           )}
         </>
       )}
-      {tab === "Gestão Academy" && creator && (
+      {managementOpen && creator && (
         <>
           <div className="learn-management-nav">
             {[
@@ -1596,6 +1522,7 @@ export function AcademyWorkspace({
                   .filter(
                     (x) =>
                       author(x) &&
+                      !core.isScheduledContent(domain.courseData(x)) &&
                       domain
                         .courseData(x)
                         .title.toLowerCase()
@@ -2188,13 +2115,20 @@ export function AcademyWorkspace({
                   <p className="text-sm">{d.instructor}</p>
                   <div className="flex gap-2 flex-wrap mt-5">
                     <Button
-                      disabled={!store.ready}
+                      disabled={!store.ready || core.isScheduledContent(d)}
                       onClick={() => void learn(x.id)}
                     >
-                      {e ? "Continuar curso" : "Começar a aprender"}
+                      {core.isScheduledContent(d)
+                        ? "Registro histórico"
+                        : e
+                          ? "Continuar curso"
+                          : "Começar a aprender"}
                       <ArrowRight size={15} />
                     </Button>
-                    {author(x) && editMenu(x)}
+                    {managementOpen &&
+                      author(x) &&
+                      !core.isScheduledContent(d) &&
+                      editMenu(x)}
                   </div>
                 </div>
               </div>
@@ -2287,7 +2221,7 @@ export function AcademyWorkspace({
               )
             ) {
               setTrackEdit(undefined);
-              setTab("Gestão Academy");
+              setManagementOpen(true);
               setManagement("Trilhas");
             }
           }}
@@ -2334,7 +2268,8 @@ export function AcademyWorkspace({
                 {progress.ids.map((id, i) => {
                   const x = s.courses.find((x) => x.id === id),
                     e = domain.enrollmentFor(s, me.id, id),
-                    open = domain.stageAvailable(s, t, me.id, id);
+                    scheduled = core.isScheduledContent(x?.published),
+                    open = domain.stageAvailable(s, t, me.id, id) && !scheduled;
                   return (
                     <article
                       key={id}
@@ -2357,11 +2292,13 @@ export function AcademyWorkspace({
                         <p>
                           {e?.state === "Concluído"
                             ? "Concluído"
-                            : !open
-                              ? "Conclua a etapa anterior"
-                              : e
-                                ? "Em andamento"
-                                : "Disponível"}{" "}
+                            : scheduled
+                              ? "Registro anterior · consulte o histórico"
+                              : !open
+                                ? "Conclua a etapa anterior"
+                                : e
+                                  ? "Em andamento"
+                                  : "Disponível"}{" "}
                           · {x?.published ? hours(x.published.minutes) : ""}
                         </p>
                       </div>
@@ -2414,117 +2351,6 @@ export function AcademyWorkspace({
           }}
         />
       )}
-      {eventEdit !== undefined && manager && (
-        <EventForm
-          initial={eventEdit ?? undefined}
-          s={s}
-          error={store.error}
-          close={() => setEventEdit(undefined)}
-          save={async (e) => {
-            if (
-              await act(
-                (v) => domain.saveEvent(v, c, e),
-                "Evento salvo na agenda.",
-              )
-            )
-              setEventEdit(undefined);
-          }}
-        />
-      )}
-      {eventDetail &&
-        (() => {
-          const event = s.sessions.find((x) => x.id === eventDetail);
-          if (!event) return null;
-          return (
-            <Modal
-              title="Detalhes do treinamento"
-              close={() => setEventDetail(undefined)}
-              compact
-            >
-              <Hero
-                title={event.title}
-                description={
-                  event.description ??
-                  "Um encontro para compartilhar conhecimento."
-                }
-              />
-              <div className="learn-detail-meta">
-                <span>
-                  <CalendarDays size={16} />
-                  {domain.when(event.schedule.date)} · {event.schedule.time}
-                </span>
-                <span>
-                  <Clock size={16} />
-                  {hours(event.schedule.duration)}
-                </span>
-                <State value={event.schedule.format} />
-              </div>
-              <p>Instrutor: {event.instructor}</p>
-              <p>
-                {event.required && me?.contract !== "PJ"
-                  ? "Treinamento obrigatório para o público elegível."
-                  : "Participação opcional."}
-              </p>
-              {event.schedule.format === "Online" &&
-              core.safeUrl(event.schedule.location) ? (
-                <Button asChild>
-                  <a
-                    href={event.schedule.location}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Abrir link do encontro
-                    <Link2 size={15} />
-                  </a>
-                </Button>
-              ) : (
-                <p>Local: {event.schedule.location}</p>
-              )}
-              {event.materials.map((b) => (
-                <BlockView key={b.id} block={b} />
-              ))}
-              {manager && (
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEventDetail(undefined);
-                      setEventEdit(event);
-                    }}
-                  >
-                    <Pencil size={15} />
-                    Editar
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      ask(
-                        "Remover evento da agenda",
-                        "O histórico de conclusões do treinamento será preservado.",
-                        async () => {
-                          const ok = await act((v) => {
-                            domain.management(v, c);
-                            return {
-                              ...v,
-                              sessions: v.sessions.filter(
-                                (x) => x.id !== event.id,
-                              ),
-                            };
-                          });
-                          if (ok) setEventDetail(undefined);
-                          return ok;
-                        },
-                      )
-                    }
-                  >
-                    <Trash2 size={15} />
-                    Remover da agenda
-                  </Button>
-                </div>
-              )}
-            </Modal>
-          );
-        })()}
       {artifact && (
         <Modal
           title="Certificado demonstrativo"

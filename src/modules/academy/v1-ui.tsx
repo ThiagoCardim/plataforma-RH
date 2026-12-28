@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Modal } from "../onboarding/components";
 import { Cover, hours } from "./components";
-import type { Course, CourseData } from "./model";
+import { allLessons, type Course, type CourseData } from "./model";
 import type { BadgeRule } from "./v1-model";
 export { Modal };
 export function Hero({
@@ -164,12 +164,14 @@ export function CourseTile({
   percent,
   click,
   action,
+  summary = false,
 }: {
   course?: Course;
   data?: CourseData;
   percent?: number;
   click: () => void;
   action?: ReactNode;
+  summary?: boolean;
 }) {
   const d = data ?? course?.published ?? course?.draft;
   if (!d) return null;
@@ -183,6 +185,15 @@ export function CourseTile({
             <span>{hours(d.minutes)}</span>
           </div>
           <h3>{d.title}</h3>
+          {summary && (
+            <>
+              <p className="academy-course-description">{d.description}</p>
+              <span className="academy-course-lessons">
+                <BookOpen size={13} />
+                {allLessons(d).length} aulas · Curso
+              </span>
+            </>
+          )}
           <p>{d.instructor}</p>
           {percent !== undefined ? (
             <div className="mt-3">
