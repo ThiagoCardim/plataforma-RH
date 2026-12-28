@@ -568,7 +568,7 @@ export function SubmissionForm({
             s={s}
           />
         )}
-        {k !== "Publicação" && (
+        {k === "Experiência" && (
           <Checkbox
             label="Exibir também no mural cultural após aprovação"
             checked={p.onWall}

@@ -2,7 +2,6 @@
 import { useState } from "react";
 import {
   ArrowUpRight,
-  ArrowRight,
   Plus,
   Heart,
   Sparkles,
@@ -24,6 +23,7 @@ import {
   Shield,
   History,
   Quote,
+  Play,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +69,7 @@ import {
 } from "./hub-components";
 import { InstitutionForm, SubmissionForm, DecisionForm } from "./hub-forms";
 import "./hub.css";
+import "./simplified.css";
 const collections: Record<Collection, string> = {
   banners: "Banners",
   identity: "Essência",
@@ -90,6 +91,7 @@ export function CultureWorkspace({
   const local = useCultureHub(c, context, sharedKey),
     s = local.state;
   const [tab, setTab] = useState<Tab>("#SomosYouCon"),
+    [managementOpen, setManagementOpen] = useState(false),
     [manage, setManage] = useState("Conteúdos"),
     [collection, setCollection] = useState<Collection>("banners"),
     [institution, setInstitution] = useState<{
@@ -113,6 +115,10 @@ export function CultureWorkspace({
     [search, setSearch] = useState(""),
     [category, setCategory] = useState(""),
     [eventView, setEventView] = useState("Próximos"),
+    [agendaOpen, setAgendaOpen] = useState(false),
+    [eventSearch, setEventSearch] = useState(""),
+    [eventCategory, setEventCategory] = useState(""),
+    [feedKind, setFeedKind] = useState("Todos"),
     [historyId, setHistoryId] = useState<string | null>(null),
     [confirm, setConfirm] = useState<{
       title: string;
@@ -124,10 +130,12 @@ export function CultureWorkspace({
     [busy, setBusy] = useState(false);
   const switchTab = (v: Tab) => {
     setTab(v);
+    setManagementOpen(false);
     setOwn(false);
     setSearch("");
     setCategory("");
     setSavedOnly(false);
+    setFeedKind("Todos");
   };
   const openInstitution = (key: Collection, item?: Institution) => {
     local.clear();
@@ -138,7 +146,10 @@ export function CultureWorkspace({
     .sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
   const recognitions = publicRows.filter((p) => p.kind === "Reconhecimento");
   const wall = publicRows.filter(
-    (p) => p.kind === "Publicação" || p.published?.onWall,
+    (p) =>
+      p.kind === "Publicação" ||
+      p.kind === "Reconhecimento" ||
+      p.published?.onWall,
   );
   const active = <
     T extends { archived: boolean; audience: Parameters<typeof allowed>[2] },
@@ -157,25 +168,54 @@ export function CultureWorkspace({
   const upcoming = events.filter((e) => e.date >= today),
     values = active(s.values),
     currentBanner = active(s.banners).find(
-      (b) => b.id === `banner-${tabs.indexOf(tab)}`,
+      (b) =>
+        b.id ===
+        {
+          "#SomosYouCon": "banner-0",
+          "Nossa Essência": "banner-1",
+          "Nossa Jornada": "banner-4",
+        }[tab],
     ),
     ownRows = s.posts
       .filter((p) => p.author === c.user)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const practiceBanner = active(s.banners).find((b) => b.id === "banner-2"),
+    recognitionBanner = active(s.banners).find((b) => b.id === "banner-3"),
+    agendaBanner = active(s.banners).find((b) => b.id === "banner-5");
+  const eventNeedle = eventSearch.toLocaleLowerCase("pt-BR");
+  const filteredEvents = events.filter(
+    (e) =>
+      (eventView === "Próximos" ? e.date >= today : e.date < today) &&
+      (!eventCategory || e.category === eventCategory) &&
+      (!eventNeedle ||
+        (e.title + " " + e.body)
+          .toLocaleLowerCase("pt-BR")
+          .includes(eventNeedle)),
+  );
+  const albums = active(s.albums),
+    milestones = active(s.milestones);
+  const memoriesVideo = [
+    ...milestones,
+    ...events.filter((e) => e.date < today),
+  ].filter((x) => x.video);
   const saved = s.saved.find((x) => x.user === c.user)?.ids ?? [],
     needle = search.toLocaleLowerCase("pt-BR");
   const matched = (p: Submission) => {
     const d = p.published ?? p.draft;
     return (
+      (feedKind === "Todos" ||
+        (feedKind === "Reconhecimentos"
+          ? p.kind === "Reconhecimento"
+          : p.kind !== "Reconhecimento")) &&
       (!needle ||
         (d.title + " " + d.body).toLocaleLowerCase("pt-BR").includes(needle)) &&
       (!category || d.category === category) &&
       (!savedOnly || saved.includes(p.id))
     );
   };
-  const visibleCards = (posts: Submission[]) =>
+  const visibleCards = (posts: Submission[], filter = true) =>
     posts
-      .filter(matched)
+      .filter((p) => !filter || matched(p))
       .map((p) => (
         <PostCard
           key={p.id}
@@ -193,7 +233,10 @@ export function CultureWorkspace({
       <button
         className="culture-event"
         key={e.id}
-        onClick={() => setEventId(e.id)}
+        onClick={() => {
+          setAgendaOpen(false);
+          setEventId(e.id);
+        }}
       >
         <div className="culture-calendar-date">
           <span>
@@ -219,7 +262,7 @@ export function CultureWorkspace({
       </button>
     );
   };
-  const toolbar = (recognition = false) => (
+  const toolbar = () => (
     <div className="culture-toolbar">
       <div className="culture-search">
         <Search size={16} />
@@ -237,18 +280,24 @@ export function CultureWorkspace({
         </summary>
         <div>
           <Pick
+            label="Conteúdo do mural"
+            value={feedKind}
+            onChange={setFeedKind}
+            options={[
+              { id: "Todos", name: "Histórias e atitudes" },
+              { id: "Publicações", name: "Publicações e experiências" },
+              { id: "Reconhecimentos", name: "Atitudes que Inspiram" },
+            ]}
+          />
+          <Pick
             label="Categoria"
             value={category}
             onChange={setCategory}
             options={[
               { id: "", name: "Todas as categorias" },
-              ...[
-                ...new Set(
-                  (recognition ? recognitions : wall).map(
-                    (p) => p.published!.category,
-                  ),
-                ),
-              ].map((id) => ({ id, name: id })),
+              ...[...new Set(wall.map((p) => p.published!.category))].map(
+                (id) => ({ id, name: id }),
+              ),
             ]}
           />
           <Button
@@ -257,6 +306,7 @@ export function CultureWorkspace({
               setCategory("");
               setSearch("");
               setSavedOnly(false);
+              setFeedKind("Todos");
             }}
           >
             Limpar filtros
@@ -335,43 +385,36 @@ export function CultureWorkspace({
       </p>
     );
   return (
-    <div className="culture-hub">
+    <div className="culture-hub culture-simplified">
       <header className="culture-page-header">
         <div>
           <h1 className="page-title">Cultura YouCon</h1>
           <p>Quem somos. O que vivemos. O que construímos juntos.</p>
         </div>
-        {tab !== "Gestão de Cultura" && (
+        {admin(c) && (
           <Button
+            variant="outline"
+            aria-pressed={managementOpen}
             onClick={() => {
+              setManagementOpen(!managementOpen);
               local.clear();
-              setCompose({
-                kind:
-                  tab === "Atitudes que Inspiram"
-                    ? "Reconhecimento"
-                    : "Publicação",
-              });
             }}
           >
-            <Plus size={17} />
-            {tab === "Atitudes que Inspiram"
-              ? "Reconhecer uma atitude"
-              : "Compartilhar história"}
+            <Settings size={16} />
+            {managementOpen ? "Voltar à Cultura" : "Gerenciar Cultura"}
           </Button>
         )}
       </header>
       <nav className="culture-tabs" aria-label="Navegação da Cultura">
-        {tabs
-          .filter((t) => t !== "Gestão de Cultura" || admin(c))
-          .map((t) => (
-            <button
-              key={t}
-              onClick={() => switchTab(t)}
-              aria-current={tab === t ? "page" : undefined}
-            >
-              {t === "Gestão de Cultura" && <Settings size={14} />} {t}
-            </button>
-          ))}
+        {tabs.map((t) => (
+          <button
+            key={t}
+            onClick={() => switchTab(t)}
+            aria-current={!managementOpen && tab === t ? "page" : undefined}
+          >
+            {t}
+          </button>
+        ))}
       </nav>
       <p className="culture-demo">
         <span />
@@ -389,301 +432,264 @@ export function CultureWorkspace({
           {local.error}
         </div>
       )}
-      {tab === "#SomosYouCon" && (
+      {!managementOpen && tab === "#SomosYouCon" && (
         <>
-          <Intro
-            banner={currentBanner}
-            people={s.people.filter((p) => p.active)}
-          />
-          <div className="culture-editorial-nav">
-            {(
-              ["Nossa Essência", "Cultura na Prática", "Nossa Jornada"] as Tab[]
-            ).map((t, i) => (
-              <button key={t} onClick={() => switchTab(t)}>
-                <span>0{i + 1}</span>
-                <strong>{t}</strong>
-                <ArrowUpRight size={19} />
-              </button>
-            ))}
-          </div>
-          {toolbar()}
-          {own ? (
-            requests()
-          ) : (
-            <div className="culture-home-layout">
-              <section>
-                <div className="culture-section-head">
-                  <div>
-                    <span className="culture-kicker">CULTURA QUE SE VIVE</span>
-                    <h2>Acontece na YouCon</h2>
-                  </div>
-                  <span>{wall.filter(matched).length} histórias</span>
-                </div>
-                <div className="culture-wall">{visibleCards(wall)}</div>
-                {!wall.filter(matched).length && (
-                  <Empty>Nenhuma história publicada para esta consulta.</Empty>
-                )}
-              </section>
-              <aside className="culture-home-aside">
-                <section className="culture-aside-recognition">
-                  <Heart size={26} />
-                  <span className="culture-kicker">ATITUDES QUE INSPIRAM</span>
-                  <h3>Reconhecer também é conectar.</h3>
-                  {recognitions.slice(0, 2).map((p) => (
-                    <button key={p.id} onClick={() => setDetail(p.id)}>
-                      <Photo
-                        p={s.people.find(
-                          (x) => x.id === p.published?.recipient,
-                        )}
-                      />
-                      <div>
-                        <strong>
-                          {
-                            s.people.find(
-                              (x) => x.id === p.published?.recipient,
-                            )?.name
-                          }
-                        </strong>
-                        <span>{p.published?.category}</span>
-                      </div>
-                      <ArrowUpRight size={16} />
-                    </button>
-                  ))}
-                  <Button
-                    variant="outline"
-                    onClick={() => switchTab("Atitudes que Inspiram")}
-                  >
-                    Conhecer atitudes <ArrowRight size={16} />
-                  </Button>
-                </section>
-                <section className="culture-aside-agenda">
-                  <div className="culture-section-head">
-                    <h3>Vem por aí</h3>
-                    <CalendarDays size={19} />
-                  </div>
-                  {upcoming.slice(0, 2).map((e) => (
-                    <button key={e.id} onClick={() => setEventId(e.id)}>
-                      <b>{new Date(e.date + "T12:00:00Z").getDate()}</b>
-                      <div>
-                        <strong>{e.title}</strong>
-                        <span>
-                          {dateLabel(e.date)} · {e.time}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                  {!upcoming.length && <p>Nenhum evento próximo publicado.</p>}
-                  <button
-                    className="culture-text-action"
-                    onClick={() => switchTab("Rituais e Eventos")}
-                  >
-                    Explorar agenda <ArrowRight size={16} />
-                  </button>
-                </section>
-                {active(s.phrases)
-                  .slice(0, 1)
-                  .map((p) => (
-                    <blockquote className="culture-quote" key={p.id}>
-                      <Quote size={25} />
-                      <p>{p.title}</p>
-                      <cite>{p.body}</cite>
-                    </blockquote>
-                  ))}
-                <section className="culture-memory-peek">
-                  <MediaView file={active(s.albums)[0]?.image} />
-                  <button onClick={() => switchTab("Nossa Jornada")}>
-                    Memórias que ficam <ArrowUpRight size={18} />
-                  </button>
-                </section>
-              </aside>
-            </div>
+          {!own && (
+            <>
+              <Intro
+                banner={currentBanner}
+                people={s.people.filter((p) => p.active)}
+              />
+              {active(s.phrases)
+                .slice(0, 1)
+                .map((p) => (
+                  <blockquote className="culture-inspiration" key={p.id}>
+                    <Quote size={18} />
+                    <p>{p.title}</p>
+                    <cite>{p.body}</cite>
+                  </blockquote>
+                ))}
+            </>
           )}
-        </>
-      )}
-      {tab === "Nossa Essência" && (
-        <>
-          <Intro banner={currentBanner} small />
-          <div className="culture-essence-grid">
-            {active(s.identity).map((m, i) => (
-              <Editorial key={m.id} m={m} index={i} />
-            ))}
-          </div>
-          <section>
-            <div className="culture-section-head">
-              <div>
-                <span className="culture-kicker">NOSSO JEITO DE CONSTRUIR</span>
-                <h2>Valores que nos conectam</h2>
-              </div>
-            </div>
-            <div className="culture-values-grid">
-              {values.map((v, i) => (
-                <button
-                  className="culture-value-tile"
-                  key={v.id}
-                  onClick={() => {
-                    switchTab("Cultura na Prática");
-                    setCategory(v.id);
-                  }}
-                >
-                  <span className="culture-value-no">0{i + 1}</span>
-                  <Symbol name={v.symbol} size={36} />
-                  <h3>{v.title}</h3>
-                  <p>{v.body}</p>
-                  <span>
-                    Conhecer na prática <ArrowUpRight size={16} />
-                  </span>
-                  {v.demo && <small>Valor demonstrativo</small>}
-                </button>
-              ))}
-            </div>
-          </section>
-        </>
-      )}
-      {tab === "Cultura na Prática" && (
-        <>
-          <Intro banner={currentBanner} small />
-          <div
-            className="culture-value-tabs"
-            aria-label="Selecionar valor cultural"
-          >
-            {values.map((v) => (
-              <button
-                aria-pressed={(category || values[0]?.id) === v.id}
-                key={v.id}
-                onClick={() => setCategory(v.id)}
-              >
-                <Symbol name={v.symbol} size={18} />
-                {v.title}
-              </button>
-            ))}
-          </div>
-          {values
-            .filter((v) => v.id === (category || values[0]?.id))
-            .map((v) => (
-              <section key={v.id} className="culture-practice">
-                <header>
-                  <span className="culture-value-emblem">
-                    <Symbol name={v.symbol} size={45} />
-                  </span>
-                  <div>
-                    <span className="culture-kicker">
-                      DO PROPÓSITO À PRÁTICA
-                    </span>
-                    <h2>{v.title}</h2>
-                    <p>{v.body}</p>
-                    {v.demo && (
-                      <small>
-                        Conteúdo demonstrativo · valor oficial pendente de
-                        cadastro
-                      </small>
-                    )}
-                  </div>
-                </header>
-                {v.image && <MediaView file={v.image} />}
-                <div className="culture-behaviors">
-                  <article>
-                    <Check size={22} />
-                    <h3>Vivemos esse valor quando…</h3>
-                    <ul>
-                      {v.positive.map((t, i) => (
-                        <li key={i}>{t}</li>
-                      ))}
-                    </ul>
-                  </article>
-                  <article>
-                    <CompassIcon />
-                    <h3>O que precisamos transformar</h3>
-                    <ul>
-                      {v.incompatible.map((t, i) => (
-                        <li key={i}>{t}</li>
-                      ))}
-                    </ul>
-                  </article>
+          <div className="culture-home-layout culture-social-layout">
+            <section className="culture-main-feed" aria-label="Mural cultural">
+              <div className="culture-feed-heading">
+                <div>
+                  <span className="culture-kicker">CULTURA QUE SE VIVE</span>
+                  <h2>
+                    {feedKind === "Reconhecimentos"
+                      ? (recognitionBanner?.title ?? "Atitudes que Inspiram")
+                      : "Acontece na YouCon"}
+                  </h2>
                 </div>
-                <section className="culture-real-examples">
-                  <span className="culture-kicker">
-                    GANHA VIDA NO DIA A DIA
-                  </span>
-                  <h3>Exemplos que aproximam</h3>
-                  {v.examples.map((text, i) => (
-                    <p key={i}>{text}</p>
-                  ))}
-                  {v.video && <MediaView file={v.video} />}
+                <div className="culture-feed-actions">
                   <Button
                     onClick={() => {
                       local.clear();
-                      setCompose({ kind: "Experiência", value: v.id });
+                      setCompose({ kind: "Publicação" });
                     }}
                   >
                     <Plus size={16} />
-                    Compartilhar minha experiência
+                    Compartilhar história
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      local.clear();
+                      setCompose({ kind: "Reconhecimento" });
+                    }}
+                  >
+                    <Heart size={16} />
+                    Reconhecer profissional
+                  </Button>
+                </div>
+              </div>
+              {toolbar()}
+              {own ? (
+                requests()
+              ) : (
+                <>
+                  <div className="culture-feed-count">
+                    <span>
+                      {wall.filter(matched).length} histórias e atitudes ·{" "}
+                      {recognitions.length} reconhecimentos
+                    </span>
+                    {feedKind === "Reconhecimentos" &&
+                      recognitionBanner?.body && (
+                        <p>{recognitionBanner.body}</p>
+                      )}
+                  </div>
+                  <div className="culture-wall">{visibleCards(wall)}</div>
+                  {!wall.filter(matched).length && (
+                    <Empty>
+                      Nenhuma publicação nesta consulta. Compartilhe uma
+                      história ou reconheça uma atitude.
+                    </Empty>
+                  )}
+                </>
+              )}
+            </section>
+            {!own && (
+              <aside className="culture-home-aside culture-social-aside">
+                <section className="culture-upcoming">
+                  <header>
+                    <CalendarDays size={22} />
+                    <span className="culture-kicker">
+                      ENCONTROS QUE CONECTAM
+                    </span>
+                    <h3>Vem por aí</h3>
+                  </header>
+                  {upcoming.slice(0, 3).map((e) => (
+                    <button key={e.id} onClick={() => setEventId(e.id)}>
+                      <span className="culture-upcoming-date">
+                        <b>{new Date(e.date + "T12:00:00Z").getDate()}</b>
+                        <small>
+                          {new Date(e.date + "T12:00:00Z")
+                            .toLocaleDateString("pt-BR", { month: "short" })
+                            .replace(".", "")}
+                        </small>
+                      </span>
+                      <span>
+                        <strong>{e.title}</strong>
+                        <small>
+                          {e.time} ·{" "}
+                          {e.location.startsWith("https:")
+                            ? "Online"
+                            : e.location}
+                        </small>
+                      </span>
+                      <ChevronDown size={15} />
+                    </button>
+                  ))}
+                  {!upcoming.length && <p>Nenhum próximo evento publicado.</p>}
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setEventView("Próximos");
+                      setAgendaOpen(true);
+                    }}
+                  >
+                    Ver agenda cultural <ArrowUpRight size={15} />
                   </Button>
                 </section>
-                <div className="culture-wall">
-                  {visibleCards(
-                    publicRows.filter(
-                      (p) =>
-                        p.kind === "Experiência" && p.published?.value === v.id,
-                    ),
-                  )}
-                </div>
-              </section>
+              </aside>
+            )}
+          </div>
+        </>
+      )}
+      {!managementOpen && tab === "Nossa Essência" && (
+        <>
+          <header className="culture-page-intro">
+            <span className="culture-kicker">
+              {currentBanner?.kicker ?? "NOSSA ESSÊNCIA"}
+            </span>
+            <h2>{currentBanner?.title ?? "O que nos conecta"}</h2>
+            <p>{currentBanner?.body}</p>
+          </header>
+          <div className="culture-essence-grid culture-essence-editorial">
+            {active(s.identity).map((m, i) => (
+              <Editorial
+                key={m.id}
+                m={
+                  i === 0 ? { ...m, image: m.image ?? currentBanner?.image } : m
+                }
+                index={i}
+              />
             ))}
-          {!values.length && (
-            <Empty>
-              Os valores culturais serão disponibilizados após o cadastro
-              institucional.
-            </Empty>
-          )}
+          </div>
+          <section className="culture-values-stories">
+            <header className="culture-section-head">
+              <div>
+                <span className="culture-kicker">VALORES QUE GANHAM VIDA</span>
+                <h2>{practiceBanner?.title ?? "Nosso jeito de construir"}</h2>
+                <p>{practiceBanner?.body}</p>
+              </div>
+            </header>
+            {values.map((v, i) => (
+              <details key={v.id} className="culture-value-story">
+                <summary>
+                  <span className="culture-value-emblem">
+                    <Symbol name={v.symbol} size={26} />
+                  </span>
+                  <div>
+                    <span className="culture-kicker">
+                      {String(i + 1).padStart(2, "0")} /{" "}
+                      {v.demo ? "VALOR DEMONSTRATIVO" : "NOSSO VALOR"}
+                    </span>
+                    <h3>{v.title}</h3>
+                    <p>{v.body}</p>
+                  </div>
+                  <ChevronDown size={21} />
+                </summary>
+                <div className="culture-value-content">
+                  {v.image && <MediaView file={v.image} />}
+                  <div className="culture-behaviors">
+                    <article>
+                      <Check size={20} />
+                      <h3>Comportamentos esperados</h3>
+                      <ul>
+                        {v.positive.map((t, n) => (
+                          <li key={n}>{t}</li>
+                        ))}
+                      </ul>
+                    </article>
+                    <article>
+                      <CompassIcon />
+                      <h3>Comportamentos incompatíveis</h3>
+                      <ul>
+                        {v.incompatible.map((t, n) => (
+                          <li key={n}>{t}</li>
+                        ))}
+                      </ul>
+                    </article>
+                  </div>
+                  <section className="culture-value-examples">
+                    <span className="culture-kicker">NO DIA A DIA</span>
+                    <h3>Exemplos que aproximam</h3>
+                    {v.examples.map((t, n) => (
+                      <p key={n}>{t}</p>
+                    ))}
+                    {v.video && <MediaView file={v.video} />}
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        local.clear();
+                        setCompose({ kind: "Experiência", value: v.id });
+                      }}
+                    >
+                      <Plus size={16} />
+                      Compartilhar minha experiência
+                    </Button>
+                  </section>
+                  <div className="culture-wall">
+                    {visibleCards(
+                      publicRows.filter(
+                        (p) =>
+                          p.kind === "Experiência" &&
+                          p.published?.value === v.id,
+                      ),
+                      false,
+                    )}
+                  </div>
+                </div>
+              </details>
+            ))}
+            {!values.length && (
+              <Empty>
+                Os valores culturais serão disponibilizados após o cadastro
+                institucional.
+              </Empty>
+            )}
+          </section>
         </>
       )}
-      {tab === "Atitudes que Inspiram" && (
+      {!managementOpen && tab === "Nossa Jornada" && (
         <>
-          <Intro banner={currentBanner} small />
-          {toolbar(true)}
-          {own ? (
-            requests()
-          ) : (
-            <>
-              <div className="culture-section-head">
-                <h2>O reconhecimento começa com um olhar.</h2>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    local.clear();
-                    setCompose({ kind: "Reconhecimento" });
-                  }}
-                >
-                  <Plus size={16} />
-                  Reconhecer
-                </Button>
-              </div>
-              <div className="culture-recognition-grid">
-                {visibleCards(recognitions)}
-              </div>
-              {!recognitions.filter(matched).length && (
-                <Empty>
-                  A próxima atitude que inspira pode ser reconhecida por você.
-                </Empty>
-              )}
-            </>
-          )}
-        </>
-      )}
-      {tab === "Nossa Jornada" && (
-        <>
-          <Intro banner={currentBanner} small />
-          <div className="culture-journey-layout">
+          <section className="culture-journey-cover">
+            <MediaView
+              file={
+                currentBanner?.image ?? albums[0]?.image ?? milestones[0]?.image
+              }
+            />
+            <div>
+              <span className="culture-kicker">
+                {currentBanner?.kicker ?? "NOSSA JORNADA"}
+              </span>
+              <h2>
+                {currentBanner?.title ?? "Uma história feita de pessoas."}
+              </h2>
+              <p>{currentBanner?.body}</p>
+            </div>
+          </section>
+          <div className="culture-journey-layout culture-memories-layout">
             <section className="culture-timeline">
               <div className="culture-section-head">
                 <div>
-                  <span className="culture-kicker">
-                    NOSSA HISTÓRIA, NOSSAS PESSOAS
-                  </span>
+                  <span className="culture-kicker">HISTÓRIA EM MOVIMENTO</span>
                   <h2>Cada capítulo importa.</h2>
                 </div>
               </div>
-              {active(s.milestones).map((m, i) => (
+              {milestones.map((m, i) => (
                 <article key={m.id}>
                   <span className="culture-timeline-dot" />
                   <span className="culture-kicker">
@@ -697,7 +703,17 @@ export function CultureWorkspace({
                     </summary>
                     <p>{m.body}</p>
                     {m.image && <MediaView file={m.image} />}{" "}
-                    {m.video && <MediaView file={m.video} />}
+                    {m.video && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          setLightbox({ files: [m.video!], index: 0 })
+                        }
+                      >
+                        <Play size={16} />
+                        Assistir registro
+                      </Button>
+                    )}
                     <div className="culture-timeline-photos">
                       {m.photos.map((f, n) => (
                         <button
@@ -722,7 +738,7 @@ export function CultureWorkspace({
                   </span>
                 </article>
               ))}
-              {!active(s.milestones).length && (
+              {!milestones.length && (
                 <Empty>
                   Nossa história está pronta para receber novos registros.
                 </Empty>
@@ -731,15 +747,13 @@ export function CultureWorkspace({
             <section className="culture-albums">
               <div className="culture-section-head">
                 <div>
-                  <span className="culture-kicker">
-                    MEMÓRIAS COMPARTILHADAS
-                  </span>
+                  <span className="culture-kicker">FOTOGRAFIAS E MEMÓRIAS</span>
                   <h2>Momentos que ficam</h2>
                 </div>
-                <ImageIcon size={24} />
+                <ImageIcon size={23} />
               </div>
-              <div>
-                {active(s.albums).map((a) => (
+              <div className="culture-album-grid">
+                {albums.map((a) => (
                   <button
                     className="culture-album"
                     key={a.id}
@@ -767,89 +781,53 @@ export function CultureWorkspace({
                   </button>
                 ))}
               </div>
-              {!active(s.albums).length && (
+              {!albums.length && (
                 <Empty>As memórias publicadas aparecerão aqui.</Empty>
+              )}
+              {!!memoriesVideo.length && (
+                <section className="culture-video-memories">
+                  <h3>Nossa história em vídeo</h3>
+                  <div>
+                    {memoriesVideo.map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() =>
+                          setLightbox({ files: [m.video!], index: 0 })
+                        }
+                      >
+                        <span>
+                          <Play size={22} />
+                        </span>
+                        <strong>{m.title}</strong>
+                        <small>{dateLabel(m.date)}</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               )}
             </section>
           </div>
-        </>
-      )}
-      {tab === "Rituais e Eventos" && (
-        <>
-          <Intro banner={currentBanner} small />
-          <div className="culture-toolbar">
-            <div className="culture-segment">
-              {["Próximos", "Anteriores"].map((t) => (
-                <button
-                  key={t}
-                  aria-pressed={eventView === t}
-                  onClick={() => setEventView(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <details className="culture-filter">
-              <summary>
-                <Filter size={15} />
-                Filtros
-              </summary>
-              <div>
-                <Field
-                  label="Buscar evento"
-                  value={search}
-                  onChange={setSearch}
-                />
-                <Pick
-                  label="Categoria do evento"
-                  value={category}
-                  onChange={setCategory}
-                  options={[
-                    { id: "", name: "Todas as categorias" },
-                    ...[...new Set(events.map((e) => e.category))].map(
-                      (id) => ({ id, name: id }),
-                    ),
-                  ]}
-                />
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setSearch("");
-                    setCategory("");
-                  }}
-                >
-                  Limpar filtros
-                </Button>
+          {!!events.filter((e) => e.date < today).length && (
+            <section className="culture-event-memories">
+              <div className="culture-section-head">
+                <div>
+                  <span className="culture-kicker">
+                    ENCONTROS DA NOSSA HISTÓRIA
+                  </span>
+                  <h2>Eventos e confraternizações</h2>
+                </div>
               </div>
-            </details>
-          </div>
-          <div className="culture-event-list">
-            {events
-              .filter(
-                (e) =>
-                  (eventView === "Próximos"
-                    ? e.date >= today
-                    : e.date < today) &&
-                  (!category || e.category === category) &&
-                  (!needle ||
-                    (e.title + " " + e.body)
-                      .toLocaleLowerCase("pt-BR")
-                      .includes(needle)),
-              )
-              .map(eventCard)}
-          </div>
-          {!events.some(
-            (e) =>
-              (eventView === "Próximos" ? e.date >= today : e.date < today) &&
-              (!category || e.category === category) &&
-              (!needle ||
-                (e.title + " " + e.body)
-                  .toLocaleLowerCase("pt-BR")
-                  .includes(needle)),
-          ) && <Empty>Nenhum evento publicado nesta consulta.</Empty>}
+              <div>
+                {[...events]
+                  .reverse()
+                  .filter((e) => e.date < today)
+                  .map(eventCard)}
+              </div>
+            </section>
+          )}
         </>
       )}
-      {tab === "Gestão de Cultura" && admin(c) && (
+      {managementOpen && admin(c) && (
         <section className="culture-management">
           <header className="culture-management-header">
             <div>
@@ -1264,6 +1242,72 @@ export function CultureWorkspace({
           close={() => setDetail(null)}
         />
       )}
+      {agendaOpen && (
+        <Modal
+          title="Agenda cultural"
+          close={() => setAgendaOpen(false)}
+          compact
+        >
+          <div className="culture-agenda-panel">
+            <header>
+              <h3>{agendaBanner?.title ?? "Momentos que aproximam"}</h3>
+              <p>{agendaBanner?.body}</p>
+            </header>
+            <div className="culture-toolbar">
+              <div className="culture-segment">
+                {["Próximos", "Anteriores"].map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={eventView === t}
+                    onClick={() => setEventView(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <details className="culture-filter">
+                <summary>
+                  <Filter size={15} />
+                  Filtros
+                </summary>
+                <div>
+                  <Field
+                    label="Buscar evento"
+                    value={eventSearch}
+                    onChange={setEventSearch}
+                  />
+                  <Pick
+                    label="Categoria do evento"
+                    value={eventCategory}
+                    onChange={setEventCategory}
+                    options={[
+                      { id: "", name: "Todas as categorias" },
+                      ...[...new Set(events.map((e) => e.category))].map(
+                        (id) => ({ id, name: id }),
+                      ),
+                    ]}
+                  />
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setEventSearch("");
+                      setEventCategory("");
+                    }}
+                  >
+                    Limpar filtros
+                  </Button>
+                </div>
+              </details>
+            </div>
+            <div className="culture-event-list">
+              {filteredEvents.map(eventCard)}
+            </div>
+            {!filteredEvents.length && (
+              <Empty>Nenhum evento publicado nesta consulta.</Empty>
+            )}
+          </div>
+        </Modal>
+      )}
       {eventId &&
         (() => {
           const e = events.find((e) => e.id === eventId);
@@ -1292,6 +1336,16 @@ export function CultureWorkspace({
                   </p>
                 )}
                 {e.extra && <p>{e.extra}</p>}
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setEventId(null);
+                    setAgendaOpen(true);
+                  }}
+                >
+                  <CalendarDays size={16} />
+                  Ver agenda cultural
+                </Button>
                 {e.video && <MediaView file={e.video} />}{" "}
                 {active(s.albums)
                   .filter((a) => a.event === e.id && a.photos.length)

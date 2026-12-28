@@ -12,12 +12,17 @@ import type { CultureState } from "./model";
 export const tabs = [
   "#SomosYouCon",
   "Nossa Essência",
+  "Nossa Jornada",
+] as const;
+// Stable content slots preserve every previously edited banner, independent of navigation.
+const bannerSections = [
+  "#SomosYouCon",
+  "Nossa Essência",
   "Cultura na Prática",
   "Atitudes que Inspiram",
   "Nossa Jornada",
   "Rituais e Eventos",
-  "Gestão de Cultura",
-] as const;
+];
 export type Tab = (typeof tabs)[number];
 export const statuses = [
   "Rascunho",
@@ -711,7 +716,7 @@ export function initialHub(c: Scope, legacy?: CultureState): Hub {
     people: [],
     sectors: [],
     legacy,
-    banners: tabs.slice(0, 6).map((t, i) => ({
+    banners: bannerSections.map((t, i) => ({
       ...base(
         `banner-${i}`,
         [
