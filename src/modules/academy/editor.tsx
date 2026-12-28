@@ -10,6 +10,7 @@ import {
   type Module,
   defaultCertificate,
   kinds,
+  learningKinds,
   documents,
 } from "./model";
 import { type Contract, uid } from "../career/model";
@@ -278,7 +279,7 @@ export function CourseEditor({
                       : undefined,
                 })
               }
-              options={options(kinds)}
+              options={options(v1 ? learningKinds : kinds)}
             />
             <Pick
               label="Categoria do conteúdo"
@@ -504,7 +505,7 @@ export function CourseEditor({
               </p>
             </section>
           )}
-          {d.live && (
+          {!v1 && d.live && (
             <section className="space-y-4 rounded-xl border p-4">
               <h3 className="font-semibold">
                 Treinamento ao vivo · horário de Brasília

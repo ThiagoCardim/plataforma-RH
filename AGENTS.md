@@ -28,6 +28,8 @@ Nenhuma escrita, alteração de schema, Auth, RLS, Storage, grants ou configura�
 
 Por orientação mais recente do usuário, seguir o fluxo confirmado na publicação do Hall (execução `49907070750`, revisão `0e217ba827a104e4c692c17596b8a1d42c95499f`): implementar o escopo pedido, validar, publicar no domínio principal e avisar quando estiver disponível. Esta autorização permanente substitui a metodologia anterior de manter alterações locais até nova solicitação de publicação e prevalece sobre restrições de publicação de etapas históricas. Um pedido específico de não publicar, de somente avaliar ou de usar homologação prevalece sobre este padrão.
 
+A orientação foi expressamente reafirmada pelo usuário ao pedir para voltar à configuração de atualizar e já enviar o link. Essa retomada autoriza a publicação da simplificação da Academy já validada e substitui a restrição de produção específica daquele pedido anterior. Manter o fluxo automático no domínio principal nas próximas implementações, salvo nova restrição expressa. Usar GitHub Actions e o publicador restrito existentes; a conexão do aplicativo Hostinger no chat não é um requisito para esse caminho de deploy. Continuam vedadas alterações não autorizadas no Supabase, autenticação, permissões ou infraestrutura.
+
 - Implementar exclusivamente o escopo solicitado.
 - Reutilizar os componentes e padrões existentes.
 - Evitar revisões amplas, refatorações não solicitadas e explorações desnecessárias.

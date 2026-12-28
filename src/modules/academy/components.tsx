@@ -113,6 +113,7 @@ export function Cover({
         YOUCON ACADEMY
       </div>
       <p
+        style={{ color: "#fff" }}
         className={`absolute bottom-5 left-5 right-20 font-semibold leading-tight text-white ${large ? "text-3xl" : "text-lg"}`}
       >
         {title}

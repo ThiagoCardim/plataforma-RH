@@ -236,6 +236,7 @@ export function TrackForm({
                   (x) =>
                     x.published &&
                     x.state !== "Arquivado" &&
+                    !core.isScheduledContent(x.published) &&
                     !t.courseIds.includes(x.id),
                 )
                 .map((x) => ({ id: x.id, name: x.published!.title })),
@@ -324,7 +325,12 @@ export function AssignmentForm({
               { id: "", name: "Selecione" },
               ...(kind === "course"
                 ? s.courses
-                    .filter((x) => x.published && x.state !== "Arquivado")
+                    .filter(
+                      (x) =>
+                        x.published &&
+                        x.state !== "Arquivado" &&
+                        !core.isScheduledContent(x.published),
+                    )
                     .map((x) => ({ id: x.id, name: x.published!.title }))
                 : s.tracks
                     .filter((t) => t.state === "Publicada")
@@ -492,198 +498,6 @@ export function ExternalForm({
         <Button type="submit">
           <Save size={15} />
           Enviar para análise
-        </Button>
-      </form>
-    </Modal>
-  );
-}
-export function EventForm({
-  initial,
-  s,
-  save,
-  error,
-  close,
-}: {
-  initial?: core.Session;
-  s: V1State;
-  save: (v: core.Session) => void;
-  error: string;
-  close: () => void;
-}) {
-  const [v, set] = useState<core.Session>(
-    () =>
-      initial ?? {
-        id: uid(),
-        course: "",
-        version: 1,
-        title: "",
-        description: "",
-        instructor: "",
-        schedule: {
-          date: dateNow(),
-          time: "14:00",
-          duration: 60,
-          format: "Online",
-          location: "",
-        },
-        audience: {
-          contracts: ["CLT", "Estágio"],
-          sectors: [],
-          people: [],
-          serviceRelevant: false,
-        },
-        participants: [],
-        present: [],
-        closed: false,
-        materials: [],
-        events: [],
-        reminders: true,
-      },
-  );
-  const patch = (p: Partial<core.Session>) => set({ ...v, ...p });
-  return (
-    <Modal title="Agenda de treinamento" close={close} compact>
-      <form
-        className="space-y-4 learn-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(v);
-        }}
-      >
-        {error && (
-          <p role="alert" className="learn-error">
-            {error}
-          </p>
-        )}
-        <div className="learn-fields">
-          <Field
-            label="Título"
-            required
-            value={v.title}
-            onChange={(title) => patch({ title })}
-          />
-          <Field
-            label="Instrutor"
-            required
-            value={v.instructor}
-            onChange={(instructor) => patch({ instructor })}
-          />
-          <Field
-            label="Data"
-            type="date"
-            value={v.schedule.date}
-            onChange={(date) => patch({ schedule: { ...v.schedule, date } })}
-          />
-          <Field
-            label="Horário de Brasília"
-            type="time"
-            value={v.schedule.time}
-            onChange={(time) => patch({ schedule: { ...v.schedule, time } })}
-          />
-          <Field
-            label="Duração (minutos)"
-            type="number"
-            min="1"
-            value={v.schedule.duration}
-            onChange={(n) =>
-              patch({ schedule: { ...v.schedule, duration: +n } })
-            }
-          />
-          <Pick
-            label="Modalidade"
-            value={v.schedule.format}
-            onChange={(n) =>
-              patch({ schedule: { ...v.schedule, format: n as "Online" } })
-            }
-            options={choices(["Online", "Presencial"])}
-          />
-        </div>
-        <Area
-          label="Descrição"
-          value={v.description ?? ""}
-          onChange={(description) => patch({ description })}
-        />
-        <Field
-          label="Local ou link de acesso"
-          required
-          value={v.schedule.location}
-          onChange={(location) =>
-            patch({ schedule: { ...v.schedule, location } })
-          }
-        />
-        <fieldset className="flex gap-4 flex-wrap">
-          <legend className="text-sm mb-2">Público elegível</legend>
-          {["CLT", "Estágio", "PJ"].map((a) => (
-            <Check
-              key={a}
-              label={a}
-              checked={v.audience.contracts.includes(a as "CLT")}
-              onChange={(yes) =>
-                patch({
-                  audience: {
-                    ...v.audience,
-                    contracts: yes
-                      ? [...v.audience.contracts, a as "CLT"]
-                      : v.audience.contracts.filter((x) => x !== a),
-                    serviceRelevant:
-                      yes && a === "PJ" ? true : v.audience.serviceRelevant,
-                  },
-                })
-              }
-            />
-          ))}
-        </fieldset>
-        <Pick
-          label="Setor"
-          value={v.audience.sectors[0] ?? ""}
-          onChange={(id) =>
-            patch({ audience: { ...v.audience, sectors: id ? [id] : [] } })
-          }
-          options={[
-            { id: "", name: "Todos os setores" },
-            ...s.directory.sectors
-              .filter((x) => x.active)
-              .map((x) => ({ id: x.id, name: x.name })),
-          ]}
-        />
-        <Check
-          label="Obrigatório para o público CLT e estágio elegível"
-          checked={v.required ?? false}
-          onChange={(required) => patch({ required })}
-        />
-        <Check
-          label="Preparar lembretes internos"
-          checked={v.reminders ?? true}
-          onChange={(reminders) => patch({ reminders })}
-        />
-        <EvidenceUpload
-          label="Anexar material complementar"
-          onFile={(file) =>
-            patch({
-              materials: [
-                ...v.materials,
-                { id: uid(), kind: "Arquivo", text: file.name, file },
-              ],
-            })
-          }
-        />
-        {v.materials.map((b, i) => (
-          <div key={b.id} className="learn-form-row">
-            <span className="flex-1 text-sm">{b.file?.name ?? b.text}</span>
-            {b.file && <FileControls file={b.file} />}
-            <IconButton
-              label="Remover material"
-              click={() =>
-                patch({ materials: v.materials.filter((_, j) => j !== i) })
-              }
-            >
-              <Trash2 size={14} />
-            </IconButton>
-          </div>
-        ))}
-        <Button type="submit">
-          <Save size={15} />
-          Salvar evento
         </Button>
       </form>
     </Modal>
